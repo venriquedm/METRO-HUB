@@ -1,0 +1,1166 @@
+/**
+ * METRO-HUB - Hoja de Estilos del Flujo de Reserva y Administración
+ * Stepper de 5 pasos con ancho uniforme (--ancho-reserva), rediseño de disponibilidad,
+ * validación accesible y panel administrativo.
+ */
+
+/* --- CONTENEDOR DEL FLUJO DE RESERVA CON ANCHO UNIFORME --- */
+.booking-flow-section {
+  padding: var(--space-xl) 0 var(--space-4xl);
+  min-height: calc(100vh - 180px);
+}
+
+.booking-container {
+  width: 100%;
+  max-width: var(--ancho-reserva); /* 1040px - Token único para simetría entre pasos */
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--space-md);
+  padding-right: var(--space-md);
+}
+
+.booking-header-bar {
+  margin-bottom: var(--space-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* --- STEPPER VISIBLE DE 5 PASOS --- */
+.stepper-container {
+  background-color: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-md) var(--space-lg);
+  box-shadow: var(--shadow-xs);
+  margin-bottom: var(--space-xl);
+}
+
+.stepper-list {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  gap: var(--space-xs);
+}
+
+.stepper-list::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  left: 40px;
+  right: 40px;
+  height: 2px;
+  background-color: var(--color-neutral-border);
+  z-index: 1;
+}
+
+.stepper-item {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: transparent;
+  flex: 1;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.stepper-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--color-neutral-white);
+  border: 2px solid var(--color-neutral-border);
+  color: var(--color-neutral-muted);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-normal);
+  margin-bottom: var(--space-xs);
+}
+
+.stepper-label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-neutral-muted);
+  white-space: nowrap;
+}
+
+.stepper-item.completed .stepper-circle {
+  background-color: #1E824C;
+  border-color: #1E824C;
+  color: #FFFFFF;
+}
+
+.stepper-item.completed .stepper-label {
+  color: #1E824C;
+  font-weight: var(--font-weight-semibold);
+}
+
+.stepper-item.active .stepper-circle {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #FFFFFF;
+  box-shadow: 0 0 0 4px var(--color-primary-subtle);
+}
+
+.stepper-item.active .stepper-label {
+  color: var(--color-primary-dark);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Stepper Móvil */
+.stepper-mobile-indicator {
+  display: none;
+  background-color: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md);
+  margin-bottom: var(--space-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+.stepper-mobile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-xs);
+}
+
+.stepper-mobile-step-num {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary-dark);
+  text-transform: uppercase;
+}
+
+.stepper-mobile-step-title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-dark);
+}
+
+.stepper-mobile-progress-bar {
+  width: 100%;
+  height: 6px;
+  background-color: var(--color-neutral-border-subtle);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  margin-top: var(--space-xs);
+}
+
+.stepper-mobile-progress-fill {
+  height: 100%;
+  background-color: var(--color-primary);
+  border-radius: var(--radius-full);
+  transition: width var(--transition-normal);
+}
+
+@media (max-width: 768px) {
+  .stepper-container { display: none; }
+  .stepper-mobile-indicator { display: block; }
+}
+
+/* --- TARJETA PRINCIPAL DE PASO --- */
+.booking-main-card {
+  background-color: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-2xl);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: var(--space-2xl);
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .booking-main-card {
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+  }
+}
+
+/* --- PASO 1: SELECCIÓN DE ESPACIOS REALES --- */
+.rental-type-selector {
+  display: flex;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xl);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--color-neutral-border-subtle);
+  overflow-x: auto;
+}
+
+.rental-type-tab {
+  padding: 0.6rem 1.25rem;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-bg);
+  border: 1px solid var(--color-neutral-border);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-neutral-dark);
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rental-type-tab:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
+}
+
+.rental-type-tab.active {
+  background-color: var(--color-primary);
+  color: #FFFFFF;
+  border-color: var(--color-primary);
+  box-shadow: 0 4px 12px rgba(232, 134, 26, 0.25);
+}
+
+.plan-picker-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-md);
+}
+
+@media (min-width: 640px) {
+  .plan-picker-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 960px) {
+  .plan-picker-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.picker-card {
+  border: 2px solid var(--color-neutral-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  background-color: var(--color-neutral-white);
+  cursor: pointer;
+  transition: all var(--transition-normal);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.picker-card:hover {
+  border-color: rgba(232, 134, 26, 0.5);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-2px);
+}
+
+.picker-card.selected {
+  border-color: var(--color-primary);
+  background-color: #FFFDFB;
+  box-shadow: 0 6px 18px rgba(232, 134, 26, 0.16);
+}
+
+.picker-card-check {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--color-neutral-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.picker-card.selected .picker-card-check {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.picker-card-title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-dark);
+  margin-bottom: 4px;
+  padding-right: 28px;
+}
+
+.picker-card-caps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: var(--space-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+}
+
+.cap-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  background-color: var(--color-neutral-bg);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: var(--font-weight-medium);
+}
+
+.picker-card-price {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-black);
+  color: var(--color-neutral-dark);
+  margin-bottom: var(--space-xs);
+}
+
+.picker-card-desc {
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+  line-height: var(--line-height-normal);
+  margin-bottom: var(--space-sm);
+  flex-grow: 1;
+}
+
+/* --- PASO 2: REDISEÑO DE DISPONIBILIDAD PARA SALA ELEGIDA --- */
+
+/* 1. Tarjeta resumen superior de la sala elegida */
+.room-summary-banner {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  background-color: var(--color-neutral-bg);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-xl);
+  align-items: center;
+}
+
+@media (min-width: 720px) {
+  .room-summary-banner {
+    grid-template-columns: 140px 1fr auto;
+    padding: var(--space-lg);
+  }
+}
+
+.room-summary-thumb {
+  width: 100%;
+  height: 100px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  border: 1px solid var(--color-neutral-border);
+}
+
+.room-summary-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.room-summary-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-black);
+  color: var(--color-neutral-dark);
+}
+
+.room-summary-caps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+}
+
+.room-summary-includes {
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.room-summary-rate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background-color: var(--color-primary-subtle);
+  color: var(--color-primary-dark);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: var(--font-weight-bold);
+  width: fit-content;
+}
+
+.btn-change-room {
+  align-self: center;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: #FFFFFF;
+  border: 1px solid var(--color-neutral-border);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-neutral-dark);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.btn-change-room:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
+}
+
+/* 2. Grid de dos columnas para Disponibilidad */
+.availability-grid-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-xl);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .availability-grid-layout {
+    grid-template-columns: 1fr 340px;
+  }
+}
+
+.availability-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* Selector de fecha (Tira semanal + selector compacto) */
+.date-strip-container {
+  background-color: #FFFFFF;
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md);
+}
+
+.date-strip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-sm);
+}
+
+.date-strip-title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-dark);
+}
+
+.date-strip-nav-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-bg);
+  border: 1px solid var(--color-neutral-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.date-strip-nav-btn:hover {
+  background-color: var(--color-primary);
+  color: #FFFFFF;
+  border-color: var(--color-primary);
+}
+
+.date-pills-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.date-pill-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 0.2rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-neutral-border);
+  background: #FFFFFF;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  min-height: var(--touch-target-min);
+}
+
+.date-pill-btn:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-subtle);
+}
+
+.date-pill-btn.active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary-dark);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(232, 134, 26, 0.25);
+}
+
+.date-pill-dow {
+  font-size: 0.7rem;
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.date-pill-day {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-black);
+}
+
+.date-pill-tag {
+  font-size: 0.6rem;
+  color: var(--color-neutral-muted);
+}
+
+.date-pill-btn.active .date-pill-tag {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Leyenda de accesibilidad */
+.slots-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+}
+
+.legend-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legend-square {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.legend-square.available {
+  background-color: #FFFFFF;
+  border: 1.5px solid var(--color-neutral-border);
+}
+
+.legend-square.occupied {
+  background: repeating-linear-gradient(45deg, #E6E1D8, #E6E1D8 4px, #F0ECE4 4px, #F0ECE4 8px);
+  border: 1px solid #CFC7BC;
+}
+
+.legend-square.selected {
+  background-color: var(--color-primary);
+  border: 1.5px solid var(--color-primary-dark);
+}
+
+.legend-square.closed {
+  background-color: #F3EFE9;
+  border: 1px solid #DDD7CE;
+}
+
+/* Bloques táctiles de 1 hora (mín. 44px) */
+.hours-blocks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-xs);
+}
+
+@media (min-width: 540px) {
+  .hours-blocks-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 800px) {
+  .hours-blocks-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.hour-block-btn {
+  min-height: 52px; /* Mínimo 44px táctil cumplido */
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border: 1.5px solid var(--color-neutral-border);
+  background-color: #FFFFFF;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+  gap: 2px;
+}
+
+.hour-block-time {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.1;
+}
+
+.hour-block-label {
+  font-size: 0.68rem;
+  font-weight: var(--font-weight-medium);
+}
+
+/* Estado 1: DISPONIBLE */
+.hour-block-btn.status-available {
+  background-color: #FFFFFF;
+  border-color: var(--color-neutral-border);
+  color: var(--color-neutral-dark);
+}
+
+.hour-block-btn.status-available:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-subtle);
+  color: var(--color-primary-dark);
+  transform: translateY(-1px);
+}
+
+.hour-block-btn.status-available .hour-block-label {
+  color: #1E824C;
+}
+
+/* Estado 2: OCUPADA (Rayado + Etiqueta, nunca color solo) */
+.hour-block-btn.status-occupied {
+  background: repeating-linear-gradient(45deg, #ECE7DF, #ECE7DF 6px, #DFD9D0 6px, #DFD9D0 12px);
+  border-color: #D2CBC0;
+  color: #797368;
+  cursor: not-allowed;
+  opacity: 0.9;
+}
+
+.hour-block-btn.status-occupied .hour-block-label {
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  color: #5C564C;
+}
+
+/* Estado 3: SELECCIONADA (Naranja sólido #E8861A) */
+.hour-block-btn.status-selected {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary-dark);
+  color: #FFFFFF;
+  font-weight: var(--font-weight-bold);
+  box-shadow: 0 4px 12px rgba(232, 134, 26, 0.35);
+  transform: translateY(-1px);
+}
+
+.hour-block-btn.status-selected .hour-block-label {
+  color: #FFFFFF;
+  font-weight: var(--font-weight-bold);
+}
+
+/* Estado 4: FUERA DE HORARIO / CERRADO */
+.hour-block-btn.status-closed {
+  background-color: #F4EFEB;
+  border-color: #E6E0D6;
+  color: #A39B90;
+  cursor: not-allowed;
+}
+
+/* 3. Panel "Tu Selección" (Columna Derecha, Sticky) */
+.selection-sidebar-panel {
+  background-color: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-md);
+  position: sticky;
+  top: 96px;
+  border-top: 4px solid var(--color-primary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.selection-sidebar-header {
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--color-neutral-border-subtle);
+}
+
+.selection-sidebar-title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-black);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-neutral-dark);
+}
+
+.selection-detail-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  font-size: var(--font-size-sm);
+}
+
+.selection-detail-label {
+  color: var(--color-neutral-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.selection-detail-val {
+  color: var(--color-neutral-dark);
+  font-weight: var(--font-weight-semibold);
+  text-align: right;
+}
+
+/* Aviso de Oferta Aplicada */
+.offer-applied-notice {
+  background-color: #FEF3C7;
+  border-left: 4px solid #D97706;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  color: #92400E;
+  font-weight: var(--font-weight-medium);
+}
+
+.flat-rate-notice {
+  background-color: #ECFDF5;
+  border-left: 4px solid #10B981;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  color: #065F46;
+  font-weight: var(--font-weight-medium);
+}
+
+/* Caja de Precio en el resumen */
+.selection-price-box {
+  background-color: var(--color-neutral-bg);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.selection-price-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+}
+
+.selection-price-line.total-line {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-black);
+  color: var(--color-neutral-dark);
+  border-top: 1px solid var(--color-neutral-border);
+  padding-top: 6px;
+  margin-top: 4px;
+}
+
+.selection-price-amount {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-black);
+  color: var(--color-neutral-dark);
+  line-height: 1;
+}
+
+/* Stepper de personas */
+.persons-stepper-control {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-md);
+  background-color: #FFFFFF;
+  overflow: hidden;
+}
+
+.btn-person-step {
+  width: 32px;
+  height: 32px;
+  background: var(--color-neutral-bg);
+  border: none;
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-person-step:hover {
+  background-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.persons-count-num {
+  padding: 0 0.8rem;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Barra móvil inferior de selección */
+.booking-mobile-bottom-bar {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: #FFFFFF;
+  border-top: 1px solid var(--color-neutral-border);
+  padding: var(--space-md);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.1);
+  z-index: var(--z-sticky);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+@media (max-width: 959px) {
+  .selection-sidebar-panel {
+    display: none;
+  }
+  .booking-mobile-bottom-bar {
+    display: flex;
+  }
+  .booking-flow-section {
+    padding-bottom: 96px;
+  }
+}
+
+/* --- PASO 3: COTIZACIÓN REAL CON DESGLOSE E IVA --- */
+.quote-breakdown-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.quote-lines-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.quote-lines-table tr {
+  border-bottom: 1px solid var(--color-neutral-border-subtle);
+}
+
+.quote-lines-table td {
+  padding: var(--space-md) 0;
+  font-size: var(--font-size-sm);
+}
+
+.quote-lines-table td:last-child {
+  text-align: right;
+  font-weight: var(--font-weight-semibold);
+}
+
+.quote-lines-table tr.highlight-offer td {
+  color: #B45309;
+  background-color: rgba(254, 243, 199, 0.4);
+  padding-left: var(--space-xs);
+  padding-right: var(--space-xs);
+}
+
+.quote-lines-table tr.total-row td {
+  border-top: 2px solid var(--color-neutral-border);
+  border-bottom: none;
+  padding-top: var(--space-lg);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-black);
+}
+
+.quote-lines-table tr.total-row .total-amount-display {
+  font-size: var(--font-size-3xl);
+  color: var(--color-neutral-dark);
+}
+
+.quote-iva-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: var(--space-md);
+  background-color: var(--color-neutral-bg);
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+}
+
+/* --- PASO 4: FORMULARIO Y VALIDACIONES ESTRICTAS (SIN CONTRASEÑA) --- */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-md);
+}
+
+@media (min-width: 640px) {
+  .form-grid.two-cols {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+}
+
+.form-label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-dark);
+  display: flex;
+  justify-content: space-between;
+}
+
+.form-control {
+  min-height: var(--touch-target-min);
+  padding: 0.75rem var(--space-md);
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-neutral-border);
+  background-color: #FFFFFF;
+  font-size: var(--font-size-sm);
+  color: var(--color-neutral-dark);
+  transition: all var(--transition-fast);
+}
+
+.form-control:focus {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-focus);
+}
+
+.form-control.is-invalid {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger-bg);
+}
+
+.form-control.is-valid {
+  border-color: var(--color-success);
+}
+
+.field-error-msg {
+  font-size: 0.72rem;
+  color: var(--color-danger);
+  font-weight: var(--font-weight-medium);
+  margin-top: 2px;
+}
+
+.domain-typo-hint {
+  font-size: 0.72rem;
+  color: #B45309;
+  background-color: #FEF3C7;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-top: 3px;
+  display: inline-block;
+  width: fit-content;
+}
+
+.field-counter {
+  font-size: 0.7rem;
+  color: var(--color-neutral-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+/* Campo trampa Honeypot anti-spam */
+.hp-trap-field {
+  position: absolute !important;
+  left: -9999px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* --- PASO 5: CONFIRMACIÓN Y VOUCHER --- */
+.confirmation-card {
+  text-align: center;
+  padding: var(--space-3xl) var(--space-xl);
+}
+
+.confirmation-success-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background-color: var(--color-primary-subtle);
+  border: 3px solid var(--color-primary);
+  color: var(--color-primary-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto var(--space-lg);
+  box-shadow: 0 4px 16px rgba(232, 134, 26, 0.25);
+}
+
+.confirmation-code-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0.6rem 1.5rem;
+  background-color: var(--color-neutral-bg);
+  border: 2px dashed var(--color-primary);
+  border-radius: var(--radius-full);
+  margin-bottom: var(--space-md);
+}
+
+.confirmation-code-val {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-black);
+  color: var(--color-neutral-dark);
+  letter-spacing: 0.05em;
+}
+
+.advisor-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 1rem;
+  border-radius: var(--radius-full);
+  background-color: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-xs);
+  margin-bottom: var(--space-xl);
+}
+
+/* --- MODALES Y VISTAS DE TÉRMINOS Y ADMINISTRACIÓN --- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(26, 26, 26, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+  opacity: 0;
+  visibility: hidden;
+  transition: all var(--transition-normal);
+}
+
+.modal-overlay.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.modal-box {
+  background-color: #FFFFFF;
+  border-radius: var(--radius-xl);
+  max-width: 720px;
+  width: 100%;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-modal);
+  border: 1px solid var(--color-neutral-border);
+  overflow: hidden;
+}
+
+.modal-header {
+  padding: var(--space-lg);
+  border-bottom: 1px solid var(--color-neutral-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-dark);
+}
+
+.modal-body {
+  padding: var(--space-xl);
+  overflow-y: auto;
+  font-size: var(--font-size-sm);
+  color: var(--color-neutral-dark);
+  line-height: var(--line-height-relaxed);
+}
+
+.modal-footer {
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--color-neutral-border);
+  display: flex;
+  justify-content: flex-end;
+  background-color: var(--color-neutral-bg);
+}
+
+/* Panel de Administración */
+.admin-section {
+  padding: var(--space-2xl) 0 var(--space-4xl);
+}
+
+.admin-kpis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+
+.admin-kpi-card {
+  background-color: #FFFFFF;
+  border: 1px solid var(--color-neutral-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-kpi-num {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-black);
+  color: var(--color-neutral-dark);
+  margin-top: 4px;
+}
+
+.admin-kpi-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-muted);
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-xs);
+}
+
+.admin-table th, .admin-table td {
+  padding: 0.75rem 0.6rem;
+  border: 1px solid var(--color-neutral-border);
+  text-align: left;
+}
+
+.admin-table th {
+  background-color: var(--color-neutral-bg);
+  font-weight: var(--font-weight-bold);
+}
+
+.badge-status {
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-full);
+  font-size: 0.7rem;
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+}
+
+.badge-status.pendiente { background: #FEF3C7; color: #B45309; }
+.badge-status.confirmada { background: #D1FAE5; color: #065F46; }
+.badge-status.rechazada { background: #FEE2E2; color: #991B1B; }
+.badge-status.cancelada { background: #E5E7EB; color: #374151; }
