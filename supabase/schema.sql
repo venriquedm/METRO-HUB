@@ -97,11 +97,50 @@ CREATE TABLE IF NOT EXISTS public.settings (
 -- ==============================================================================
 -- 7. TABLA: reservations (Reservas Reales - Inicia con CERO datos)
 -- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.profiles (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    nombre TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    telefono TEXT NOT NULL DEFAULT '',
+    rol TEXT NOT NULL DEFAULT 'client' CHECK (rol IN ('client', 'admin')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('America/Caracas', now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('America/Caracas', now())
+);
+
+CREATE OR REPLACE FUNCTION public.fn_create_profile_for_user()
+RETURNS TRIGGER AS $$
+BEGIN
+    INSERT INTO public.profiles (id, nombre, email, telefono)
+    VALUES (
+        NEW.id,
+        COALESCE(NEW.raw_user_meta_data->>'nombre', ''),
+        NEW.email,
+        COALESCE(NEW.raw_user_meta_data->>'telefono', '')
+    )
+    ON CONFLICT (id) DO UPDATE
+    SET email = EXCLUDED.email;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS tr_create_profile_for_user ON auth.users;
+CREATE TRIGGER tr_create_profile_for_user
+AFTER INSERT ON auth.users
+FOR EACH ROW EXECUTE FUNCTION public.fn_create_profile_for_user();
+
+INSERT INTO public.profiles (id, nombre, email, telefono)
+SELECT id, COALESCE(raw_user_meta_data->>'nombre', ''), email,
+       COALESCE(raw_user_meta_data->>'telefono', '')
+FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
 CREATE SEQUENCE IF NOT EXISTS public.reservation_code_seq START WITH 1 INCREMENT BY 1;
 
 CREATE TABLE IF NOT EXISTS public.reservations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     codigo TEXT NOT NULL UNIQUE, -- MH-0001 correlativo
+    user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    days_map JSONB NOT NULL DEFAULT '{}'::jsonb,
     space_id TEXT REFERENCES public.spaces(id),
     plan_id TEXT REFERENCES public.plans(id),
     tipo TEXT NOT NULL CHECK (tipo IN ('hour', 'day', 'month')),
@@ -122,7 +161,7 @@ CREATE TABLE IF NOT EXISTS public.reservations (
     desglose_oferta JSONB NOT NULL DEFAULT '{}'::jsonb,
     requiere_confirmacion_asesor BOOLEAN NOT NULL DEFAULT false,
     
-    -- Datos del cliente (Registro como Invitado)
+    -- Datos de la cuenta autenticada y de su reserva
     cliente_nombre TEXT NOT NULL,
     cliente_email TEXT NOT NULL,
     cliente_telefono TEXT NOT NULL,
@@ -144,6 +183,11 @@ CREATE TABLE IF NOT EXISTS public.reservations (
     confirmada_por TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('America/Caracas', now())
 );
+
+ALTER TABLE public.reservations
+ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.reservations
+ADD COLUMN IF NOT EXISTS days_map JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 -- ==============================================================================
 -- 8. PREVENCIÓN DE DOBLE RESERVA (Exclusión sobre rangos temporales por espacio)
@@ -194,7 +238,7 @@ CREATE TABLE IF NOT EXISTS public.audit_log (
 -- 11. FUNCIONES Y TRIGGERS AUTOMÁTICOS
 -- ==============================================================================
 
--- A) Generador correlativo de código de pre-reserva MH-0001
+-- A) Generador correlativo del código de reserva MH-0001
 CREATE OR REPLACE FUNCTION public.fn_assign_reservation_code()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -203,7 +247,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS tr_assign_reservation_code ON public.reservations;
 CREATE TRIGGER tr_assign_reservation_code
@@ -222,6 +266,15 @@ DECLARE
     v_is_holiday BOOLEAN;
     v_rate NUMERIC(10,2);
     v_subtotal NUMERIC(10,2);
+    v_day RECORD;
+    v_day_date DATE;
+    v_day_count INTEGER;
+    v_day_type TEXT;
+    v_day_rule public.pricing_rules%ROWTYPE;
+    v_day_rate NUMERIC(10,2);
+    v_day_cost NUMERIC(10,2);
+    v_needs_advisor BOOLEAN := false;
+    v_today DATE;
     v_iva_alicuota NUMERIC(5,2);
     v_igtf_active BOOLEAN;
     v_igtf_pct NUMERIC(5,2);
@@ -262,8 +315,74 @@ BEGIN
 
     -- Cálculo para reservas por hora
     IF NEW.tipo = 'hour' THEN
-        -- Si es Gran Salón o Domingo/Feriado, requiere confirmación
-        IF NEW.space_id = 'gran-salon' OR v_tipo_dia = 'domingo_feriado' THEN
+        v_today := (now() AT TIME ZONE 'America/Caracas')::DATE;
+        IF NEW.days_map <> '{}'::jsonb THEN
+            v_subtotal := 0.00;
+            FOR v_day IN SELECT key, value FROM jsonb_each(NEW.days_map) LOOP
+                v_day_date := v_day.key::DATE;
+                IF v_day_date < v_today OR v_day_date > (v_today + INTERVAL '1 year')::DATE THEN
+                    RAISE EXCEPTION 'La fecha de reserva debe estar entre hoy y un año hacia el futuro.';
+                END IF;
+                v_day_count := jsonb_array_length(v_day.value);
+                IF v_day_count = 0 THEN
+                    CONTINUE;
+                END IF;
+
+                v_dow := EXTRACT(DOW FROM v_day_date);
+                SELECT EXISTS(SELECT 1 FROM public.holidays WHERE fecha = v_day_date) INTO v_is_holiday;
+                IF v_is_holiday OR v_dow = 0 THEN
+                    v_day_type := 'domingo_feriado';
+                ELSIF v_dow = 6 THEN
+                    v_day_type := 'sabado';
+                ELSE
+                    v_day_type := 'lun_vie';
+                END IF;
+
+                IF NEW.space_id = 'gran-salon' OR v_day_type = 'domingo_feriado' THEN
+                    v_needs_advisor := true;
+                    CONTINUE;
+                END IF;
+
+                SELECT * INTO v_day_rule FROM public.pricing_rules
+                WHERE space_id = NEW.space_id AND tipo_dia = v_day_type AND activo = true;
+                IF NOT FOUND OR v_day_rule.tarifa_1h IS NULL THEN
+                    v_needs_advisor := true;
+                    CONTINUE;
+                END IF;
+
+                IF v_day_rule.horas_umbral IS NOT NULL AND v_day_count >= v_day_rule.horas_umbral THEN
+                    v_day_rate := v_day_rule.tarifa_desde_umbral;
+                ELSE
+                    v_day_rate := v_day_rule.tarifa_1h;
+                END IF;
+                v_day_cost := v_day_count * v_day_rate;
+                IF v_day_rule.tarifa_plana IS NOT NULL AND v_day_cost > v_day_rule.tarifa_plana THEN
+                    v_day_cost := v_day_rule.tarifa_plana;
+                END IF;
+                v_subtotal := v_subtotal + v_day_cost;
+            END LOOP;
+
+            IF v_needs_advisor THEN
+                NEW.requiere_confirmacion_asesor := true;
+                NEW.subtotal := 0.00;
+                NEW.monto_iva := 0.00;
+                NEW.monto_igtf := 0.00;
+                NEW.total := 0.00;
+            ELSE
+                NEW.requiere_confirmacion_asesor := false;
+                NEW.subtotal := ROUND(v_subtotal, 2);
+                NEW.monto_iva := ROUND(NEW.subtotal * (NEW.alicuota_iva / 100.00), 2);
+                IF NEW.igtf_activo THEN
+                    NEW.monto_igtf := ROUND((NEW.subtotal + NEW.monto_iva) * (NEW.igtf_porcentaje / 100.00), 2);
+                ELSE
+                    NEW.monto_igtf := 0.00;
+                END IF;
+                NEW.total := NEW.subtotal + NEW.monto_iva + NEW.monto_igtf;
+            END IF;
+        ELSIF (NEW.fecha_inicio AT TIME ZONE 'America/Caracas')::DATE < v_today
+           OR (NEW.fecha_inicio AT TIME ZONE 'America/Caracas')::DATE > (v_today + INTERVAL '1 year')::DATE THEN
+            RAISE EXCEPTION 'La fecha de reserva debe estar entre hoy y un año hacia el futuro.';
+        ELSIF NEW.space_id = 'gran-salon' OR v_tipo_dia = 'domingo_feriado' THEN
             NEW.requiere_confirmacion_asesor := true;
             NEW.subtotal := 0.00;
             NEW.monto_iva := 0.00;
@@ -331,10 +450,23 @@ RETURNS TABLE (
 ) AS $$
 BEGIN
     RETURN QUERY
+    SELECT r.space_id,
+           (entry.key::DATE + make_interval(hours => slot.value::INTEGER)) AT TIME ZONE 'America/Caracas',
+           (entry.key::DATE + make_interval(hours => slot.value::INTEGER) + INTERVAL '1 hour') AT TIME ZONE 'America/Caracas',
+           'ocupado'::TEXT
+    FROM public.reservations r
+    CROSS JOIN LATERAL jsonb_each(r.days_map) AS entry
+    CROSS JOIN LATERAL jsonb_array_elements_text(entry.value) AS slot(value)
+    WHERE r.space_id = p_space_id
+      AND r.estado IN ('pendiente', 'confirmada')
+      AND r.days_map <> '{}'::jsonb
+      AND entry.key::DATE BETWEEN p_date_start AND p_date_end
+    UNION ALL
     SELECT r.space_id, r.fecha_inicio, r.fecha_fin, 'ocupado'::TEXT
     FROM public.reservations r
     WHERE r.space_id = p_space_id
       AND r.estado IN ('pendiente', 'confirmada')
+      AND r.days_map = '{}'::jsonb
       AND (r.fecha_inicio AT TIME ZONE 'America/Caracas')::DATE BETWEEN p_date_start AND p_date_end
     UNION ALL
     SELECT b.space_id, b.fecha_inicio, b.fecha_fin, 'bloqueado'::TEXT
@@ -342,26 +474,21 @@ BEGIN
     WHERE b.space_id = p_space_id
       AND (b.fecha_inicio AT TIME ZONE 'America/Caracas')::DATE BETWEEN p_date_start AND p_date_end;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- Consulta individual de reserva por código + correo (Invitado)
-CREATE OR REPLACE FUNCTION public.lookup_reservation(
-    p_codigo TEXT,
-    p_email TEXT
-)
-RETURNS SETOF public.reservations AS $$
-BEGIN
-    RETURN QUERY
-    SELECT *
-    FROM public.reservations
-    WHERE UPPER(TRIM(codigo)) = UPPER(TRIM(p_codigo))
-      AND LOWER(TRIM(cliente_email)) = LOWER(TRIM(p_email));
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+DROP FUNCTION IF EXISTS public.lookup_reservation(TEXT, TEXT);
 
 -- ==============================================================================
 -- 13. POLÍTICAS DE SEGURIDAD A NIVEL DE FILA (RLS)
 -- ==============================================================================
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.profiles
+        WHERE id = auth.uid() AND rol = 'admin'
+    );
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public;
+
 ALTER TABLE public.spaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pricing_rules ENABLE ROW LEVEL SECURITY;
@@ -369,10 +496,17 @@ ALTER TABLE public.business_hours ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.holidays ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reservations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.blocked_slots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
 
 -- Catálogos: Lectura pública anónima
+DROP POLICY IF EXISTS "Public Read Spaces" ON public.spaces;
+DROP POLICY IF EXISTS "Public Read Plans" ON public.plans;
+DROP POLICY IF EXISTS "Public Read Pricing Rules" ON public.pricing_rules;
+DROP POLICY IF EXISTS "Public Read Hours" ON public.business_hours;
+DROP POLICY IF EXISTS "Public Read Holidays" ON public.holidays;
+DROP POLICY IF EXISTS "Public Read Public Settings" ON public.settings;
 CREATE POLICY "Public Read Spaces" ON public.spaces FOR SELECT USING (activo = true);
 CREATE POLICY "Public Read Plans" ON public.plans FOR SELECT USING (activo = true);
 CREATE POLICY "Public Read Pricing Rules" ON public.pricing_rules FOR SELECT USING (activo = true);
@@ -381,17 +515,40 @@ CREATE POLICY "Public Read Holidays" ON public.holidays FOR SELECT USING (true);
 CREATE POLICY "Public Read Public Settings" ON public.settings FOR SELECT USING (clave IN ('iva', 'igtf', 'general'));
 
 -- Reservas:
--- 1) El público puede insertar una pre-reserva (invitado)
-CREATE POLICY "Public Insert Reservation" ON public.reservations FOR INSERT WITH CHECK (true);
--- 2) El público NO puede hacer SELECT global de la tabla reservations
--- La consulta se realiza a través de la función segura lookup_reservation(codigo, email)
--- 3) Administradores autenticados tienen acceso completo
+-- 1) Los clientes autenticados solo pueden insertar sus propias reservas pendientes
+DROP POLICY IF EXISTS "Public Insert Reservation" ON public.reservations;
+DROP POLICY IF EXISTS "Admin Full Access Reservations" ON public.reservations;
+DROP POLICY IF EXISTS "Client Read Own Reservations" ON public.reservations;
+DROP POLICY IF EXISTS "Client Insert Own Reservations" ON public.reservations;
+DROP POLICY IF EXISTS "Admin Full Access Profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Users Read Own Profile" ON public.profiles;
+DROP POLICY IF EXISTS "Users Update Own Profile" ON public.profiles;
+
+CREATE POLICY "Users Read Own Profile" ON public.profiles
+FOR SELECT TO authenticated USING (id = auth.uid() OR public.is_admin());
+CREATE POLICY "Users Update Own Profile" ON public.profiles
+FOR UPDATE TO authenticated USING (id = auth.uid() AND rol = 'client')
+WITH CHECK (id = auth.uid() AND rol = 'client');
+CREATE POLICY "Admin Full Access Profiles" ON public.profiles
+FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "Client Read Own Reservations" ON public.reservations
+FOR SELECT TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "Client Insert Own Reservations" ON public.reservations
+FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid() AND estado = 'pendiente');
 CREATE POLICY "Admin Full Access Reservations" ON public.reservations 
-FOR ALL TO authenticated USING (true) WITH CHECK (true);
+FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
 
 -- Blocked Slots y Audit Log: Solo administradores
-CREATE POLICY "Admin Full Blocked Slots" ON public.blocked_slots FOR ALL TO authenticated USING (true);
-CREATE POLICY "Admin Full Audit Log" ON public.audit_log FOR ALL TO authenticated USING (true);
+DROP POLICY IF EXISTS "Admin Full Blocked Slots" ON public.blocked_slots;
+DROP POLICY IF EXISTS "Admin Full Audit Log" ON public.audit_log;
+CREATE POLICY "Admin Full Blocked Slots" ON public.blocked_slots FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+CREATE POLICY "Admin Full Audit Log" ON public.audit_log FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT UPDATE ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.reservations TO authenticated;
+GRANT SELECT ON public.spaces, public.plans, public.pricing_rules, public.business_hours, public.holidays, public.settings TO anon, authenticated;
 
 -- ==============================================================================
 -- 14. SEED DATA OFICIAL (CONFIGURACIÓN REAL - CERO RESERVAS DE PRUEBA)
@@ -490,5 +647,5 @@ ON CONFLICT (dia_semana) DO UPDATE SET apertura = EXCLUDED.apertura, cierre = EX
 INSERT INTO public.settings (clave, valor, descripcion) VALUES
 ('iva', '{"alicuota": 16.00, "nombre": "IVA General Venezuela"}'::jsonb, 'Alícuota oficial de Impuesto al Valor Agregado'),
 ('igtf', '{"activo": false, "porcentaje": 3.00, "nombre": "IGTF Divisas"}'::jsonb, 'Impuesto a Grandes Transacciones Financieras en divisas'),
-('general', '{"horas_bloqueo_temporal": 24, "notificacion_email": "info@metrohubs.net"}'::jsonb, 'Configuración general de pre-reservas y notificaciones')
+('general', '{"horas_bloqueo_temporal": 24, "notificacion_email": "info@metrohubs.net"}'::jsonb, 'Configuración general de reservas y notificaciones')
 ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor;

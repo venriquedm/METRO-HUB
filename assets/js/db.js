@@ -278,14 +278,220 @@
   // Motor de almacenamiento en LocalStorage (simula Supabase local con CERO reservas iniciales)
   class MetroHubDB {
     constructor() {
-      this.STORAGE_KEY_RES = 'metrohub_real_reservations_v2';
-      this.STORAGE_KEY_BLOCKED = 'metrohub_real_blocked_slots_v2';
       this.STORAGE_KEY_AUDIT = 'metrohub_real_audit_log_v2';
       this.STORAGE_KEY_SETTINGS = 'metrohub_real_settings_v2';
       this.STORAGE_KEY_SPACES = 'metrohub_real_spaces_v2';
       this.STORAGE_KEY_RULES = 'metrohub_real_pricing_rules_v2';
+      this.remoteOccupancy = {};
+      this.supabase = this.createSupabaseClient();
 
       this.init();
+    }
+
+    createSupabaseClient() {
+      const config = window.METROHUB_SUPABASE_CONFIG || {};
+      if (!window.supabase || !config.url || !config.anonKey) return null;
+      return window.supabase.createClient(config.url, config.anonKey);
+    }
+
+    isSupabaseConfigured() {
+      return Boolean(this.supabase);
+    }
+
+    async getSession() {
+      if (!this.supabase) return null;
+      const { data, error } = await this.supabase.auth.getSession();
+      if (error) throw error;
+      return data.session;
+    }
+
+    async getProfile(userId) {
+      if (!this.supabase) throw new Error('Supabase no está configurado.');
+      const { data, error } = await this.supabase.from('profiles')
+        .select('id, nombre, email, telefono, rol')
+        .eq('id', userId)
+        .single();
+      if (error) throw error;
+      return data;
+    }
+
+    async requestEmailCode(email, profile, createAccount) {
+      if (!this.supabase) throw new Error('El servicio de cuentas no está configurado. Contacta a METRO-HUB.');
+      const { error } = await this.supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: createAccount,
+          data: createAccount ? {
+            nombre: profile.nombre,
+            telefono: profile.telefono
+          } : undefined
+        }
+      });
+      if (error) throw error;
+    }
+
+    async verifyEmailCode(email, token) {
+      if (!this.supabase) throw new Error('El servicio de cuentas no está configurado. Contacta a METRO-HUB.');
+      const { data, error } = await this.supabase.auth.verifyOtp({ email, token, type: 'email' });
+      if (error) throw error;
+      return data.session;
+    }
+
+    async signInAdmin(email, password) {
+      if (!this.supabase) throw new Error('Supabase no está configurado.');
+      const { data, error } = await this.supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      try {
+        const profile = await this.getProfile(data.user.id);
+        if (profile.rol === 'admin') return { session: data.session, profile };
+        throw new Error('Esta cuenta no tiene permisos de administración.');
+      } catch (profileError) {
+        await this.supabase.auth.signOut();
+        throw profileError;
+      }
+    }
+
+    async signOut() {
+      if (!this.supabase) throw new Error('Supabase no está configurado.');
+      const { error } = await this.supabase.auth.signOut();
+      if (error) throw error;
+    }
+
+    async createAuthenticatedReservation(bookingData) {
+      if (!this.supabase) return { error: 'Supabase no está configurado. No se guardó la reserva.' };
+      const session = await this.getSession();
+      if (!session) return { error: 'Inicia sesión antes de confirmar la reserva.' };
+      const dates = Object.entries(bookingData.daysMap || {})
+        .filter(([, hours]) => hours && hours.length)
+        .sort(([a], [b]) => a.localeCompare(b));
+      if (!dates.length) return { error: 'Selecciona al menos una hora disponible.' };
+      const today = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Caracas', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).formatToParts(new Date()).reduce((result, part) => {
+        result[part.type] = part.value;
+        return result;
+      }, {});
+      const todayKey = `${today.year}-${today.month}-${today.day}`;
+      const [year, month, day] = todayKey.split('-').map(Number);
+      const lastDayOfMaxMonth = new Date(Date.UTC(year + 1, month, 0)).getUTCDate();
+      const maxDate = `${year + 1}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDayOfMaxMonth)).padStart(2, '0')}`;
+      if (dates.some(([date]) => date < todayKey || date > maxDate)) {
+        return { error: 'Las fechas de la reserva deben estar entre hoy y un año hacia el futuro.' };
+      }
+
+      const quote = this.calculateReservationQuote(bookingData.space_id, bookingData.daysMap);
+      if (quote.error) return { error: quote.error };
+      const firstHour = Math.min(...dates[0][1]);
+      const lastHour = Math.max(...dates[dates.length - 1][1]) + 1;
+      const start = `${dates[0][0]}T${String(firstHour).padStart(2, '0')}:00:00-04:00`;
+      const end = `${dates[dates.length - 1][0]}T${String(lastHour).padStart(2, '0')}:00:00-04:00`;
+      const hoursTotal = dates.reduce((sum, [, hours]) => sum + hours.length, 0);
+      const { data, error } = await this.supabase.from('reservations').insert({
+        user_id: session.user.id,
+        space_id: bookingData.space_id,
+        tipo: 'hour',
+        fecha_inicio: start,
+        fecha_fin: end,
+        horas_total: hoursTotal,
+        days_map: bookingData.daysMap,
+        personas: bookingData.personas,
+        cliente_nombre: bookingData.cliente_nombre,
+        cliente_email: session.user.email,
+        cliente_telefono: bookingData.cliente_telefono,
+        cliente_cedula: bookingData.cliente_cedula,
+        cliente_tipo: bookingData.cliente_tipo || 'individual',
+        empresa_nombre: bookingData.empresa_nombre || null,
+        empresa_rif: bookingData.empresa_rif || null,
+        comentarios: bookingData.comentarios || '',
+        terminos_version: '1.0'
+      }).select('*').single();
+      if (error) return { error: this.translateDatabaseError(error) };
+      this.remoteOccupancy = {};
+      return { success: true, reservation: this.normalizeReservation(data, quote) };
+    }
+
+    async getUserReservations(userId) {
+      if (!this.supabase) throw new Error('Supabase no está configurado.');
+      const { data, error } = await this.supabase.from('reservations')
+        .select('*')
+        .eq('user_id', userId)
+        .order('creada_en', { ascending: false });
+      if (error) throw error;
+      return data.map(row => this.normalizeReservation(row));
+    }
+
+    async getAdminReservations() {
+      if (!this.supabase) throw new Error('Supabase no está configurado.');
+      const { data, error } = await this.supabase.from('reservations')
+        .select('*')
+        .order('creada_en', { ascending: false });
+      if (error) throw error;
+      return data.map(row => this.normalizeReservation(row));
+    }
+
+    async updateReservationStatusRemote(id, status) {
+      if (!this.supabase) throw new Error('Supabase no está configurado.');
+      const { error } = await this.supabase.from('reservations')
+        .update({ estado: status })
+        .eq('id', id);
+      if (error) throw error;
+    }
+
+    async loadOccupiedSlots(spaceId, dateStr) {
+      const cacheKey = `${spaceId}:${dateStr}`;
+      if (!this.supabase) {
+        this.remoteOccupancy[cacheKey] = this.getOccupiedSlots(spaceId, dateStr);
+        return this.remoteOccupancy[cacheKey];
+      }
+      const { data, error } = await this.supabase.rpc('get_occupied_slots', {
+        p_space_id: spaceId,
+        p_date_start: dateStr,
+        p_date_end: dateStr
+      });
+      if (error) throw error;
+      const occupied = [];
+      (data || []).forEach(slot => {
+        const start = new Date(slot.inicio);
+        const end = new Date(slot.fin);
+        const startHour = Number(new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/Caracas', hour: '2-digit', hourCycle: 'h23'
+        }).format(start));
+        const endHour = Number(new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/Caracas', hour: '2-digit', hourCycle: 'h23'
+        }).format(end));
+        for (let hour = startHour; hour < endHour; hour++) occupied.push(hour);
+      });
+      this.remoteOccupancy[cacheKey] = [...new Set(occupied)].sort((a, b) => a - b);
+      return this.remoteOccupancy[cacheKey];
+    }
+
+    hasLoadedOccupiedSlots(spaceId, dateStr) {
+      return Object.prototype.hasOwnProperty.call(this.remoteOccupancy, `${spaceId}:${dateStr}`);
+    }
+
+    normalizeReservation(row, quote) {
+      const space = row.space_id ? this.getSpace(row.space_id) : null;
+      return {
+        ...row,
+        codigo: row.codigo,
+        space_name: space ? space.nombre : row.space_name || 'Espacio METRO-HUB',
+        total: Number(row.total || (quote && quote.total) || 0),
+        subtotal: Number(row.subtotal || (quote && quote.subtotal) || 0),
+        monto_iva: Number(row.monto_iva || (quote && quote.ivaMonto) || 0),
+        fecha_primera: row.fecha_inicio
+          ? new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Caracas', year: 'numeric', month: '2-digit', day: '2-digit'
+          }).format(new Date(row.fecha_inicio))
+          : '',
+        creada_en: row.creada_en || row.created_at
+      };
+    }
+
+    translateDatabaseError(error) {
+      if (error.code === '23P01' || error.code === '23505') {
+        return 'Ese horario acaba de ser reservado. Actualiza la disponibilidad y elige otro horario.';
+      }
+      return error.message || 'No se pudo guardar la reserva.';
     }
 
     init() {
@@ -300,14 +506,6 @@
       // 3. Reglas de tarifas
       if (!localStorage.getItem(this.STORAGE_KEY_RULES)) {
         localStorage.setItem(this.STORAGE_KEY_RULES, JSON.stringify(SEED_DATA.pricingRules));
-      }
-      // 4. Reservas: INICIA ESTRICTAMENTE CON CERO RESERVAS
-      if (!localStorage.getItem(this.STORAGE_KEY_RES)) {
-        localStorage.setItem(this.STORAGE_KEY_RES, JSON.stringify([]));
-      }
-      // 5. Horas bloqueadas manualmente (inicia vacío)
-      if (!localStorage.getItem(this.STORAGE_KEY_BLOCKED)) {
-        localStorage.setItem(this.STORAGE_KEY_BLOCKED, JSON.stringify([]));
       }
       // 6. Bitácora de auditoría
       if (!localStorage.getItem(this.STORAGE_KEY_AUDIT)) {
@@ -562,211 +760,8 @@
     }
 
     // --- CONSULTA PÚBLICA SEGURA: HORAS OCUPADAS ---
-    /**
-     * Devuelve solo los bloques ocupados/bloqueados para la sala y fecha, sin datos de clientes.
-     */
     getOccupiedSlots(spaceId, dateStr) {
-      const reservations = this.getAllReservations();
-      const blocked = this.getBlockedSlots();
-      const occupiedHours = new Set();
-
-      // 1. Horas ocupadas por reservas activas (pendientes y confirmadas)
-      reservations.forEach(r => {
-        if (r.space_id === spaceId && (r.estado === 'pendiente' || r.estado === 'confirmada')) {
-          if (r.daysMap && r.daysMap[dateStr]) {
-            r.daysMap[dateStr].forEach(h => occupiedHours.add(h));
-          }
-        }
-      });
-
-      // 2. Horas bloqueadas manualmente (mantenimiento / WhatsApp)
-      blocked.forEach(b => {
-        if (b.space_id === spaceId && b.date === dateStr) {
-          b.hours.forEach(h => occupiedHours.add(h));
-        }
-      });
-
-      return Array.from(occupiedHours).sort((a, b) => a - b);
-    }
-
-    // --- GESTIÓN DE PRE-RESERVAS ---
-    getAllReservations() {
-      return JSON.parse(localStorage.getItem(this.STORAGE_KEY_RES)) || [];
-    }
-
-    getNextReservationCode() {
-      const res = this.getAllReservations();
-      let maxNum = 0;
-      res.forEach(r => {
-        const match = r.codigo && r.codigo.match(/MH-(\d+)/);
-        if (match) {
-          const num = parseInt(match[1], 10);
-          if (num > maxNum) maxNum = num;
-        }
-      });
-      const next = maxNum + 1;
-      return `MH-${String(next).padStart(4, '0')}`;
-    }
-
-    createPreReservation(bookingData) {
-      const reservations = this.getAllReservations();
-      const code = this.getNextReservationCode();
-
-      // Recalcular precio en servidor/DB para evitar manipulación del cliente
-      let quote;
-      if (bookingData.tipo === 'hour') {
-        quote = this.calculateReservationQuote(bookingData.space_id, bookingData.daysMap);
-      } else {
-        // Planes diarios o mensuales
-        const plan = this.getPlan(bookingData.plan_id);
-        const subtotal = plan ? (plan.precio || 0) : 0;
-        const iva = Math.round(subtotal * (this.getSettings().iva_alicuota / 100) * 100) / 100;
-        quote = {
-          spaceName: plan ? plan.nombre : 'Plan Coworking',
-          requiresAdvisor: !plan || plan.precio === null,
-          subtotal,
-          ivaAlicuota: this.getSettings().iva_alicuota,
-          ivaMonto: iva,
-          igtfActivo: false,
-          total: subtotal + iva,
-          daysBreakdown: []
-        };
-      }
-
-      // Validar prevención de doble reserva
-      if (bookingData.tipo === 'hour') {
-        for (const [d, hours] of Object.entries(bookingData.daysMap)) {
-          const currentlyOccupied = this.getOccupiedSlots(bookingData.space_id, d);
-          for (const h of hours) {
-            if (currentlyOccupied.includes(h)) {
-              return { error: `La hora ${h}:00 en la fecha ${d} ya ha sido reservada por otro usuario. Por favor selecciona otro horario.` };
-            }
-          }
-        }
-      }
-
-      const newReservation = {
-        id: 'res-' + Date.now(),
-        codigo: code,
-        space_id: bookingData.space_id || null,
-        space_name: quote.spaceName,
-        plan_id: bookingData.plan_id || null,
-        tipo: bookingData.tipo, // 'hour', 'day', 'month'
-        daysMap: bookingData.daysMap || {},
-        fecha_primera: Object.keys(bookingData.daysMap || {})[0] || new Date().toISOString().split('T')[0],
-        horas_total: quote.totalHours || 1,
-        personas: bookingData.personas,
-        estado: 'pendiente', // pendiente, confirmada, cancelada, rechazada
-        
-        // Cotización
-        subtotal: quote.subtotal,
-        alicuota_iva: quote.ivaAlicuota,
-        monto_iva: quote.ivaMonto,
-        igtf_activo: quote.igtfActivo,
-        monto_igtf: quote.igtfMonto,
-        total: quote.total,
-        requiere_asesor: quote.requiresAdvisor,
-        desglose: quote.daysBreakdown,
-
-        // Datos del cliente invitado
-        cliente_nombre: bookingData.cliente_nombre.trim(),
-        cliente_email: bookingData.cliente_email.trim().toLowerCase(),
-        cliente_telefono: bookingData.cliente_telefono.trim(),
-        cliente_cedula: bookingData.cliente_cedula.trim(),
-        cliente_tipo: bookingData.cliente_tipo || 'individual',
-        empresa_nombre: bookingData.empresa_nombre ? bookingData.empresa_nombre.trim() : null,
-        empresa_rif: bookingData.empresa_rif ? bookingData.empresa_rif.trim() : null,
-        comentarios: bookingData.comentarios ? bookingData.comentarios.trim() : '',
-
-        // Términos
-        terminos_version: '1.0',
-        terminos_aceptados_en: new Date().toISOString(),
-
-        // Auditoría
-        notas_internas: '',
-        creada_en: new Date().toISOString(),
-        confirmada_por: null,
-        confirmada_en: null
-      };
-
-      reservations.unshift(newReservation);
-      localStorage.setItem(this.STORAGE_KEY_RES, JSON.stringify(reservations));
-
-      this.logAudit('reservations', newReservation.codigo, 'INSERT', 'Cliente (Invitado)', {
-        cliente: newReservation.cliente_nombre,
-        total: newReservation.total
-      });
-
-      return { success: true, reservation: newReservation };
-    }
-
-    // Consulta de pre-reserva de invitado (Código + Correo)
-    lookupReservation(codigo, email) {
-      const cleanCode = (codigo || '').trim().toUpperCase();
-      const cleanEmail = (email || '').trim().toLowerCase();
-
-      const reservations = this.getAllReservations();
-      return reservations.find(r => 
-        r.codigo.toUpperCase() === cleanCode && 
-        r.cliente_email.toLowerCase() === cleanEmail
-      ) || null;
-    }
-
-    // --- ADMINISTRACIÓN: BLOQUEO DE HORAS Y AUDITORÍA ---
-    getBlockedSlots() {
-      return JSON.parse(localStorage.getItem(this.STORAGE_KEY_BLOCKED)) || [];
-    }
-
-    addBlockedSlot(spaceId, dateStr, hours, motivo, user = 'admin') {
-      const blocked = this.getBlockedSlots();
-      const newSlot = {
-        id: 'block-' + Date.now(),
-        space_id: spaceId,
-        date: dateStr,
-        hours: hours,
-        motivo: motivo.trim(),
-        creado_por: user,
-        creado_en: new Date().toISOString()
-      };
-      blocked.push(newSlot);
-      localStorage.setItem(this.STORAGE_KEY_BLOCKED, JSON.stringify(blocked));
-      this.logAudit('blocked_slots', newSlot.id, 'BLOCK_SLOT', user, newSlot);
-      return newSlot;
-    }
-
-    removeBlockedSlot(slotId, user = 'admin') {
-      const blocked = this.getBlockedSlots();
-      const filtered = blocked.filter(b => b.id !== slotId);
-      localStorage.setItem(this.STORAGE_KEY_BLOCKED, JSON.stringify(filtered));
-      this.logAudit('blocked_slots', slotId, 'DELETE', user, { slotId });
-      return true;
-    }
-
-    updateReservationStatus(codigo, nuevoEstado, notaInterna = '', user = 'admin') {
-      const reservations = this.getAllReservations();
-      const res = reservations.find(r => r.codigo === codigo);
-      if (!res) return { error: 'Reserva no encontrada' };
-
-      const prevEstado = res.estado;
-      res.estado = nuevoEstado;
-      if (notaInterna) {
-        res.notas_internas = (res.notas_internas ? res.notas_internas + '\n' : '') + 
-          `[${new Date().toLocaleDateString('es-VE')} ${user}]: ${notaInterna}`;
-      }
-
-      if (nuevoEstado === 'confirmada') {
-        res.confirmada_por = user;
-        res.confirmada_en = new Date().toISOString();
-      }
-
-      localStorage.setItem(this.STORAGE_KEY_RES, JSON.stringify(reservations));
-      this.logAudit('reservations', res.codigo, 'STATUS_CHANGE', user, {
-        anterior: prevEstado,
-        nuevo: nuevoEstado,
-        nota: notaInterna
-      });
-
-      return { success: true, reservation: res };
+      return this.remoteOccupancy[`${spaceId}:${dateStr}`] || [];
     }
 
     getAuditLog() {
@@ -789,42 +784,6 @@
       localStorage.setItem(this.STORAGE_KEY_AUDIT, JSON.stringify(logs));
     }
 
-    // Exportar reservas a CSV (subtotal, IVA y total por separado)
-    exportReservationsToCSV() {
-      const list = this.getAllReservations();
-      if (list.length === 0) return null;
-
-      const headers = [
-        'Codigo', 'Estado', 'Espacio', 'Personas', 'Fecha', 'Horas',
-        'Subtotal_USD', 'IVA_Alicuota', 'IVA_USD', 'IGTF_USD', 'Total_USD',
-        'Cliente_Nombre', 'Cliente_Email', 'Cliente_Telefono', 'Cliente_Cedula',
-        'Empresa', 'RIF', 'Creada_En', 'Confirmada_Por'
-      ];
-
-      const rows = list.map(r => [
-        r.codigo,
-        r.estado,
-        `"${r.space_name.replace(/"/g, '""')}"`,
-        r.personas,
-        r.fecha_primera,
-        r.horas_total,
-        r.subtotal.toFixed(2),
-        r.alicuota_iva.toFixed(2),
-        r.monto_iva.toFixed(2),
-        r.monto_igtf.toFixed(2),
-        r.total.toFixed(2),
-        `"${r.cliente_nombre.replace(/"/g, '""')}"`,
-        r.cliente_email,
-        r.cliente_telefono,
-        r.cliente_cedula,
-        `"${(r.empresa_nombre || '').replace(/"/g, '""')}"`,
-        r.empresa_rif || '',
-        r.creada_en,
-        r.confirmada_por || ''
-      ]);
-
-      return [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    }
   }
 
   // Instanciar globalmente

@@ -1,8 +1,8 @@
 /**
  * METRO-HUB - Controlador Principal de la Aplicación (Fase de Pulido)
- * Integración con db.js (Base de datos real con CERO reservas iniciales),
+ * Integración con db.js y Supabase Auth,
  * Rediseño de disponibilidad de sala única, cálculo con ofertas e IVA (16%),
- * validaciones estrictas de invitado sin contraseñas, términos v1.0 y panel admin.
+ * autenticación de usuarios, fechas limitadas, términos v1.0 y panel admin.
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -10,9 +10,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- ESTADO GLOBAL DE LA INTERFAZ ---
   const state = {
-    currentView: 'landing', // 'landing', 'booking', 'reservations', 'admin', 'terminos'
-    adminAuthenticated: false,
-    adminUser: { email: 'admin@metrohubs.net', role: 'admin' },
+    currentView: 'home',
+    session: null,
+    profile: null,
+    pendingAfterAuth: null,
+    authMode: 'login',
+    authEmail: '',
+    authProfile: { nombre: '', telefono: '' },
 
     // Estado del flujo de reserva
     booking: {
@@ -24,52 +28,36 @@ document.addEventListener('DOMContentLoaded', () => {
       daysMap: {}, // { 'YYYY-MM-DD': [10, 11, 12] }
       peopleCount: 1,
       
-      // Formulario de invitado (Sin contraseña)
       customer: {
-        clientType: 'individual',
-        fullName: '',
-        email: '',
-        phone: '+58',
-        docId: '',
-        companyName: '',
-        companyRif: '',
-        comments: '',
-        termsAccepted: false,
-        honeypot: ''
+        comments: ''
       },
 
-      // Última pre-reserva confirmada en sesión
       confirmedReservation: null
-    },
-
-    // Estado de Mis Reservas (búsqueda de invitado)
-    lookup: {
-      code: '',
-      email: '',
-      foundReservation: null,
-      searched: false
-    },
-
-    // Filtros de administración
-    adminFilters: {
-      status: 'all',
-      spaceId: 'all',
-      search: ''
     }
   };
 
-  // Helper para fecha inicial (Hoy en America/Caracas o mañana si es tarde)
-  function getInitialDate() {
-    const now = new Date();
-    // Formato YYYY-MM-DD
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+  function getCaracasDate() {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Caracas',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date()).reduce((result, part) => {
+      result[part.type] = part.value;
+      return result;
+    }, {});
+    return `${parts.year}-${parts.month}-${parts.day}`;
   }
 
-  // Inicializar días seleccionados por defecto para la primera sala
-  state.booking.daysMap[state.booking.selectedDate] = [10]; // 1 hora por defecto (10:00 am)
+  function addOneYear(dateKey) {
+    const [year, month, day] = dateKey.split('-').map(Number);
+    const maxDay = new Date(Date.UTC(year + 1, month, 0)).getUTCDate();
+    return `${year + 1}-${String(month).padStart(2, '0')}-${String(Math.min(day, maxDay)).padStart(2, '0')}`;
+  }
+
+  function getInitialDate() {
+    return getCaracasDate();
+  }
 
   // --- ICONOS SVG REUTILIZABLES ---
   function getIcon(name, size = 18, className = "") {
@@ -93,59 +81,232 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // --- ENRUTAMIENTO Y VISTAS ---
-  function navigateTo(viewName, scrollIntoSectionId = null) {
-    state.currentView = viewName;
-
-    const views = {
-      'landing': document.getElementById('view-landing'),
-      'booking': document.getElementById('view-booking'),
-      'reservations': document.getElementById('view-reservations'),
-      'admin': document.getElementById('view-admin'),
-      'terminos': document.getElementById('view-terminos')
-    };
-
-    // Ocultar todas las vistas
-    Object.values(views).forEach(v => { if (v) v.style.display = 'none'; });
-
-    // Mostrar la vista activa
-    if (viewName === 'landing' || viewName === 'spaces' || viewName === 'planes' || viewName === 'contacto') {
-      if (views.landing) views.landing.style.display = 'block';
-      if (scrollIntoSectionId) {
-        setTimeout(() => {
-          const el = document.getElementById(scrollIntoSectionId);
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }, 60);
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    } else if (viewName === 'booking') {
-      if (views.booking) views.booking.style.display = 'block';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      renderBookingFlow();
-    } else if (viewName === 'reservations') {
-      if (views.reservations) views.reservations.style.display = 'block';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      renderGuestLookup();
-    } else if (viewName === 'admin') {
-      if (views.admin) views.admin.style.display = 'block';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      renderAdminPanel();
-    } else if (viewName === 'terminos') {
-      openTermsModal();
+  function navigateTo(viewName, scrollIntoSectionId = null, updateHash = true) {
+    const aliases = { landing: 'home', spaces: 'home', planes: 'home', contacto: 'contact' };
+    const route = aliases[viewName] || viewName;
+    if (route === 'reservations' && !state.session) {
+      state.pendingAfterAuth = 'reservations';
+      openAuthModal('login');
+      return;
     }
 
-    // Actualizar nav links
-    document.querySelectorAll('[data-nav]').forEach(link => {
-      const target = link.getAttribute('data-nav');
-      if (target === viewName) link.classList.add('active');
-      else link.classList.remove('active');
-    });
+    state.currentView = route;
+    const landing = document.getElementById('view-landing');
+    const booking = document.getElementById('view-booking');
+    const reservations = document.getElementById('view-reservations');
+    const admin = document.getElementById('view-admin');
+    const selectedTab = document.getElementById(`view-${route}`);
 
+    [landing, booking, reservations, admin].forEach(view => {
+      if (view) view.style.display = 'none';
+    });
+    document.querySelectorAll('.tab-view').forEach(view => { view.style.display = 'none'; });
+
+    if (route === 'home') {
+      landing.style.display = 'block';
+      Array.from(landing.children).forEach(child => {
+        child.style.display = child.hasAttribute('hidden') ? 'none' : '';
+      });
+    } else if (route === 'gallery' || route === 'location') {
+      landing.style.display = 'block';
+      Array.from(landing.children).forEach(child => {
+        child.style.display = child === selectedTab ? 'block' : 'none';
+      });
+    }
+    else if (route === 'booking') {
+      booking.style.display = 'block';
+      renderBookingFlow();
+    } else if (route === 'reservations') {
+      reservations.style.display = 'block';
+      renderReservations();
+    } else if (route === 'admin') {
+      admin.style.display = 'block';
+      renderAdminPanel();
+    } else if (selectedTab) selectedTab.style.display = 'block';
+
+    if (scrollIntoSectionId && route === 'home') {
+      setTimeout(() => {
+        const element = document.getElementById(scrollIntoSectionId);
+        if (element) element.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    const hashByRoute = { home: 'inicio', gallery: 'galeria', location: 'ubicacion', contact: 'contacto' };
+    if (updateHash) {
+      const hash = route === 'admin' ? 'admin' : (hashByRoute[route] || '');
+      window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname);
+    }
+    document.querySelectorAll('[data-nav]').forEach(link => {
+      const target = aliases[link.getAttribute('data-nav')] || link.getAttribute('data-nav');
+      link.classList.toggle('active', target === route);
+    });
     closeMobileDrawer();
   }
 
   // Exponer navigateTo en window para navegación desde botones u onclick
   window.navigateTo = navigateTo;
+
+  function syncUserHeader() {
+    const name = document.getElementById('header-user-name');
+    const logout = document.getElementById('header-logout');
+    if (name) {
+      name.textContent = state.session ? (state.profile && state.profile.nombre || state.session.user.email) : '';
+      name.hidden = !state.session;
+    }
+    if (logout) logout.hidden = !state.session;
+  }
+
+  function openAuthModal(mode = 'login') {
+    state.authMode = mode;
+    const old = document.getElementById('user-auth-modal');
+    if (old) old.remove();
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal-overlay active" id="user-auth-modal" role="dialog" aria-modal="true" aria-labelledby="user-auth-title">
+        <div class="modal-box auth-modal-box">
+          <div class="modal-header">
+            <h2 class="modal-title" id="user-auth-title">Tu cuenta METRO-HUB</h2>
+            <button type="button" class="btn-outline btn-sm" onclick="window.closeAuthModal()" aria-label="Cerrar">✕</button>
+          </div>
+          <div class="modal-body" id="user-auth-content"></div>
+        </div>
+      </div>
+    `);
+    renderAuthForm();
+  }
+
+  window.closeAuthModal = function() {
+    const modal = document.getElementById('user-auth-modal');
+    if (modal) modal.remove();
+  };
+
+  function renderAuthForm(codeSent = false) {
+    const container = document.getElementById('user-auth-content');
+    if (!container) return;
+    const registering = state.authMode === 'register';
+    container.innerHTML = codeSent ? `
+      <p class="auth-description">Enviamos un código de 6 dígitos a <strong>${htmlEscape(state.authEmail)}</strong>. Ingrésalo para verificar tu correo e iniciar sesión.</p>
+      <form onsubmit="window.verifyAuthCode(event)">
+        <label class="form-label" for="auth-otp">Código de verificación</label>
+        <input class="form-control auth-otp-input" id="auth-otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
+        <p class="auth-error" id="auth-error" aria-live="polite"></p>
+        <button class="btn btn-primary" type="submit" id="auth-submit">Verificar código</button>
+        <button class="btn btn-outline" type="button" onclick="window.resendAuthCode()">Reenviar código</button>
+      </form>
+    ` : `
+      <div class="auth-mode-tabs" role="tablist">
+        <button type="button" class="${registering ? '' : 'active'}" onclick="window.setAuthMode('login')">Iniciar sesión</button>
+        <button type="button" class="${registering ? 'active' : ''}" onclick="window.setAuthMode('register')">Crear cuenta</button>
+      </div>
+      <p class="auth-description">${registering ? 'Crea tu cuenta para reservar y consultar tus solicitudes.' : 'Te enviaremos un código de acceso de un solo uso a tu correo.'}</p>
+      <form onsubmit="window.requestAuthCode(event)">
+        ${registering ? `
+          <label class="form-label" for="auth-name">Nombre completo</label>
+          <input class="form-control" id="auth-name" autocomplete="name" required minlength="2" />
+          <label class="form-label" for="auth-phone">Teléfono</label>
+          <input class="form-control" id="auth-phone" type="tel" placeholder="+584129524091" pattern="\\+58[0-9]{10}" required />
+        ` : ''}
+        <label class="form-label" for="auth-email">Correo electrónico</label>
+        <input class="form-control" id="auth-email" type="email" autocomplete="email" required value="${htmlEscape(state.authEmail)}" />
+        <p class="auth-error" id="auth-error" aria-live="polite"></p>
+        <button class="btn btn-primary" type="submit" id="auth-submit">Enviar código</button>
+      </form>
+    `;
+  }
+
+  window.setAuthMode = function(mode) {
+    state.authMode = mode;
+    state.authEmail = '';
+    renderAuthForm();
+  };
+
+  window.requestAuthCode = async function(event) {
+    event.preventDefault();
+    const button = document.getElementById('auth-submit');
+    const errorEl = document.getElementById('auth-error');
+    const registering = state.authMode === 'register';
+    state.authEmail = document.getElementById('auth-email').value.trim().toLowerCase();
+    if (registering) {
+      state.authProfile = {
+        nombre: document.getElementById('auth-name').value.trim(),
+        telefono: document.getElementById('auth-phone').value.trim()
+      };
+    }
+    button.disabled = true;
+    button.textContent = 'Enviando código...';
+    errorEl.textContent = '';
+    try {
+      await db.requestEmailCode(state.authEmail, state.authProfile, registering);
+      renderAuthForm(true);
+    } catch (error) {
+      errorEl.textContent = translateAuthError(error);
+      button.disabled = false;
+      button.textContent = 'Enviar código';
+    }
+  };
+
+  window.verifyAuthCode = async function(event) {
+    event.preventDefault();
+    const button = document.getElementById('auth-submit');
+    const errorEl = document.getElementById('auth-error');
+    const token = document.getElementById('auth-otp').value.trim();
+    if (!/^\d{6}$/.test(token)) {
+      errorEl.textContent = 'Ingresa el código de verificación de 6 dígitos.';
+      return;
+    }
+    button.disabled = true;
+    button.textContent = 'Verificando...';
+    errorEl.textContent = '';
+    try {
+      state.session = await db.verifyEmailCode(state.authEmail, token);
+      if (!state.session) throw new Error('No se pudo iniciar la sesión. Solicita un nuevo código.');
+      state.profile = await db.getProfile(state.session.user.id);
+      syncUserHeader();
+      window.closeAuthModal();
+      const next = state.pendingAfterAuth;
+      state.pendingAfterAuth = null;
+      if (next) navigateTo(next);
+      else if (state.currentView === 'booking' && state.booking.currentStep === 4) renderBookingFlow();
+    } catch (error) {
+      errorEl.textContent = translateAuthError(error);
+      button.disabled = false;
+      button.textContent = 'Verificar código';
+    }
+  };
+
+  window.resendAuthCode = async function() {
+    const errorEl = document.getElementById('auth-error');
+    errorEl.textContent = 'Enviando un nuevo código...';
+    try {
+      await db.requestEmailCode(state.authEmail, state.authProfile, state.authMode === 'register');
+      errorEl.textContent = 'Enviamos un nuevo código a tu correo.';
+    } catch (error) {
+      errorEl.textContent = translateAuthError(error);
+    }
+  };
+
+  function translateAuthError(error) {
+    const message = (error && error.message || '').toLowerCase();
+    if (message.includes('invalid') || message.includes('expired') || message.includes('token')) return 'El código no es válido o venció. Revísalo o solicita uno nuevo.';
+    if (message.includes('already registered')) return 'Ya existe una cuenta con ese correo. Inicia sesión.';
+    if (message.includes('rate limit')) return 'Se alcanzó el límite de envíos. Espera un momento antes de intentarlo de nuevo.';
+    if (message.includes('fetch') || message.includes('network')) return 'No se pudo conectar con el servicio. Verifica tu conexión e inténtalo de nuevo.';
+    return error && error.message ? error.message : 'Ocurrió un error. Inténtalo de nuevo.';
+  }
+
+  const headerLogout = document.getElementById('header-logout');
+  if (headerLogout) headerLogout.addEventListener('click', async () => {
+    try {
+      await db.signOut();
+      state.session = null;
+      state.profile = null;
+      syncUserHeader();
+      navigateTo('home');
+    } catch (error) {
+      alert(translateAuthError(error));
+    }
+  });
 
   // Mobile Drawer
   const hamburgerBtn = document.getElementById('btn-hamburger');
@@ -247,6 +408,59 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }).join('');
   }
+
+  function renderPlansCatalog(filter = 'all') {
+    const container = document.getElementById('plans-cards-grid');
+    if (!container) return;
+
+    const plans = db.getPlans(true).filter(plan => filter === 'all' || plan.tipo === filter);
+    container.innerHTML = plans.map(plan => {
+      const featured = plan.id === 'fijo';
+      const price = plan.precio == null
+        ? '<span class="plan-price-custom">Consultar con un asesor</span>'
+        : `<span class="plan-price-currency">$</span><span class="plan-price-amount">${Number(plan.precio).toFixed(2)}</span><span class="plan-price-period">${htmlEscape(plan.precio_periodo)}</span>`;
+      const benefits = plan.beneficios.map(benefit => `
+        <li class="plan-feature-item">
+          ${getIcon('check', 16, 'plan-feature-icon')}
+          <span>${htmlEscape(benefit)}</span>
+        </li>
+      `).join('');
+
+      return `
+        <article class="plan-card ${featured ? 'plan-featured' : ''}">
+          ${plan.badge ? `<span class="plan-card-tag">${htmlEscape(plan.badge)}</span>` : ''}
+          <header class="plan-card-header">
+            <h3 class="plan-name">${htmlEscape(plan.nombre)}</h3>
+            <p class="plan-subtitle">${htmlEscape(plan.descripcion)}</p>
+          </header>
+          <div class="plan-price-block">${price}</div>
+          <ul class="plan-features-list">${benefits}</ul>
+          <footer class="plan-card-footer">
+            <button class="btn btn-primary" type="button" onclick="window.contactPlan('${htmlEscape(plan.id)}')">
+              Solicitar reserva por WhatsApp
+            </button>
+            ${plan.precio == null ? '' : '<p class="vat-notice-badge">Precio antes de IVA (16%)</p>'}
+          </footer>
+        </article>
+      `;
+    }).join('');
+  }
+
+  document.querySelectorAll('.segmented-btn[data-plan-type]').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.segmented-btn[data-plan-type]').forEach(option => {
+        option.classList.toggle('active', option === button);
+      });
+      renderPlansCatalog(button.dataset.planType);
+    });
+  });
+
+  window.contactPlan = function(planId) {
+    const plan = db.getPlan(planId);
+    if (!plan) throw new Error(`No se encontró el plan ${planId}.`);
+    const message = `Hola METRO-HUB, me interesa reservar el plan ${plan.nombre}. ¿Podrían confirmarme disponibilidad y próximos pasos?`;
+    window.open(`https://wa.me/584129524091?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
 
   window.startBookingRoom = function(spaceId) {
     state.booking.rentalType = 'hour';
@@ -353,6 +567,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderStep2(container) {
     const spaceId = state.booking.selectedSpaceId;
     const space = db.getSpace(spaceId) || db.getSpaces(true)[0];
+    if (state.booking.selectedDate < getCaracasDate()) state.booking.selectedDate = getCaracasDate();
+    if (state.booking.selectedDate > addOneYear(getCaracasDate())) state.booking.selectedDate = addOneYear(getCaracasDate());
     const selectedDate = state.booking.selectedDate;
     const currentDateHours = state.booking.daysMap[selectedDate] || [];
 
@@ -444,6 +660,19 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     renderMobileBottomBar(space);
+    if (!db.hasLoadedOccupiedSlots(space.id, selectedDate)) {
+      db.loadOccupiedSlots(space.id, selectedDate).then(() => {
+        if (state.currentView === 'booking' && state.booking.currentStep === 2 &&
+            state.booking.selectedSpaceId === space.id && state.booking.selectedDate === selectedDate) {
+          renderBookingFlow();
+        }
+      }).catch(error => {
+        const message = document.createElement('p');
+        message.className = 'auth-error';
+        message.textContent = `No se pudo consultar la disponibilidad: ${translateAuthError(error)}`;
+        container.appendChild(message);
+      });
+    }
   }
 
   function getRoomRatePillText(spaceId) {
@@ -456,6 +685,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Tira semanal interactiva
   function renderDateStrip(currentDateStr) {
+    const minDate = getCaracasDate();
+    const maxDate = addOneYear(minDate);
     const parts = currentDateStr.split('-');
     const currentDt = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
 
@@ -470,6 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const m = String(dt.getMonth() + 1).padStart(2, '0');
       const d = String(dt.getDate()).padStart(2, '0');
       const dateKey = `${y}-${m}-${d}`;
+      if (dateKey < minDate || dateKey > maxDate) continue;
       const isActive = dateKey === currentDateStr;
       const dowIndex = dt.getDay();
       const tipoDia = db.getTipoDia(dateKey);
@@ -495,8 +727,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="date-strip-header">
           <div class="date-strip-title">📅 ${currentMonthLabel}</div>
           <div style="display: flex; gap: 4px;">
-            <button class="date-strip-nav-btn" onclick="window.shiftDateStrip(-1)" title="Día anterior">‹</button>
-            <button class="date-strip-nav-btn" onclick="window.shiftDateStrip(1)" title="Día siguiente">›</button>
+            <button class="date-strip-nav-btn" onclick="window.shiftDateStrip(-1)" title="Día anterior" ${currentDateStr <= minDate ? 'disabled' : ''}>‹</button>
+            <button class="date-strip-nav-btn" onclick="window.shiftDateStrip(1)" title="Día siguiente" ${currentDateStr >= maxDate ? 'disabled' : ''}>›</button>
           </div>
         </div>
         <div class="date-pills-row">
@@ -507,6 +739,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.selectDatePill = function(dateStr) {
+    if (dateStr < getCaracasDate() || dateStr > addOneYear(getCaracasDate())) return;
     state.booking.selectedDate = dateStr;
     renderBookingFlow();
   };
@@ -518,7 +751,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const y = dt.getFullYear();
     const m = String(dt.getMonth() + 1).padStart(2, '0');
     const d = String(dt.getDate()).padStart(2, '0');
-    state.booking.selectedDate = `${y}-${m}-${d}`;
+    const requestedDate = `${y}-${m}-${d}`;
+    if (requestedDate < getCaracasDate() || requestedDate > addOneYear(getCaracasDate())) return;
+    state.booking.selectedDate = requestedDate;
     renderBookingFlow();
   };
 
@@ -899,285 +1134,56 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
   }
 
-  // --- PASO 4: FORMULARIO DE INVITADO CON VALIDACIONES ESTRICTAS ---
+  // --- PASO 4: CONFIRMACIÓN DE RESERVA AUTENTICADA ---
   function renderStep4(container) {
     const cust = state.booking.customer;
     const space = db.getSpace(state.booking.selectedSpaceId);
 
+    if (!state.session || !state.profile) {
+      state.booking.currentStep = 4;
+      openAuthModal('login');
+      return;
+    }
+
     container.innerHTML = `
       <div class="booking-main-card">
         <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-            Paso 4: Tus Datos de Contacto (Reserva como Invitado)
-          </h2>
+          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">Paso 4: Confirma tus datos</h2>
           <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            No requerimos contraseñas. Gestionarás tu pre-reserva mediante tu código único y correo.
+            Reserva como ${state.profile.nombre} (${state.profile.email}) · ${state.profile.telefono}
           </p>
         </div>
-
-        <form id="booking-guest-form" novalidate onsubmit="window.handleGuestFormSubmit(event)">
-          <!-- Honeypot anti-spam -->
-          <input type="text" name="website_hp" id="inp-hp" class="hp-trap-field" tabindex="-1" autocomplete="off" />
-
-          <!-- Tipo de cliente -->
-          <div style="margin-bottom: 1.25rem;">
-            <label class="form-label">Tipo de Cliente</label>
-            <div style="display: flex; gap: 1.5rem; margin-top: 0.4rem;">
-              <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; cursor: pointer;">
-                <input type="radio" name="clientType" value="individual" ${cust.clientType === 'individual' ? 'checked' : ''} onchange="window.setClientType('individual')">
-                Persona Natural / Profesional Independiente
-              </label>
-              <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; cursor: pointer;">
-                <input type="radio" name="clientType" value="company" ${cust.clientType === 'company' ? 'checked' : ''} onchange="window.setClientType('company')">
-                Empresa / Razón Social
-              </label>
-            </div>
-          </div>
-
+        <form onsubmit="window.handleAuthenticatedBookingSubmit(event)">
           <div class="form-grid two-cols">
-            <!-- Nombre y Apellido -->
-            <div class="form-group" id="group-fullname">
-              <label class="form-label" for="inp-fullname">
-                <span>Nombre y Apellido <span style="color: var(--color-danger);">*</span></span>
-              </label>
-              <input type="text" id="inp-fullname" class="form-control" placeholder="Ej. Valeria Gómez" value="${cust.fullName}" required onblur="window.validateFullName(this)" />
-              <div class="field-error-msg" id="err-fullname" aria-live="polite"></div>
+            <div class="form-group">
+              <label class="form-label" for="inp-docid">Cédula de identidad</label>
+              <input class="form-control" id="inp-docid" placeholder="V-18456789" required />
             </div>
-
-            <!-- Correo Electrónico -->
-            <div class="form-group" id="group-email">
-              <label class="form-label" for="inp-email">
-                <span>Correo Electrónico <span style="color: var(--color-danger);">*</span></span>
-              </label>
-              <input type="email" id="inp-email" class="form-control" placeholder="valeria@tuempresa.com" value="${cust.email}" required onblur="window.validateEmail(this)" />
-              <div id="typo-hint-email"></div>
-              <div class="field-error-msg" id="err-email" aria-live="polite"></div>
-            </div>
-
-            <!-- Teléfono (+58 seguido de 10 dígitos = 13 caracteres) -->
-            <div class="form-group" id="group-phone">
-              <label class="form-label" for="inp-phone">
-                <span>Teléfono WhatsApp <span style="color: var(--color-danger);">*</span></span>
-                <span class="field-counter" id="phone-counter">0/13</span>
-              </label>
-              <input type="tel" id="inp-phone" class="form-control" placeholder="+584129524091" value="${cust.phone}" maxlength="13" required oninput="window.handlePhoneInput(this)" onblur="window.validatePhone(this)" />
-              <div class="field-error-msg" id="err-phone" aria-live="polite"></div>
-            </div>
-
-            <!-- Cédula -->
-            <div class="form-group" id="group-docid">
-              <label class="form-label" for="inp-docid">
-                <span>Cédula de Identidad <span style="color: var(--color-danger);">*</span></span>
-              </label>
-              <input type="text" id="inp-docid" class="form-control" placeholder="V-18456789" value="${cust.docId}" required onblur="window.validateDocId(this)" />
-              <div class="field-error-msg" id="err-docid" aria-live="polite"></div>
+            <div class="form-group">
+              <label class="form-label" for="inp-people">Personas (máximo ${space.cap_maxima})</label>
+              <input class="form-control" id="inp-people" type="number" min="1" max="${space.cap_maxima}" value="${state.booking.peopleCount}" required />
             </div>
           </div>
-
-          <!-- Campos condicionales para empresas -->
-          <div id="company-fields-block" style="display: ${cust.clientType === 'company' ? 'grid' : 'none'}; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
-            <div class="form-group" id="group-company">
-              <label class="form-label" for="inp-company">Razón Social de la Empresa <span style="color: var(--color-danger);">*</span></label>
-              <input type="text" id="inp-company" class="form-control" placeholder="Asiaven Soluciones C.A." value="${cust.companyName}" onblur="window.validateCompany(this)" />
-              <div class="field-error-msg" id="err-company" aria-live="polite"></div>
-            </div>
-            <div class="form-group" id="group-rif">
-              <label class="form-label" for="inp-rif">RIF de la Empresa <span style="color: var(--color-danger);">*</span></label>
-              <input type="text" id="inp-rif" class="form-control" placeholder="J-40123456-7" value="${cust.companyRif}" onblur="window.validateRif(this)" />
-              <div class="field-error-msg" id="err-rif" aria-live="polite"></div>
-            </div>
-          </div>
-
-          <!-- Número de personas -->
           <div class="form-group" style="margin-top: 1rem;">
-            <label class="form-label" for="inp-people">
-              <span>Número de personas que asistirán (Tope máximo de la sala: ${space.cap_maxima} personas) <span style="color: var(--color-danger);">*</span></span>
-            </label>
-            <input type="number" id="inp-people" class="form-control" min="1" max="${space.cap_maxima}" value="${state.booking.peopleCount}" required onblur="window.validatePeople(this)" />
-            <div class="field-error-msg" id="err-people" aria-live="polite"></div>
+            <label class="form-label" for="inp-comments">Comentarios o requerimientos adicionales</label>
+            <textarea class="form-control" id="inp-comments" rows="3" maxlength="500">${cust.comments}</textarea>
           </div>
-
-          <!-- Comentarios (Máx 500 caracteres) -->
-          <div class="form-group" style="margin-top: 1rem;">
-            <label class="form-label" for="inp-comments">
-              <span>Comentarios o requerimientos técnicos adicionales</span>
-              <span class="field-counter" id="comments-counter">0/500</span>
-            </label>
-            <textarea id="inp-comments" class="form-control" rows="3" maxlength="500" placeholder="Ej. Proyector con adaptador HDMI y café extra..." oninput="window.handleCommentsInput(this)">${cust.comments}</textarea>
-          </div>
-
-          <!-- Casilla de aceptación de Términos (Versión 1.0) -->
-          <div style="margin-top: 1.5rem; padding: 1rem; background-color: var(--color-neutral-bg); border-radius: var(--radius-md); border: 1px solid var(--color-neutral-border);">
-            <label style="display: flex; align-items: flex-start; gap: 0.6rem; font-size: 0.85rem; cursor: pointer;">
-              <input type="checkbox" id="inp-terms" style="margin-top: 3px; accent-color: var(--color-primary);" ${cust.termsAccepted ? 'checked' : ''} required />
-              <span>
-                He leído y acepto los <a href="#" style="color: var(--color-primary-dark); font-weight: 700; text-decoration: underline;" onclick="window.openTermsModal(); return false;">Términos y Condiciones (Versión 1.0)</a> de METRO-HUB, reconociendo que mi solicitud constituye una pre-reserva sujeta a confirmación final por un asesor.
-              </span>
-            </label>
-            <div class="field-error-msg" id="err-terms" aria-live="polite"></div>
-          </div>
-
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 2rem;">
-            <button type="button" class="btn btn-outline" onclick="window.goToStep(3)">
-              ← Volver a cotización
-            </button>
-            <button type="submit" class="btn btn-primary btn-lg">
-              Enviar solicitud de pre-reserva ${getIcon('arrow-right', 18)}
-            </button>
+          <label style="display: flex; align-items: flex-start; gap: 0.6rem; margin-top: 1.5rem; font-size: 0.85rem;">
+            <input type="checkbox" id="inp-terms" required />
+            <span>Acepto los <a href="#" onclick="window.openTermsModal(); return false;">Términos y Condiciones</a> de METRO-HUB.</span>
+          </label>
+          <p class="field-error-msg" id="booking-submit-error" aria-live="polite"></p>
+          <div style="display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.5rem;">
+            <button type="button" class="btn btn-outline" onclick="window.goToStep(3)">← Volver a cotización</button>
+            <button type="submit" class="btn btn-primary btn-lg" id="booking-submit-button">Confirmar reserva</button>
           </div>
         </form>
       </div>
     `;
-
-    // Actualizar contadores
-    const phoneInp = document.getElementById('inp-phone');
-    if (phoneInp) window.handlePhoneInput(phoneInp);
-    const commInp = document.getElementById('inp-comments');
-    if (commInp) window.handleCommentsInput(commInp);
   }
 
-  window.setClientType = function(type) {
-    state.booking.customer.clientType = type;
-    const block = document.getElementById('company-fields-block');
-    if (block) block.style.display = type === 'company' ? 'grid' : 'none';
-  };
 
-  // --- VALIDACIONES DE CAMPO ESTRICTAS (Sección 6) ---
-  window.validateFullName = function(inp) {
-    const val = inp.value.trim();
-    inp.value = val;
-    const err = document.getElementById('err-fullname');
-    // Acepta letras de cualquier idioma, tildes, ñ, espacios, guiones, apóstrofes y puntos; 2 a 80 caracteres; no solo números ni símbolos; sin emojis.
-    const regex = /^[\p{L}\s\-\.'’]{2,80}$/u;
-    if (!val || val.length < 2) {
-      setError(inp, err, 'Por favor ingresa tu nombre y apellido (mínimo 2 caracteres).');
-      return false;
-    }
-    if (val.length > 80) {
-      setError(inp, err, 'El nombre no puede superar los 80 caracteres.');
-      return false;
-    }
-    if (!regex.test(val)) {
-      setError(inp, err, 'Por favor utiliza solo letras válidas, tildes y signos de puntuación.');
-      return false;
-    }
-    clearError(inp, err);
-    state.booking.customer.fullName = val;
-    return true;
-  };
-
-  window.validateEmail = function(inp) {
-    const val = inp.value.trim().toLowerCase();
-    inp.value = val;
-    const err = document.getElementById('err-email');
-    const hint = document.getElementById('typo-hint-email');
-    hint.innerHTML = '';
-
-    const emailRegex = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}$/;
-    if (!val || !emailRegex.test(val) || val.length > 254) {
-      setError(inp, err, 'Por favor ingresa un correo electrónico válido (ej. usuario@dominio.com).');
-      return false;
-    }
-
-    // Detección de errores comunes de dominio
-    const typos = {
-      'gmai.com': 'gmail.com', 'gmial.com': 'gmail.com', 'gamil.com': 'gmail.com',
-      'hotmial.com': 'hotmail.com', 'hotmai.com': 'hotmail.com',
-      'outlok.com': 'outlook.com', 'yahho.com': 'yahoo.com'
-    };
-    const domain = val.split('@')[1];
-    if (typos[domain]) {
-      const suggested = val.replace(`@${domain}`, `@${typos[domain]}`);
-      hint.innerHTML = `<span class="domain-typo-hint" onclick="window.applyEmailSuggestion('${suggested}')">💡 ¿Quisiste decir <strong>${suggested}</strong>? Haz clic para corregir.</span>`;
-    }
-
-    clearError(inp, err);
-    state.booking.customer.email = val;
-    return true;
-  };
-
-  window.applyEmailSuggestion = function(suggested) {
-    const inp = document.getElementById('inp-email');
-    if (inp) {
-      inp.value = suggested;
-      window.validateEmail(inp);
-    }
-  };
-
-  window.handlePhoneInput = function(inp) {
-    // Solo acepta "+" y números. El "+" solo puede ir al inicio. Bloquea cualquier otro carácter.
-    let val = inp.value;
-    let clean = "";
-    for (let i = 0; i < val.length; i++) {
-      const char = val[i];
-      if (i === 0 && char === '+') clean += '+';
-      else if (/\d/.test(char)) clean += char;
-    }
-    // Asegurar prefijo +58 si no está
-    if (!clean.startsWith('+')) clean = '+' + clean.replace(/\+/g, '');
-    if (clean.length > 13) clean = clean.substring(0, 13);
-    inp.value = clean;
-
-    const counter = document.getElementById('phone-counter');
-    if (counter) counter.textContent = `${clean.length}/13`;
-  };
-
-  window.validatePhone = function(inp) {
-    const val = inp.value.trim();
-    const err = document.getElementById('err-phone');
-    if (val.length !== 13 || !val.startsWith('+58')) {
-      setError(inp, err, 'El teléfono debe tener formato +58 seguido de 10 dígitos (exactamente 13 caracteres, ej. +584129524091).');
-      return false;
-    }
-    clearError(inp, err);
-    state.booking.customer.phone = val;
-    return true;
-  };
-
-  window.validateDocId = function(inp) {
-    const val = inp.value.trim().toUpperCase();
-    inp.value = val;
-    const err = document.getElementById('err-docid');
-    // V o E + 6 a 9 dígitos
-    const regex = /^[VE]-?\d{6,9}$/;
-    if (!regex.test(val)) {
-      setError(inp, err, 'Formato de cédula inválido. Debe ser V o E seguido de 6 a 9 dígitos (ej. V-18456789).');
-      return false;
-    }
-    clearError(inp, err);
-    state.booking.customer.docId = val;
-    return true;
-  };
-
-  window.validateCompany = function(inp) {
-    if (state.booking.customer.clientType !== 'company') return true;
-    const val = inp.value.trim();
-    const err = document.getElementById('err-company');
-    if (!val || val.length < 2) {
-      setError(inp, err, 'Ingresa la razón social de la empresa.');
-      return false;
-    }
-    clearError(inp, err);
-    state.booking.customer.companyName = val;
-    return true;
-  };
-
-  window.validateRif = function(inp) {
-    if (state.booking.customer.clientType !== 'company') return true;
-    const val = inp.value.trim().toUpperCase();
-    inp.value = val;
-    const err = document.getElementById('err-rif');
-    // RIF: J/G/V/E/P-########-#
-    const regex = /^[JGVEP]-?\d{8}-?\d$/;
-    if (!regex.test(val)) {
-      setError(inp, err, 'Formato de RIF inválido. Debe iniciar con J, G, V, E o P (ej. J-40123456-7).');
-      return false;
-    }
-    clearError(inp, err);
-    state.booking.customer.companyRif = val;
-    return true;
-  };
-
+  // --- VALIDACIÓN DE RESERVA ---
   window.validatePeople = function(inp) {
     const space = db.getSpace(state.booking.selectedSpaceId);
     const val = parseInt(inp.value, 10);
@@ -1193,11 +1199,6 @@ document.addEventListener('DOMContentLoaded', () => {
     clearError(inp, err);
     state.booking.peopleCount = val;
     return true;
-  };
-
-  window.handleCommentsInput = function(inp) {
-    const counter = document.getElementById('comments-counter');
-    if (counter) counter.textContent = `${inp.value.length}/500`;
   };
 
   function setError(inp, errEl, msg) {
@@ -1216,78 +1217,50 @@ document.addEventListener('DOMContentLoaded', () => {
     if (errEl) errEl.textContent = '';
   }
 
-  // Envío del formulario de invitado
-  window.handleGuestFormSubmit = function(e) {
+  // Envío de la reserva de un usuario autenticado
+  window.handleAuthenticatedBookingSubmit = async function(e) {
     e.preventDefault();
-
-    // Comprobar trampa Honeypot anti-spam
-    const hp = document.getElementById('inp-hp');
-    if (hp && hp.value !== '') {
-      console.warn("Spam detectado y bloqueado.");
-      return;
-    }
-
-    const inpName = document.getElementById('inp-fullname');
-    const inpEmail = document.getElementById('inp-email');
-    const inpPhone = document.getElementById('inp-phone');
     const inpDocId = document.getElementById('inp-docid');
     const inpPeople = document.getElementById('inp-people');
     const inpTerms = document.getElementById('inp-terms');
-
-    const v1 = window.validateFullName(inpName);
-    const v2 = window.validateEmail(inpEmail);
-    const v3 = window.validatePhone(inpPhone);
-    const v4 = window.validateDocId(inpDocId);
+    const docId = inpDocId.value.trim().toUpperCase();
+    const validDocId = /^[VE]-?\d{6,9}$/.test(docId);
     const v5 = window.validatePeople(inpPeople);
-
-    let vCompany = true;
-    if (state.booking.customer.clientType === 'company') {
-      const inpComp = document.getElementById('inp-company');
-      const inpRif = document.getElementById('inp-rif');
-      vCompany = window.validateCompany(inpComp) && window.validateRif(inpRif);
-    }
-
-    let vTerms = true;
-    const errTerms = document.getElementById('err-terms');
-    if (!inpTerms || !inpTerms.checked) {
-      errTerms.textContent = 'Debes aceptar los Términos y Condiciones para solicitar la pre-reserva.';
-      vTerms = false;
-    } else {
-      errTerms.textContent = '';
-    }
-
-    if (!v1 || !v2 || !v3 || !v4 || !v5 || !vCompany || !vTerms) {
-      // Llevar el foco al primer campo con error
-      const firstInvalid = document.querySelector('.is-invalid') || inpTerms;
-      if (firstInvalid) firstInvalid.focus();
+    const errorEl = document.getElementById('booking-submit-error');
+    const submitButton = document.getElementById('booking-submit-button');
+    if (!validDocId || !v5 || !inpTerms.checked) {
+      errorEl.textContent = !validDocId
+        ? 'Ingresa una cédula válida (V o E y de 6 a 9 dígitos).'
+        : (!v5 ? 'Verifica el número de personas.' : 'Debes aceptar los términos y condiciones.');
       return;
     }
 
-    // Crear pre-reserva a través de db.js
+    submitButton.disabled = true;
+    submitButton.textContent = 'Guardando reserva...';
+    errorEl.textContent = '';
     const payload = {
       tipo: 'hour',
       space_id: state.booking.selectedSpaceId,
       daysMap: state.booking.daysMap,
       personas: state.booking.peopleCount,
-      cliente_nombre: inpName.value,
-      cliente_email: inpEmail.value,
-      cliente_telefono: inpPhone.value,
-      cliente_cedula: inpDocId.value,
-      cliente_tipo: state.booking.customer.clientType,
-      empresa_nombre: state.booking.customer.companyName,
-      empresa_rif: state.booking.customer.companyRif,
-      comentarios: document.getElementById('inp-comments')?.value || ''
+      cliente_nombre: state.profile.nombre,
+      cliente_telefono: state.profile.telefono,
+      cliente_cedula: docId,
+      cliente_tipo: 'individual',
+      comentarios: document.getElementById('inp-comments').value
     };
 
-    const result = db.createPreReservation(payload);
-    if (result.error) {
-      alert(`Aviso: ${result.error}`);
-      return;
+    try {
+      const result = await db.createAuthenticatedReservation(payload);
+      if (result.error) throw new Error(result.error);
+      state.booking.confirmedReservation = result.reservation;
+      state.booking.currentStep = 5;
+      renderBookingFlow();
+    } catch (error) {
+      errorEl.textContent = translateAuthError(error);
+      submitButton.disabled = false;
+      submitButton.textContent = 'Confirmar reserva';
     }
-
-    state.booking.confirmedReservation = result.reservation;
-    state.booking.currentStep = 5;
-    renderBookingFlow();
   };
 
   // --- PASO 5: CONFIRMACIÓN CON ASESOR (WHATSAPP + VOUCHER) ---
@@ -1300,7 +1273,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const phoneWhatsapp = "584129524091";
     const msg = encodeURIComponent(
-      `¡Hola METRO-HUB! Acabo de registrar mi pre-reserva con código ${res.codigo}.\n` +
+      `¡Hola METRO-HUB! Acabo de registrar mi reserva con código ${res.codigo}.\n` +
       `• Espacio: ${res.space_name}\n` +
       `• Asistentes: ${res.personas} personas\n` +
       `• Total estimado: $${res.total.toFixed(2)} USD (IVA incluido)\n` +
@@ -1316,7 +1289,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <h2 style="font-size: 2rem; font-weight: 800; color: var(--color-neutral-dark); text-transform: uppercase; margin-bottom: 0.5rem;">
-          ¡Recibimos tu solicitud de pre-reserva!
+          ¡Recibimos tu solicitud de reserva!
         </h2>
         <p style="font-size: 1rem; color: var(--color-neutral-muted); max-width: 580px; margin: 0 auto 1.5rem;">
           Tu solicitud fue ingresada exitosamente bajo el código oficial correlativo. Nuestro equipo confirmará tu espacio en menos de 15 minutos en horario hábil.
@@ -1374,6 +1347,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.goToStep = function(stepNum) {
+    if (stepNum === 4 && !state.session) {
+      state.booking.currentStep = 4;
+      openAuthModal('login');
+      return;
+    }
     state.booking.currentStep = stepNum;
     renderBookingFlow();
     window.scrollTo({ top: 120, behavior: 'smooth' });
@@ -1385,347 +1363,187 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // --- CONSULTA DE INVITADO EN MIS RESERVAS (CÓDIGO + CORREO) ---
-  function renderGuestLookup() {
-    const container = document.getElementById('reservations-content-area');
-    if (!container) return;
-
-    const res = state.lookup.foundReservation;
-    const searched = state.lookup.searched;
-
-    let resultHtml = '';
-    if (searched && !res) {
-      resultHtml = `
-        <div style="margin-top: 2rem; padding: 2rem; text-align: center; background: #FFFFFF; border: 1px dashed var(--color-neutral-border); border-radius: var(--radius-lg);">
-          <div style="font-size: 2rem; margin-bottom: 0.5rem;">🔍</div>
-          <h4 style="font-weight: 700;">No se encontró ninguna pre-reserva</h4>
-          <p style="font-size: 0.85rem; color: var(--color-neutral-muted); max-width: 440px; margin: 0 auto;">
-            Verifica que el código (ej. <strong>MH-0001</strong>) y el correo electrónico coincidan exactamente con los datos con los que registraste tu solicitud.
-          </p>
-        </div>
-      `;
-    } else if (res) {
-      const isPending = res.estado === 'pendiente';
-      const statusBadge = isPending ? 
-        `<span class="badge-status pendiente">⏳ Pendiente de confirmación</span>` :
-        `<span class="badge-status confirmada">✓ Confirmada por asesor</span>`;
-
-      resultHtml = `
-        <div style="margin-top: 2rem; background: #FFFFFF; border: 1px solid var(--color-neutral-border); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow-sm);">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
-            <div>
-              <span style="font-size: 0.75rem; font-weight: 700; color: var(--color-primary-dark);">CÓDIGO OFICIAL</span>
-              <h3 style="font-size: 1.25rem; font-weight: 800;">${res.codigo} · ${res.space_name}</h3>
-            </div>
-            ${statusBadge}
-          </div>
-
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--color-neutral-border-subtle); border-bottom: 1px solid var(--color-neutral-border-subtle); font-size: 0.85rem;">
-            <div>
-              <span style="color: var(--color-neutral-muted); font-size: 0.75rem;">Titular:</span>
-              <div><strong>${res.cliente_nombre}</strong> (${res.cliente_telefono})</div>
-              <div style="font-size: 0.75rem; color: var(--color-neutral-muted);">${res.cliente_email}</div>
-            </div>
-            <div>
-              <span style="color: var(--color-neutral-muted); font-size: 0.75rem;">Aforo:</span>
-              <div><strong>${res.personas} personas</strong></div>
-              <div style="font-size: 0.75rem; color: var(--color-neutral-muted);">Horas contratadas: ${res.horas_total} h</div>
-            </div>
-            <div>
-              <span style="color: var(--color-neutral-muted); font-size: 0.75rem;">Monto Total con IVA:</span>
-              <div style="font-size: 1.25rem; font-weight: 800; color: var(--color-neutral-dark);">$${res.total.toFixed(2)} USD</div>
-              <div style="font-size: 0.75rem; color: var(--color-neutral-muted);">Subtotal: $${res.subtotal.toFixed(2)} · IVA: $${res.monto_iva.toFixed(2)}</div>
-            </div>
-          </div>
-
-          <div style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-            <span style="font-size: 0.75rem; color: var(--color-neutral-muted);">Registrada el: ${new Date(res.creada_en).toLocaleString('es-VE')}</span>
-            <div style="display: flex; gap: 0.5rem;">
-              <a href="https://wa.me/584129524091?text=${encodeURIComponent('Hola METRO-HUB, consulto mi pre-reserva ' + res.codigo)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">
-                ${getIcon('whatsapp', 16)} Contactar asesor
-              </a>
-              <button class="btn btn-outline btn-sm" onclick="window.print()">
-                ${getIcon('printer', 14)} Imprimir
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    container.innerHTML = `
-      <div class="booking-container" style="max-width: var(--ancho-reserva-narrow); margin: 0 auto;">
-        <div class="booking-main-card">
-          <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-            <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-              Consultar Mi Reserva (Modo Invitado)
-            </h2>
-            <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-              Ingresa el código correlativo de tu solicitud (ej. MH-0001) y tu correo electrónico para ver el estado en tiempo real.
-            </p>
-          </div>
-
-          <form onsubmit="window.handleLookupSubmit(event)" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.75rem; align-items: end;">
-            <div class="form-group">
-              <label class="form-label" for="lookup-code">Código de Pre-Reserva</label>
-              <input type="text" id="lookup-code" class="form-control" placeholder="MH-0001" value="${state.lookup.code}" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="lookup-email">Correo Electrónico</label>
-              <input type="email" id="lookup-email" class="form-control" placeholder="tu@correo.com" value="${state.lookup.email}" required />
-            </div>
-            <button type="submit" class="btn btn-primary" style="height: 48px;">
-              ${getIcon('search', 16)} Consultar
-            </button>
-          </form>
-
-          ${resultHtml}
-        </div>
-      </div>
-    `;
+  function htmlEscape(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
   }
 
-  window.handleLookupSubmit = function(e) {
-    e.preventDefault();
-    const code = document.getElementById('lookup-code').value.trim();
-    const email = document.getElementById('lookup-email').value.trim();
+  function reservationStatusLabel(status) {
+    const labels = {
+      pendiente: 'Pendiente',
+      confirmada: 'Confirmada',
+      cancelada: 'Cancelada',
+      rechazada: 'Rechazada'
+    };
+    return labels[status] || status;
+  }
 
-    state.lookup.code = code;
-    state.lookup.email = email;
-    state.lookup.searched = true;
-    state.lookup.foundReservation = db.lookupReservation(code, email);
-    renderGuestLookup();
-  };
+  function formatReservationDate(value) {
+    if (!value) return 'Fecha no disponible';
+    return new Intl.DateTimeFormat('es-VE', {
+      dateStyle: 'long',
+      timeZone: 'America/Caracas'
+    }).format(new Date(value));
+  }
 
-  // --- PANEL DE ADMINISTRACIÓN (/admin) ---
-  function renderAdminPanel() {
-    const container = document.getElementById('admin-content-area');
+  async function renderReservations() {
+    const container = document.getElementById('reservations-content-area');
     if (!container) return;
-
-    if (!state.adminAuthenticated) {
-      renderAdminLogin(container);
+    if (!state.session) {
+      state.pendingAfterAuth = 'reservations';
+      openAuthModal('login');
       return;
     }
 
-    renderAdminDashboard(container);
+    container.innerHTML = '<div class="booking-main-card"><p>Cargando tus reservas...</p></div>';
+    try {
+      const reservations = await db.getUserReservations(state.session.user.id);
+      container.innerHTML = `
+        <div class="booking-container" style="max-width: var(--max-width-container); margin: 0 auto;">
+          <div class="booking-main-card">
+            <div class="brand-bar-left">
+              <h2 class="section-title">Mis Reservas</h2>
+              <p class="section-subtitle">Reservas asociadas a tu cuenta METRO-HUB.</p>
+            </div>
+            ${reservations.length ? `<div class="user-reservations-list">${reservations.map(reservation => `
+              <article class="user-reservation-card">
+                <div>
+                  <h3>${htmlEscape(reservation.space_name)}</h3>
+                  <p>${htmlEscape(formatReservationDate(reservation.fecha_inicio))}</p>
+                </div>
+                <strong>$${Number(reservation.total).toFixed(2)} USD</strong>
+                <span class="badge-status ${htmlEscape(reservation.estado)}">${htmlEscape(reservationStatusLabel(reservation.estado))}</span>
+              </article>
+            `).join('')}</div>` : '<p class="auth-description">Todavía no tienes reservas asociadas a tu cuenta.</p>'}
+          </div>
+        </div>
+      `;
+    } catch (error) {
+      container.innerHTML = `<div class="booking-main-card"><p class="auth-error">${htmlEscape(translateAuthError(error))}</p></div>`;
+    }
+  }
+
+  async function renderAdminPanel() {
+    const container = document.getElementById('admin-content-area');
+    if (!container) return;
+    if (!state.session || !state.profile || state.profile.rol !== 'admin') {
+      renderAdminLogin(container);
+      return;
+    }
+    container.innerHTML = '<div class="booking-main-card"><p>Cargando panel administrativo...</p></div>';
+    try {
+      const reservations = await db.getAdminReservations();
+      renderAdminDashboard(container, reservations);
+    } catch (error) {
+      container.innerHTML = `<div class="booking-main-card"><p class="auth-error">${htmlEscape(translateAuthError(error))}</p></div>`;
+    }
   }
 
   function renderAdminLogin(container) {
     container.innerHTML = `
-      <div class="booking-container" style="max-width: 440px; margin: 4rem auto;">
-        <div class="booking-main-card" style="text-align: center;">
-          <div style="width: 56px; height: 56px; border-radius: 50%; background: var(--color-primary-subtle); color: var(--color-primary); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem;">
-            ${getIcon('shield', 28)}
+      <div class="booking-container admin-login-wrap">
+        <div class="booking-main-card">
+          <div class="brand-bar-left">
+            <h2 class="section-title">Inicio de sesión administrativo</h2>
+            <p class="section-subtitle">Acceso restringido al personal autorizado.</p>
           </div>
-          <h2 style="font-size: 1.4rem; font-weight: 800; text-transform: uppercase;">Acceso Administrativo</h2>
-          <p style="font-size: 0.8rem; color: var(--color-neutral-muted); margin-bottom: 1.5rem;">
-            Panel de control para asesores y administradores de METRO-HUB.
-          </p>
-
           <form onsubmit="window.handleAdminLogin(event)">
-            <div class="form-group" style="text-align: left; margin-bottom: 1rem;">
-              <label class="form-label">Correo institucional</label>
-              <input type="email" id="admin-login-email" class="form-control" value="admin@metrohubs.net" required />
+            <div class="form-group">
+              <label class="form-label" for="admin-login-email">Correo administrativo</label>
+              <input class="form-control" type="email" id="admin-login-email" autocomplete="username" required />
             </div>
-            <div class="form-group" style="text-align: left; margin-bottom: 1.5rem;">
-              <label class="form-label">Contraseña de acceso</label>
-              <input type="password" id="admin-login-pass" class="form-control" value="metrohub2026" required />
+            <div class="form-group">
+              <label class="form-label" for="admin-login-pass">Contraseña</label>
+              <input class="form-control" type="password" id="admin-login-pass" autocomplete="current-password" required />
             </div>
-            <button type="submit" class="btn btn-primary" style="width: 100%;">
-              Iniciar Sesión en /admin
-            </button>
+            <p class="auth-error" id="admin-login-error" aria-live="polite"></p>
+            <button type="submit" class="btn btn-primary" id="admin-login-submit">Iniciar sesión</button>
           </form>
-          <div style="margin-top: 1rem; font-size: 0.72rem; color: var(--color-neutral-muted);">
-            🔐 Recomendación: verificación en dos pasos (2FA) activa para todos los roles administrativos.
-          </div>
         </div>
       </div>
     `;
   }
 
-  window.handleAdminLogin = function(e) {
-    e.preventDefault();
-    state.adminAuthenticated = true;
-    renderAdminPanel();
+  window.handleAdminLogin = async function(event) {
+    event.preventDefault();
+    const button = document.getElementById('admin-login-submit');
+    const errorEl = document.getElementById('admin-login-error');
+    button.disabled = true;
+    button.textContent = 'Verificando...';
+    errorEl.textContent = '';
+    try {
+      const result = await db.signInAdmin(
+        document.getElementById('admin-login-email').value.trim(),
+        document.getElementById('admin-login-pass').value
+      );
+      state.session = result.session;
+      state.profile = result.profile;
+      syncUserHeader();
+      renderAdminPanel();
+    } catch (error) {
+      errorEl.textContent = translateAuthError(error);
+      button.disabled = false;
+      button.textContent = 'Iniciar sesión';
+    }
   };
 
-  function renderAdminDashboard(container) {
-    const reservations = db.getAllReservations();
-    const settings = db.getSettings();
-
-    // KPIs
-    const totalCount = reservations.length;
-    const pendingCount = reservations.filter(r => r.estado === 'pendiente').length;
-    const confirmedCount = reservations.filter(r => r.estado === 'confirmada').length;
-    
-    // Ingresos de reservas confirmadas
-    let subtotalConfirmed = 0;
-    let ivaConfirmed = 0;
-    reservations.filter(r => r.estado === 'confirmada').forEach(r => {
-      subtotalConfirmed += r.subtotal;
-      ivaConfirmed += r.monto_iva;
-    });
-
-    const rowsHtml = reservations.length === 0 ? `
+  async function renderAdminDashboard(container, reservations) {
+    const rows = reservations.length ? reservations.map(reservation => `
       <tr>
-        <td colspan="7" style="text-align: center; padding: 2rem; color: var(--color-neutral-muted);">
-          No hay reservas registradas en la base de datos (inicia con cero reservas reales).
-        </td>
-      </tr>
-    ` : reservations.map(r => `
-      <tr>
-        <td><strong>${r.codigo}</strong></td>
-        <td><span class="badge-status ${r.estado}">${r.estado}</span></td>
-        <td>${r.space_name}</td>
-        <td>${r.cliente_nombre}<br><small style="color: var(--color-neutral-muted);">${r.cliente_telefono}</small></td>
-        <td>$${r.subtotal.toFixed(2)}</td>
-        <td>$${r.monto_iva.toFixed(2)}</td>
+        <td>${htmlEscape(reservation.codigo)}</td>
+        <td><span class="badge-status ${htmlEscape(reservation.estado)}">${htmlEscape(reservationStatusLabel(reservation.estado))}</span></td>
+        <td>${htmlEscape(reservation.space_name)}</td>
+        <td>${htmlEscape(reservation.cliente_nombre)}<br><small>${htmlEscape(reservation.cliente_email)}</small></td>
+        <td>${htmlEscape(formatReservationDate(reservation.fecha_inicio))}</td>
+        <td>$${Number(reservation.total).toFixed(2)}</td>
         <td>
-          <div style="display: flex; gap: 4px;">
-            <button class="btn btn-sm btn-outline" onclick="window.adminSetStatus('${r.codigo}', 'confirmada')">Confirmar</button>
-            <button class="btn btn-sm btn-outline" style="color: var(--color-danger);" onclick="window.adminSetStatus('${r.codigo}', 'rechazada')">Rechazar</button>
-          </div>
+          <select class="form-control admin-status-select" aria-label="Estado de reserva ${htmlEscape(reservation.codigo)}" onchange="window.adminSetStatus('${htmlEscape(reservation.id)}', this.value)">
+            ${['pendiente', 'confirmada', 'cancelada', 'rechazada'].map(status => `<option value="${status}" ${status === reservation.estado ? 'selected' : ''}>${reservationStatusLabel(status)}</option>`).join('')}
+          </select>
         </td>
       </tr>
-    `).join('');
-
+    `).join('') : '<tr><td colspan="7">No hay reservas registradas.</td></tr>';
     container.innerHTML = `
       <div class="booking-container" style="max-width: var(--max-width-container); margin: 0 auto;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+        <div class="admin-heading">
           <div>
-            <h2 style="font-size: 1.8rem; font-weight: 800; text-transform: uppercase;">Panel de Administración</h2>
-            <span style="font-size: 0.8rem; color: var(--color-neutral-muted);">Sesión iniciada como <strong>admin@metrohubs.net</strong> (Rol: Administrador)</span>
+            <h2 class="section-title">Panel de Administración</h2>
+            <p>Sesión: ${htmlEscape(state.profile.email)}</p>
           </div>
-          <div style="display: flex; gap: 0.5rem;">
-            <button class="btn btn-outline btn-sm" onclick="window.exportReservationsCSV()">📥 Exportar CSV</button>
-            <button class="btn btn-outline btn-sm" onclick="window.openSettingsModal()">⚙️ Ajustes (IVA/IGTF)</button>
-            <button class="btn btn-outline btn-sm" onclick="state.adminAuthenticated = false; renderAdminPanel();">Cerrar Sesión</button>
-          </div>
+          <button type="button" class="btn btn-outline" onclick="window.adminLogout()">Cerrar sesión</button>
         </div>
-
-        <!-- KPIs -->
-        <div class="admin-kpis-grid">
-          <div class="admin-kpi-card">
-            <span class="admin-kpi-label">Total Solicitudes</span>
-            <span class="admin-kpi-num">${totalCount}</span>
-          </div>
-          <div class="admin-kpi-card">
-            <span class="admin-kpi-label">Pendientes por Asesor</span>
-            <span class="admin-kpi-num" style="color: #B45309;">${pendingCount}</span>
-          </div>
-          <div class="admin-kpi-card">
-            <span class="admin-kpi-label">Confirmadas</span>
-            <span class="admin-kpi-num" style="color: #065F46;">${confirmedCount}</span>
-          </div>
-          <div class="admin-kpi-card">
-            <span class="admin-kpi-label">Ingresos Confirmados (Neto)</span>
-            <span class="admin-kpi-num">$${subtotalConfirmed.toFixed(2)}</span>
-            <span style="font-size: 0.7rem; color: var(--color-neutral-muted);">+ IVA: $${ivaConfirmed.toFixed(2)}</span>
-          </div>
-        </div>
-
-        <!-- Tabla de Reservas -->
-        <div style="background: #FFFFFF; border-radius: var(--radius-lg); border: 1px solid var(--color-neutral-border); overflow-x: auto; box-shadow: var(--shadow-sm); padding: 1.5rem;">
-          <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem;">Gestión de Pre-Reservas</h3>
+        <div class="booking-main-card admin-reservations-table">
+          <h3>Reservas</h3>
           <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Estado</th>
-                <th>Espacio</th>
-                <th>Cliente</th>
-                <th>Subtotal</th>
-                <th>IVA (16%)</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rowsHtml}
-            </tbody>
+            <thead><tr><th>Código</th><th>Estado</th><th>Espacio</th><th>Cliente</th><th>Fecha</th><th>Total</th><th>Actualizar estado</th></tr></thead>
+            <tbody>${rows}</tbody>
           </table>
         </div>
       </div>
     `;
   }
 
-  window.adminSetStatus = function(codigo, nuevoEstado) {
-    const nota = prompt(`Ingresa una nota interna para la acción (${nuevoEstado}):`, `Atendido por asesor administrativo`);
-    db.updateReservationStatus(codigo, nuevoEstado, nota || '', 'admin@metrohubs.net');
-    renderAdminPanel();
-  };
-
-  window.exportReservationsCSV = function() {
-    const csv = db.exportReservationsToCSV();
-    if (!csv) {
-      alert("No hay reservas para exportar todavía.");
-      return;
+  window.adminSetStatus = async function(id, status) {
+    try {
+      await db.updateReservationStatusRemote(id, status);
+      await renderAdminPanel();
+    } catch (error) {
+      alert(translateAuthError(error));
+      await renderAdminPanel();
     }
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `metrohub_reservas_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
-  window.openSettingsModal = function() {
-    const current = db.getSettings();
-    const modalHtml = `
-      <div class="modal-overlay active" id="settings-modal">
-        <div class="modal-box">
-          <div class="modal-header">
-            <h3 class="modal-title">Ajustes del Sistema (IVA e IGTF)</h3>
-            <button class="btn-outline btn-sm" onclick="window.closeSettingsModal()">✕</button>
-          </div>
-          <div class="modal-body">
-            <div class="form-group" style="margin-bottom: 1rem;">
-              <label class="form-label">Alícuota de IVA (%)</label>
-              <input type="number" id="inp-setting-iva" class="form-control" value="${current.iva_alicuota}" step="0.5" min="0" max="100" />
-              <small style="color: var(--color-neutral-muted);">Configuración real en la base de datos (por defecto 16%).</small>
-            </div>
-            <div class="form-group" style="margin-bottom: 1rem;">
-              <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                <input type="checkbox" id="inp-setting-igtf-active" ${current.igtf_activo ? 'checked' : ''} />
-                <strong>Activar cargo informativo IGTF en divisas</strong>
-              </label>
-            </div>
-            <div class="form-group" style="margin-bottom: 1rem;">
-              <label class="form-label">Porcentaje IGTF (%)</label>
-              <input type="number" id="inp-setting-igtf-pct" class="form-control" value="${current.igtf_porcentaje}" step="0.5" />
-            </div>
-          </div>
-          <div class="modal-footer">
-            <button class="btn btn-primary" onclick="window.saveSettings()">Guardar Configuración</button>
-          </div>
-        </div>
-      </div>
-    `;
-    const existing = document.getElementById('settings-modal');
-    if (existing) existing.remove();
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
-  };
-
-  window.closeSettingsModal = function() {
-    const modal = document.getElementById('settings-modal');
-    if (modal) modal.remove();
-  };
-
-  window.saveSettings = function() {
-    const iva = parseFloat(document.getElementById('inp-setting-iva').value);
-    const igtfActive = document.getElementById('inp-setting-igtf-active').checked;
-    const igtfPct = parseFloat(document.getElementById('inp-setting-igtf-pct').value);
-
-    db.updateSettings({
-      iva_alicuota: iva,
-      igtf_activo: igtfActive,
-      igtf_porcentaje: igtfPct
-    }, 'admin@metrohubs.net');
-
-    window.closeSettingsModal();
-    renderAdminPanel();
-    alert("Configuración actualizada correctamente.");
+  window.adminLogout = async function() {
+    try {
+      await db.signOut();
+      state.session = null;
+      state.profile = null;
+      syncUserHeader();
+      navigateTo('home');
+    } catch (error) {
+      alert(translateAuthError(error));
+    }
   };
 
   // --- MODAL DE TÉRMINOS Y CONDICIONES (VERSIÓN 1.0) ---
@@ -1767,7 +1585,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>Los invitados a salas de reunión tienen acceso libre durante el tiempo contratado de la sala. El acceso a áreas de coworking común se rige por el plan contratado.</p>
 
             <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">9. Protección de datos personales</h4>
-            <p>Los datos recabados en la pre-reserva se emplean exclusivamente para la gestión operativa y contacto de servicio, sin ser cedidos ni comercializados a terceros [CONFIRMAR].</p>
+            <p>Los datos recabados en la reserva se emplean exclusivamente para la gestión operativa y contacto de servicio, sin ser cedidos ni comercializados a terceros.</p>
 
             <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">10. Responsabilidad sobre bienes</h4>
             <p>METRO-HUB no se hace responsable por objetos personales, dispositivos electrónicos o documentos desatendidos en las áreas comunes o salas.</p>
@@ -1791,60 +1609,41 @@ document.addEventListener('DOMContentLoaded', () => {
     if (modal) modal.remove();
   };
 
-  // --- EJECUCIÓN INMEDIATA DE LOS 7 CASOS DE PRUEBA DE TARIFAS (Sección 4) ---
-  window.testPricingCase = function(caseNumber) {
-    state.booking.currentStep = 3; // Llevar directo a cotización
-    state.booking.rentalType = 'hour';
-    state.booking.selectedPlanId = null;
+  const contactForm = document.getElementById('contact-form');
+  if (contactForm) contactForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const form = new FormData(contactForm);
+    const subject = encodeURIComponent(`Consulta desde METRO-HUB: ${form.get('name')}`);
+    const body = encodeURIComponent(`${form.get('message')}\n\n${form.get('name')}\n${form.get('email')}`);
+    document.getElementById('contact-form-status').textContent = 'Se abrirá tu aplicación de correo para enviar el mensaje.';
+    window.location.href = `mailto:info@metrohubs.net?subject=${subject}&body=${body}`;
+  });
 
-    if (caseNumber === 1) {
-      // 1. Beijing, martes, 1 h → subtotal $15.00 · IVA $2.40 · total $17.40
-      state.booking.selectedSpaceId = 'beijing';
-      state.booking.selectedDate = '2026-11-17';
-      state.booking.peopleCount = 6;
-      state.booking.daysMap = { '2026-11-17': [10] }; // Martes, 1h
-    } else if (caseNumber === 2) {
-      // 2. Beijing, martes, 3 h → subtotal $30.00 · IVA $4.80 · total $34.80
-      state.booking.selectedSpaceId = 'beijing';
-      state.booking.selectedDate = '2026-11-17';
-      state.booking.peopleCount = 6;
-      state.booking.daysMap = { '2026-11-17': [10, 11, 12] }; // Martes, 3h
-    } else if (caseNumber === 3) {
-      // 3. Beijing, sábado, 2 h → subtotal $36.00 · IVA $5.76 · total $41.76
-      state.booking.selectedSpaceId = 'beijing';
-      state.booking.selectedDate = '2026-11-21';
-      state.booking.peopleCount = 6;
-      state.booking.daysMap = { '2026-11-21': [10, 11] }; // Sábado, 2h
-    } else if (caseNumber === 4) {
-      // 4. Londres, miércoles, 4 h → subtotal $120.00 · IVA $19.20 · total $139.20
-      state.booking.selectedSpaceId = 'londres';
-      state.booking.selectedDate = '2026-11-18';
-      state.booking.peopleCount = 15;
-      state.booking.daysMap = { '2026-11-18': [10, 11, 12, 13] }; // Miércoles, 4h
-    } else if (caseNumber === 5) {
-      // 5. Londres, miércoles, 9 h → subtotal $250.00 (plana) · IVA $40.00 · total $290.00
-      state.booking.selectedSpaceId = 'londres';
-      state.booking.selectedDate = '2026-11-18';
-      state.booking.peopleCount = 15;
-      state.booking.daysMap = { '2026-11-18': [9, 10, 11, 12, 13, 14, 15, 16, 17] }; // Miércoles, 9h
-    } else if (caseNumber === 6) {
-      // 6. Área Social, jueves, 3 h → subtotal $120.00 · IVA $19.20 · total $139.20
-      state.booking.selectedSpaceId = 'area-social';
-      state.booking.selectedDate = '2026-11-19';
-      state.booking.peopleCount = 25;
-      state.booking.daysMap = { '2026-11-19': [14, 15, 16] }; // Jueves, 3h
-    } else if (caseNumber === 7) {
-      // 7. Área Social, sábado, 2 h → subtotal $130.00 · IVA $20.80 · total $150.80
-      state.booking.selectedSpaceId = 'area-social';
-      state.booking.selectedDate = '2026-11-21';
-      state.booking.peopleCount = 25;
-      state.booking.daysMap = { '2026-11-21': [14, 15] }; // Sábado, 2h
-    }
-
-    navigateTo('booking');
-  };
+  function navigateFromHash() {
+    const hashRoutes = {
+      '#inicio': 'home',
+      '#galeria': 'gallery',
+      '#ubicacion': 'location',
+      '#contacto': 'contact',
+      '#admin': 'admin'
+    };
+    navigateTo(hashRoutes[window.location.hash] || 'home', null, false);
+  }
+  window.addEventListener('hashchange', navigateFromHash);
 
   // Inicialización
   renderSpacesCatalog('all');
-  console.log("METRO-HUB Controller v2.0 inicializado con Base de Datos limpia.");
+  renderPlansCatalog('all');
+  (async function restoreSessionAndRoute() {
+    try {
+      state.session = await db.getSession();
+      if (state.session) {
+        state.profile = await db.getProfile(state.session.user.id);
+        syncUserHeader();
+      }
+    } catch (error) {
+      console.error('No se pudo restaurar la sesión de METRO-HUB:', error);
+    }
+    navigateFromHash();
+  })();
 });

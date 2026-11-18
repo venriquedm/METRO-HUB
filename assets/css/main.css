@@ -333,59 +333,22 @@ ul, ol {
   color: var(--color-neutral-dark);
 }
 
-/* --- BARRA FLOTANTE DE ESCENARIOS DEMO --- */
-.demo-preset-bar {
-  background-color: #1A1A1A;
-  color: #FAF6F1;
-  padding: 0.45rem var(--space-md);
-  font-size: var(--font-size-xs);
-  border-bottom: 2px solid var(--color-primary);
-  position: relative;
-  z-index: calc(var(--z-header) + 10);
+.tab-view {
+  display: none;
 }
 
-.demo-preset-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.demo-preset-title {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
+.header-user-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-neutral-dark);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-primary-light);
 }
 
-.demo-preset-buttons {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-
-.btn-demo-chip {
-  background: rgba(255, 255, 255, 0.12);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--radius-full);
-  font-size: 0.72rem;
-  font-weight: var(--font-weight-medium);
-  transition: all var(--transition-fast);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.btn-demo-chip:hover {
-  background-color: var(--color-primary);
-  color: #FFFFFF;
-  border-color: var(--color-primary);
-  transform: translateY(-1px);
+.header-logout {
+  white-space: nowrap;
 }
 
 /* --- HEADER PRINCIPAL FIJO --- */
@@ -482,6 +445,12 @@ ul, ol {
 @media (min-width: 600px) {
   .btn-header-cta {
     display: inline-flex;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1199px) {
+  .btn-header-cta {
+    display: none;
   }
 }
 
@@ -1691,8 +1660,81 @@ ul, ol {
 
 @media (min-width: 1000px) {
   .footer-grid {
-    grid-template-columns: 1.5fr 1fr 1fr 1.2fr;
+    grid-template-columns: 1.5fr 1fr;
   }
+}
+
+.location-map-embed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.map-pin-box {
+  pointer-events: none;
+}
+
+.map-details-body {
+  display: none;
+}
+
+.contact-view {
+  min-height: 65vh;
+  padding: var(--space-4xl) 0;
+}
+
+.contact-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-xl);
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.contact-layout form {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.contact-channels {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+.contact-form-status {
+  color: var(--color-neutral-muted);
+  font-size: var(--font-size-sm);
+}
+
+@media (min-width: 760px) {
+  .contact-layout {
+    grid-template-columns: 1.2fr 0.8fr;
+  }
+}
+
+@media (max-width: 599px) {
+  .header-user-name {
+    max-width: 64px;
+    font-size: 0.68rem;
+  }
+  .header-logout {
+    padding: 0.35rem;
+    font-size: 0.65rem;
+  }
+  .btn-my-reservations {
+    padding: 0.45rem;
+  }
+  .btn-my-reservations span {
+    display: none;
+  }
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .footer-logo-wrap {
