@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>METRO-HUB | Tu Centro de Operaciones · Coworking Las Mercedes</title>
-  <meta name="description" content="METRO-HUB, coworking premium en el CC Paseo Las Mercedes, Piso 2, Caracas. Salas de reunión, escritorios fijos, oficinas privadas y Day Pass." />
+  <meta name="description" content="METRO-HUB, coworking premium en el Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas. Salas de reunión, escritorios fijos, oficinas privadas y Day Pass." />
   
   <!-- Favicon oficial con logo de marca -->
   <link rel="icon" type="image/svg+xml" href="assets/img/logo-metrohub-orange.svg" />
@@ -43,8 +43,27 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           <span>Mis Reservas</span>
         </button>
-        <span class="header-user-name" id="header-user-name" hidden></span>
-        <button class="btn btn-outline btn-sm header-logout" id="header-logout" type="button" hidden>Cerrar sesión</button>
+        <div class="header-profile-menu" id="header-profile-menu" hidden>
+          <button type="button" class="header-profile-trigger" id="header-profile-trigger" aria-haspopup="true" aria-expanded="false" aria-label="Menú de perfil">
+            <span class="header-profile-avatar" id="header-profile-initials">MH</span>
+            <svg class="header-profile-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="header-profile-dropdown" id="header-profile-dropdown" role="menu" hidden>
+            <div class="header-profile-dropdown-head">
+              <strong id="header-profile-fullname">Usuario METRO-HUB</strong>
+              <span id="header-profile-email">usuario@metrohubs.net</span>
+            </div>
+            <div class="header-profile-divider"></div>
+            <button type="button" class="header-profile-item" id="header-profile-reservations" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              <span>Mis Reservas y Bolsa de Horas</span>
+            </button>
+            <button type="button" class="header-profile-item is-danger" id="header-logout" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              <span>Cerrar sesión</span>
+            </button>
+          </div>
+        </div>
         <button class="btn btn-primary-darktext btn-header-cta" data-nav="booking">
           Reserva tu espacio
         </button>
@@ -90,14 +109,18 @@
       </nav>
     </div>
     <div class="mobile-drawer-footer">
+      <div class="mobile-drawer-user" id="mobile-drawer-user" hidden style="padding: 0.65rem 0.85rem; margin-bottom: 0.5rem; border-radius: var(--radius-md); background: var(--color-neutral-bg); border: 1px solid var(--color-neutral-border); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+        <span id="mobile-drawer-user-name" style="font-size: 0.85rem; font-weight: 600; color: var(--color-neutral-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
+        <button type="button" class="btn btn-outline btn-sm" id="mobile-drawer-logout" style="flex-shrink: 0;">Cerrar sesión</button>
+      </div>
       <button class="btn btn-primary btn-lg" style="width: 100%;" data-nav="booking">
         Reserva tu espacio
       </button>
-      <a href="https://wa.me/584129524091" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="width: 100%;">
+      <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="width: 100%;">
         Hablar con un asesor por WhatsApp
       </a>
       <p style="font-size: 0.72rem; color: var(--color-neutral-muted); text-align: center; margin-top: 0.5rem;">
-        CC Paseo Las Mercedes, Piso 2, Caracas
+        CC Paseo Las Mercedes, Piso 2, Local 154 · Caracas
       </p>
     </div>
   </aside>
@@ -106,125 +129,101 @@
   <!-- VISTA 1: LANDING PAGE COMPLETA             -->
   <!-- ========================================== -->
   <main id="view-landing">
-    <!-- HERO SECTION A PANTALLA COMPLETA -->
-    <section class="hero-section" id="hero">
-      <div class="hero-bg-accent" style="background-image: url('assets/img/hero-coworking.jpg');"></div>
-      <div class="container hero-grid">
-        <div class="hero-content">
-          <div class="hero-badge-pill">
-            <span>📍</span>
-            <span>CC Paseo Las Mercedes, Piso 2 · Caracas</span>
+    <!-- HERO FOTOGRÁFICO FULL-BLEED (SLIDESHOW CROSSFADE LENTO) -->
+    <section class="hero-photo-section" id="hero">
+      <div class="hero-photo-media" id="hero-slideshow-layers" aria-hidden="true">
+        <div class="hero-slide-layer is-active">
+          <img id="hero-panoramic-img" src="assets/img/espacios/area-social/img-4241.jpg" alt="Espacios reales de METRO-HUB Coworking en Paseo Las Mercedes, Caracas" class="hero-photo-img" />
+        </div>
+      </div>
+      <div class="hero-photo-scrim" aria-hidden="true"></div>
+      <div class="container hero-photo-inner">
+        <div class="hero-photo-content">
+          <div class="hero-location-eyebrow">
+            <span class="hero-location-dot" aria-hidden="true"></span>
+            <span>PASEO LAS MERCEDES · CARACAS</span>
           </div>
-
-          <!-- Título sólido en mayúsculas sostenidas -->
-          <h1 class="hero-title">
-            TU CENTRO DE OPERACIONES
+          <h1 class="hero-photo-title">
+            TU CENTRO DE <span class="hero-accent-word">OPERACIONES</span>
           </h1>
-
-          <!-- Propósito de marca oficial del manual -->
-          <p class="hero-subtitle">
-            Conectar a profesionales, empresas y emprendedores en un entorno moderno y eficiente que impulse la productividad, la colaboración y el crecimiento de sus negocios.
+          <p class="hero-photo-subtitle">
+            Tú traes las ideas. Nosotros creamos el espacio.
           </p>
-
-          <!-- Dual CTAs -->
-          <div class="hero-ctas">
-            <button class="btn btn-secondary btn-lg" data-nav="home" data-section="section-plans">
-              Ver planes
+          <div class="hero-photo-actions">
+            <button type="button" class="btn-hero-pill" data-nav="home" data-section="section-spaces">
+              Reserva tu espacio
+            </button>
+            <button type="button" class="hero-secondary-link" data-nav="home" data-section="section-editorial-rooms">
+              Explorar espacios <span aria-hidden="true">↓</span>
             </button>
           </div>
-
-          <!-- Puntos destacados de confianza -->
-          <div class="hero-highlights">
-            <div class="hero-highlight-item">
-              <span>✓</span>
-              <span>Lun–Dom abierto</span>
-            </div>
-            <div class="hero-highlight-item">
-              <span>✓</span>
-              <span>Fibra simétrica 500 Mbps</span>
-            </div>
-            <div class="hero-highlight-item">
-              <span>✓</span>
-              <span>Café e hidratación ilimitada</span>
-            </div>
-            <div class="hero-highlight-item">
-              <span>✓</span>
-              <span>Biometría 24/7</span>
-            </div>
-          </div>
         </div>
+      </div>
+      <div class="hero-slide-indicators" id="hero-slide-indicators" role="tablist" aria-label="Galería de portada METRO-HUB"></div>
+    </section>
 
-        <!-- Tarjeta con fotografía real del espacio (Césped sintético, sillas rojas y bancos vinotinto) -->
-        <div class="hero-card-preview">
-          <img src="assets/img/coworking-turf-red-chairs.jpg" alt="Área social y de trabajo en METRO-HUB Las Mercedes con césped sintético y sillas rojas de diseño" class="hero-image-main" />
-          <div class="hero-card-overlay">
-            <span class="hero-card-overlay-badge">ESPACIO REAL METRO-HUB</span>
-            <div class="hero-card-overlay-title">Zona Social & Networking</div>
-            <div class="hero-card-overlay-location">Césped sintético, sofás vinotinto y mesas de trabajo ágil</div>
+    <!-- FRANJA MINIMALISTA DE DATOS CLAVE (1 SOLA LÍNEA) -->
+    <section class="metrics-line-strip" aria-label="Horarios y capacidad del espacio">
+      <div class="container">
+        <div class="metrics-line-grid">
+          <div class="metrics-line-item">
+            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span class="metrics-line-text"><strong>Lun–Vie</strong> · <span id="stat-weekdays-hours">8:00 am – 9:00 pm</span></span>
+          </div>
+          <div class="metrics-line-item">
+            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <span class="metrics-line-text"><strong id="stat-saturday-hours">Sáb · 9:00 am – 8:00 pm</strong> <em class="metrics-line-muted">(<span id="stat-sunday-status">Domingos cerrado</span>)</em></span>
+          </div>
+          <div class="metrics-line-item">
+            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <span class="metrics-line-text"><strong>Área Social</strong> · Hasta <span id="stat-social-cap">25</span> pers.</span>
+          </div>
+          <div class="metrics-line-item">
+            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+            <span class="metrics-line-text"><strong>Gran Salón</strong> · Hasta <span id="stat-salon-cap">190</span> pers.</span>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- FRANJA DE CIFRAS DESTACADAS (METRICS STRIP) -->
-    <div class="container">
-      <section class="stats-strip" aria-label="Cifras del espacio">
-        <div class="stats-grid">
-          <div class="stat-item">
-            <div class="stat-icon">🏢</div>
-            <div class="stat-content">
-              <span class="stat-number">4</span>
-              <span class="stat-label">Salas de reunión ejecutivas</span>
-            </div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-icon">☕</div>
-            <div class="stat-content">
-              <span class="stat-number">25</span>
-              <span class="stat-label">Personas en Área Social</span>
-            </div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-icon">🎤</div>
-            <div class="stat-content">
-              <span class="stat-number">190</span>
-              <span class="stat-label">Aforo en Gran Salón</span>
-            </div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-icon">🕒</div>
-            <div class="stat-content">
-              <span class="stat-number">Lun–Dom</span>
-              <span class="stat-label">Abierto todos los días</span>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <!-- SECCIÓN: NUESTROS ESPACIOS -->
-    <section class="section-spaces" id="section-spaces">
+    <!-- SECCIÓN 1: NUESTROS ESPACIOS (4 TARJETAS FOTOGRÁFICAS CON HOVER REVEAL) -->
+    <section class="section-home-areas" id="section-spaces">
       <div class="container">
-        <header class="section-header">
-          <span class="section-tag">INFRAESTRUCTURA PREMIUM</span>
-          <h2 class="section-title">NUESTROS ESPACIOS</h2>
-          <p class="section-subtitle">
-            Instalaciones climatizadas en perfecto estado, con luz natural, mobiliario ergonómico y tecnología de punta para potenciar tu jornada laboral.
-          </p>
+        <header class="section-header section-header-architectural reveal-on-scroll">
+          <h2 class="section-title section-title-brand">NUESTROS ESPACIOS</h2>
+          <span class="brand-underline" aria-hidden="true"></span>
         </header>
 
-        <!-- Barra de filtros rápidos -->
-        <div class="spaces-filter-bar">
-          <button class="btn-space-filter active" data-filter="all">Todos los espacios</button>
-          <button class="btn-space-filter" data-filter="salas">Salas de reunión</button>
-          <button class="btn-space-filter" data-filter="eventos">Eventos y Conferencias</button>
-          <button class="btn-space-filter" data-filter="puestos">Puestos Coworking y Oficinas</button>
+        <div class="home-areas-grid" id="spaces-cards-grid" aria-label="Nuestros espacios">
+          <!-- 4 tarjetas fotográficas renderizadas dinámicamente desde Supabase -->
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: ESCAPARATE EDITORIAL EN 2 COLUMNAS — SALAS Y EVENTOS -->
+    <section class="section-editorial-rooms" id="section-editorial-rooms">
+      <div class="container">
+        <header class="section-header section-header-architectural reveal-on-scroll">
+          <h2 class="section-title section-title-brand">CONECTA. COLABORA. CRECE.</h2>
+          <span class="brand-underline" aria-hidden="true"></span>
+        </header>
+
+        <div class="editorial-rooms-tabs" id="editorial-rooms-filter" role="tablist" aria-label="Filtrar salas y eventos">
+          <button type="button" class="editorial-tab-btn active" role="tab" aria-selected="true" data-editorial-filter="all">Todas</button>
+          <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="salas">Salas de Reunión</button>
+          <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="eventos">Eventos</button>
         </div>
 
-        <!-- Cuadrícula dinámica de tarjetas de espacios -->
-        <div class="spaces-grid" id="spaces-cards-grid">
-          <!-- Tarjetas de espacios renderizadas desde el catálogo activo -->
+        <div class="mh-carousel-shell" id="editorial-carousel-shell">
+          <button type="button" class="mh-carousel-arrow prev" id="editorial-carousel-prev" onclick="window.stepEditorialCarousel(-1)" aria-label="Ver áreas anteriores">‹</button>
+          <div class="mh-carousel-viewport" id="editorial-carousel-viewport">
+            <div class="mh-carousel-track" id="editorial-rooms-grid" aria-label="Salas de reunión y espacios para eventos">
+              <!-- Páginas del carrusel editorial (2 por vista) renderizadas desde Supabase -->
+            </div>
+          </div>
+          <button type="button" class="mh-carousel-arrow next" id="editorial-carousel-next" onclick="window.stepEditorialCarousel(1)" aria-label="Ver siguientes áreas">›</button>
         </div>
+        <div class="mh-carousel-dots" id="editorial-carousel-dots" role="tablist" aria-label="Páginas de salas y eventos"></div>
       </div>
     </section>
 
@@ -310,27 +309,39 @@
     <!-- SECCIÓN: PLANES Y MEMBRESÍAS -->
     <section class="section-plans" id="section-plans">
       <div class="container">
-        <header class="section-header">
+        <header class="section-header section-header-architectural reveal-on-scroll">
           <span class="section-tag">FLEXIBILIDAD FINANCIERA</span>
-          <h2 class="section-title">PLANES Y MEMBRESÍAS</h2>
+          <h2 class="section-title section-title-brand">PLANES Y MEMBRESÍAS</h2>
+          <span class="brand-underline" aria-hidden="true"></span>
           <p class="section-subtitle">
-            Elige la modalidad que se ajusta a tu ritmo de trabajo. Resaltamos nuestro <strong>Escritorio Fijo</strong> como la alternativa más completa para consolidar tu centro de operaciones.
+            Modalidades flexibles para profesionales y equipos.
+          </p>
+          <p style="font-size: 0.82rem; color: var(--color-neutral-muted); font-style: italic; margin-top: 0.45rem;">
+            *Nuestros precios no incluyen IVA (16%)*
           </p>
         </header>
 
         <!-- Filtro de modalidades de planes -->
         <div class="plans-toggle-container">
-          <div class="segmented-control" role="tablist">
-            <button class="segmented-btn active" data-plan-type="all">Todos los planes</button>
-            <button class="segmented-btn" data-plan-type="day">Por día</button>
-            <button class="segmented-btn" data-plan-type="month">Mensual</button>
+          <div class="segmented-control plan-profile-tabs" role="tablist" aria-label="Filtrar planes por perfil">
+            <button class="segmented-btn active" data-plan-type="all" aria-pressed="true">Todos</button>
+            <button class="segmented-btn" data-plan-type="day" aria-pressed="false">Por Día (Day Pass)</button>
+            <button class="segmented-btn" data-plan-type="freelancers" aria-pressed="false">Freelancers</button>
+            <button class="segmented-btn" data-plan-type="offices" aria-pressed="false">Puesto Fijo y Oficinas</button>
           </div>
         </div>
 
-        <!-- Comparador de 5 tarjetas (Day Pass, 10 Días, Espacio Compartido, Escritorio Fijo, Oficina Privada) -->
-        <div class="plans-grid" id="plans-cards-grid">
-          <!-- Tarjetas de planes renderizadas desde el catálogo activo -->
+        <!-- Catálogo de planes comerciales en carrusel manual paginado (3 por vista) -->
+        <div class="mh-carousel-shell" id="plans-carousel-shell">
+          <button type="button" class="mh-carousel-arrow prev" id="plans-carousel-prev" onclick="window.stepPlansCarousel(-1)" aria-label="Ver planes anteriores">‹</button>
+          <div class="mh-carousel-viewport" id="plans-carousel-viewport">
+            <div class="mh-carousel-track" id="plans-cards-grid" aria-label="Planes disponibles">
+              <!-- Páginas del carrusel de planes (3 por vista) renderizadas desde Supabase -->
+            </div>
+          </div>
+          <button type="button" class="mh-carousel-arrow next" id="plans-carousel-next" onclick="window.stepPlansCarousel(1)" aria-label="Ver siguientes planes">›</button>
         </div>
+        <div class="mh-carousel-dots" id="plans-carousel-dots" role="tablist" aria-label="Páginas de planes y membresías"></div>
       </div>
     </section>
 
@@ -430,43 +441,26 @@
       </div>
     </section>
 
-    <!-- GALERÍA DE FOTOS REALES DEL ESPACIO -->
+    <!-- GALERÍA EDITORIAL NARRATIVA DE ESPACIOS REALES -->
     <section class="section-gallery tab-view" id="view-gallery">
       <div class="container">
-        <header class="section-header">
-          <span class="section-tag">GALERÍA VISUAL</span>
-          <h2 class="section-title">CONOCE NUESTRAS INSTALACIONES</h2>
-          <p class="section-subtitle">
-            Fotografías reales de nuestra sede en el CC Paseo Las Mercedes: sillas rojas, césped sintético verde, sofás vinotinto y amplias salas de reunión.
-          </p>
+        <header class="gallery-editorial-masthead">
+          <div class="gallery-editorial-masthead-top">
+            <span class="section-tag">RECORRIDO EDITORIAL · LAS MERCEDES</span>
+            <span class="gallery-editorial-location-note">CC Paseo Las Mercedes · Piso 2, Local 154</span>
+          </div>
+          <div class="gallery-editorial-masthead-grid">
+            <h2 class="gallery-editorial-main-title">
+              Un recorrido visual por <span>tu centro de operaciones</span>
+            </h2>
+            <p class="gallery-editorial-lead">
+              Explora METRO-HUB capítulo a capítulo: desde la calidez de nuestra recepción y barra de café hasta las zonas de trabajo compartido, oficinas privadas a puerta cerrada y salas diseñadas para grandes acuerdos.
+            </p>
+          </div>
         </header>
 
-        <div class="gallery-grid">
-          <div class="gallery-item span-2">
-            <img src="assets/img/coworking-turf-red-chairs.jpg" alt="Zona central sobre grama sintética y sillas rojas" class="gallery-photo" loading="lazy" />
-            <div class="gallery-caption">Área Social & Networking sobre césped sintético</div>
-          </div>
-          <div class="gallery-item">
-            <img src="assets/img/escritorios-fijos.jpg" alt="Escritorios fijos individuales junto al ventanal" class="gallery-photo" loading="lazy" />
-            <div class="gallery-caption">Puestos Fijos con vista arbolada</div>
-          </div>
-          <div class="gallery-item">
-            <img src="assets/img/sala-reuniones.jpg" alt="Mesa de directorio ejecutiva en sala de reuniones" class="gallery-photo" loading="lazy" />
-            <div class="gallery-caption">Sala de Reuniones Ejecutiva</div>
-          </div>
-          <div class="gallery-item">
-            <img src="assets/img/daypass-desk.jpg" alt="Mesa de trabajo flexible en madera natural" class="gallery-photo" loading="lazy" />
-            <div class="gallery-caption">Estaciones Day Pass en madera maciza</div>
-          </div>
-          <div class="gallery-item span-2">
-            <img src="assets/img/area-social-open.jpg" alt="Vista panorámica de coworking abierto e iluminación moderna" class="gallery-photo" loading="lazy" />
-            <div class="gallery-caption">Ambiente abierto de colaboración y eventos</div>
-          </div>
-          <div class="gallery-item">
-            <img src="assets/img/wall-meta.jpg" alt="Mural motivacional: More Everyone Together Achieves" class="gallery-photo" loading="lazy" />
-            <div class="gallery-caption">Cultura y propósito en cada rincón</div>
-          </div>
-        </div>
+        <div class="gallery-filter-bar" id="gallery-filter-bar" role="tablist" aria-label="Filtrar recorrido editorial por capítulo"></div>
+        <div class="gallery-editorial-chapters" id="gallery-showcase-grid" aria-label="Recorrido fotográfico editorial de METRO-HUB"></div>
       </div>
     </section>
 
@@ -487,9 +481,9 @@
             <div class="visit-location-block">
               <div class="visit-icon-circle">📍</div>
               <div>
-                <h3 class="visit-address-title">CC Paseo Las Mercedes, Piso 2</h3>
+                <h3 class="visit-address-title">CC Paseo Las Mercedes, Piso 2, Local 154</h3>
                 <p class="visit-address-text">
-                  Avenida Pedro Eraso, urbanización Las Mercedes, Municipio Baruta, Caracas, Venezuela.
+                  Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela
                 </p>
               </div>
             </div>
@@ -498,19 +492,14 @@
             <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--color-neutral-dark); margin-bottom: 0.75rem;">
               Horarios de Servicio y Acceso:
             </h4>
-            <div class="visit-hours-list">
-              <div class="visit-hour-item">
-                <span class="visit-hour-day">Lunes a Viernes</span>
-                <span class="visit-hour-time">8:00 am – 9:00 pm</span>
-              </div>
-              <div class="visit-hour-item">
-                <span class="visit-hour-day">Fines de Semana y Feriados</span>
-                <span class="visit-hour-time">9:00 am – 8:00 pm</span>
-              </div>
-              <div class="visit-hour-item" style="border-left: 3px solid var(--color-primary);">
-                <span class="visit-hour-day">Oficinas Privadas (Acceso extendido)</span>
-                <span class="visit-hour-time">7:30 am – 9:00 pm</span>
-              </div>
+            <p class="visit-hours-list" style="margin-bottom: 1.25rem;">
+              Lun–Vie: 8:00 am – 9:00 pm · Sábados: 9:00 am – 8:00 pm · Domingos: Cerrado (Feriados sujetos a confirmación)
+            </p>
+
+            <div class="visit-contacts-flex">
+              <a class="visit-contact-btn" href="tel:+582129944327">📞 +58 212 994 4327</a>
+              <a class="visit-contact-btn" href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer">💬 +58 424 283 8757</a>
+              <a class="visit-contact-btn" href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer">📷 @metrohub.ccs</a>
             </div>
 
           </div>
@@ -525,7 +514,7 @@
                 </div>
                 <div>
                   <div class="map-pin-name">METRO-HUB Coworking</div>
-                  <div class="map-pin-detail">CC Paseo Las Mercedes · Piso 2</div>
+                  <div class="map-pin-detail">CC Paseo Las Mercedes · Piso 2, Local 154</div>
                 </div>
               </div>
             </div>
@@ -555,6 +544,10 @@
     </section>
   </main>
 
+  <section class="tab-view space-detail-view" id="view-space-detail" style="display: none;">
+    <div class="booking-container" id="space-detail-content"></div>
+  </section>
+
   <section class="tab-view contact-view" id="view-contact">
     <div class="container">
       <header class="section-header">
@@ -563,6 +556,7 @@
       </header>
       <div class="contact-layout">
         <form id="contact-form" class="booking-main-card">
+          <p class="contact-recipient-note">Tu mensaje será enviado directamente a nuestro equipo en <strong>info@metrohubs.net</strong>.</p>
           <div class="form-group">
             <label class="form-label" for="contact-name">Nombre</label>
             <input class="form-control" id="contact-name" name="name" required />
@@ -577,12 +571,17 @@
           </div>
           <button class="btn btn-primary" type="submit">Enviar mensaje</button>
           <p id="contact-form-status" class="contact-form-status" aria-live="polite"></p>
+          <button type="button" id="copy-contact-email" class="btn btn-outline btn-sm" hidden>Copiar correo (info@metrohubs.net)</button>
         </form>
         <div class="visit-info-card contact-channels">
           <h3 class="visit-address-title">Canales directos</h3>
+          <p class="visit-address-text" style="font-size: 0.85rem; margin-bottom: 0.25rem;">
+            Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela
+          </p>
+          <a class="visit-contact-btn" href="tel:+582129944327">+58 212 994 4327</a>
+          <a class="visit-contact-btn" href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer">+58 424 283 8757 (WhatsApp)</a>
           <a class="visit-contact-btn" href="mailto:info@metrohubs.net">info@metrohubs.net</a>
-          <a class="visit-contact-btn" href="tel:+584129524091">+58 412 9524091</a>
-          <a class="visit-contact-btn" href="https://instagram.com/metrohub.cs" target="_blank" rel="noopener noreferrer">@metrohub.cs</a>
+          <a class="visit-contact-btn" href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer">@metrohub.ccs</a>
         </div>
       </div>
     </div>
@@ -595,32 +594,31 @@
     <div class="booking-container">
       <!-- Barra superior de encabezado del flujo -->
       <div class="booking-header-bar">
-        <button class="btn btn-outline btn-sm" style="width: fit-content;" data-nav="landing">
-          ← Volver a la página principal
+        <button type="button" class="btn btn-outline btn-sm" id="btn-booking-header-back" style="width: fit-content;" onclick="window.handleBookingHeaderBack()">
+          ← Volver
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-booking-change-space" style="width: fit-content;" onclick="navigateTo('home', 'section-spaces')">
+          Cambiar espacio
         </button>
       </div>
 
-      <!-- STEPPER VISIBLE DE 5 PASOS (DESKTOP) -->
+      <!-- STEPPER VISIBLE DE 4 PASOS (DESKTOP) -->
       <div class="stepper-container" aria-label="Progreso de reserva">
         <div class="stepper-list">
-          <div class="stepper-item active" onclick="goToStep(1)">
+          <div class="stepper-item active" onclick="goToStep(2)">
             <div class="stepper-circle">1</div>
-            <div class="stepper-label">Plan / Espacio</div>
-          </div>
-          <div class="stepper-item" onclick="goToStep(2)">
-            <div class="stepper-circle">2</div>
             <div class="stepper-label">Disponibilidad</div>
           </div>
           <div class="stepper-item" onclick="goToStep(3)">
-            <div class="stepper-circle">3</div>
+            <div class="stepper-circle">2</div>
             <div class="stepper-label">Cotización</div>
           </div>
           <div class="stepper-item" onclick="goToStep(4)">
-            <div class="stepper-circle">4</div>
+            <div class="stepper-circle">3</div>
             <div class="stepper-label">Tus Datos</div>
           </div>
           <div class="stepper-item" onclick="goToStep(5)">
-            <div class="stepper-circle">5</div>
+            <div class="stepper-circle">4</div>
             <div class="stepper-label">Confirmación</div>
           </div>
         </div>
@@ -629,11 +627,11 @@
       <!-- STEPPER COMPACTO PARA PANTALLAS MÓVILES -->
       <div class="stepper-mobile-indicator">
         <div class="stepper-mobile-top">
-          <span class="stepper-mobile-step-num" id="stepper-mobile-step-num">Paso 1 de 5</span>
-          <span class="stepper-mobile-step-title" id="stepper-mobile-step-title">Plan o Espacio</span>
+          <span class="stepper-mobile-step-num" id="stepper-mobile-step-num">Paso 1 de 4</span>
+          <span class="stepper-mobile-step-title" id="stepper-mobile-step-title">Disponibilidad</span>
         </div>
         <div class="stepper-mobile-progress-bar">
-          <div class="stepper-mobile-progress-fill" id="stepper-mobile-progress-fill" style="width: 20%;"></div>
+          <div class="stepper-mobile-progress-fill" id="stepper-mobile-progress-fill" style="width: 25%;"></div>
         </div>
       </div>
 
@@ -656,7 +654,7 @@
   </section>
 
   <!-- ========================================== -->
-  <!-- VISTA 3: MIS RESERVAS (MODO INVITADO)      -->
+  <!-- VISTA 3: MIS RESERVAS Y BOLSA DE HORAS     -->
   <!-- ========================================== -->
   <section class="reservations-page-section" id="view-reservations" style="display: none;">
     <div class="booking-container" style="padding-top: var(--space-xl); padding-bottom: var(--space-4xl);">
@@ -695,18 +693,22 @@
             <img src="assets/img/logo-metrohub-white.svg" alt="METRO-HUB Logotipo oficial versión blanca" class="footer-logo-img" />
           </div>
           <p class="footer-brand-desc">
-            Tu centro de operaciones en Caracas. Un coworking moderno y eficiente diseñado para conectar profesionales, empresas y emprendedores en Paseo Las Mercedes.
+            Tu centro de operaciones en Caracas. Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela.
           </p>
-          <div style="display: flex; gap: 0.75rem;">
-            <a href="https://instagram.com/metrohub.cs" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">
-              @metrohub.cs
+          <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.4rem;">
+            <a href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">
+              @metrohub.ccs
             </a>
             <span style="color: rgba(255,255,255,0.3);">·</span>
             <a href="mailto:info@metrohubs.net" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">
               info@metrohubs.net
             </a>
           </div>
-          <a href="tel:+584129524091" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">+58 412 9524091</a>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+            <a href="tel:+582129944327" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">+58 212 994 4327</a>
+            <span style="color: rgba(255,255,255,0.3);">/</span>
+            <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">+58 424 283 8757</a>
+          </div>
         </div>
 
         <div>
@@ -725,6 +727,9 @@
         <div>
           © 2026 METRO-HUB Coworking Space C.A. Todos los derechos reservados.
         </div>
+        <div class="footer-vat-notice">
+          *Nuestros precios no incluyen IVA (16%)*
+        </div>
         <div>
           <a href="javascript:void(0)" onclick="window.openTermsModal()" class="footer-link">Términos y Condiciones</a>
         </div>
@@ -732,11 +737,10 @@
     </div>
   </footer>
 
-  <!-- Capa de Datos (Base de Datos Real y Adaptador) -->
+  <!-- Capa de Datos (Base de Datos Real Supabase v2) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>
-    window.METROHUB_SUPABASE_CONFIG = window.METROHUB_SUPABASE_CONFIG || { url: '', anonKey: '' };
-  </script>
+  <script src="assets/js/supabase-config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
   <script src="assets/js/db.js"></script>
   <!-- Controlador Principal -->
   <script src="assets/js/app.js"></script>
