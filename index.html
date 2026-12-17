@@ -227,61 +227,17 @@
       </div>
     </section>
 
-    <!-- SECCIÓN 3: TU JORNADA EN METRO-HUB (EXPERIENCIA EDITORIAL INTERACTIVA) -->
-    <!-- Las fotos y textos de los 3 pilares se centralizan en EXPERIENCE_PILLARS dentro de assets/js/app.js -->
-    <section class="section-experience" id="section-experience" aria-labelledby="experience-heading">
+    <!-- SERVICIOS INCLUIDOS: EXHIBIDOR EDITORIAL LUMINOSO -->
+    <!-- Fotos y textos de los 3 servicios se centralizan en EXPERIENCE_PILLARS dentro de assets/js/app.js -->
+    <section class="svc-section" id="section-experience" aria-labelledby="experience-heading">
       <div class="container">
-        <header class="exp-header reveal-on-scroll">
-          <div class="exp-header-left">
-            <div class="exp-eyebrow-row">
-              <span class="exp-eyebrow-bar" aria-hidden="true"></span>
-              <span class="exp-eyebrow-text">TODO INCLUIDO EN TU JORNADA</span>
-            </div>
-            <h2 class="exp-title" id="experience-heading">Más que un escritorio, un ritmo que te impulsa</h2>
-          </div>
-          <a href="#galeria" class="exp-gallery-link" id="exp-gallery-all-link" onclick="event.preventDefault(); window.openGalleryFromExperience('all');">
-            <span>Explorar recorrido en Galería</span>
-            <span class="exp-gallery-link-arrow" aria-hidden="true">→</span>
-          </a>
+        <header class="svc-header reveal-on-scroll">
+          <span class="svc-eyebrow">TODO INCLUIDO EN TU JORNADA</span>
+          <h2 class="svc-heading" id="experience-heading">Pensado para tu ritmo diario.</h2>
         </header>
-
-        <!-- Pestañas táctiles compactas para móvil y tablet (< 900px) -->
-        <div class="exp-mobile-tabs" id="exp-mobile-tabs" role="tablist" aria-label="Pilares de tu jornada en METRO-HUB"></div>
-
-        <!-- Acordeón horizontal fotográfico (>= 900px) / Escaparate protagonista (< 900px) -->
-        <div class="exp-accordion" id="exp-accordion" aria-label="Tu Jornada en METRO-HUB"></div>
-
-        <!-- Remate inferior discreto de valor agregado (1 línea) -->
-        <div class="exp-value-strip" aria-label="Servicios adicionales incluidos">
-          <div class="exp-value-item">
-            <svg class="exp-value-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"></path>
-              <path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"></path>
-              <path d="M17.29 21.02c.12-.6.2-1.25.2-1.92 0-3.3-2.69-6-6-6s-6 2.7-6 6c0 .76.14 1.48.4 2.14"></path>
-              <path d="M12 10a2 2 0 0 0-2 2c0 2.22 1.79 4 4 4"></path>
-              <path d="M19.07 15.5c.61-1.07.93-2.28.93-3.5 0-4.42-3.58-8-8-8s-8 3.58-8 8c0 1.25.29 2.45.82 3.5"></path>
-            </svg>
-            <span>Acceso biométrico L–S</span>
-          </div>
-          <span class="exp-value-sep" aria-hidden="true"></span>
-          <div class="exp-value-item">
-            <svg class="exp-value-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-            </svg>
-            <span>Cabina telefónica privada</span>
-          </div>
-          <span class="exp-value-sep" aria-hidden="true"></span>
-          <div class="exp-value-item">
-            <svg class="exp-value-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-              <circle cx="12" cy="10" r="3"></circle>
-            </svg>
-            <span>C.C. Paseo Las Mercedes · Piso 2</span>
-          </div>
-        </div>
+        <div class="svc-layout" id="svc-showcase"></div>
       </div>
     </section>
-
     <!-- SECCIÓN: PLANES Y MEMBRESÍAS -->
     <section class="section-plans" id="section-plans">
       <div class="container">
@@ -417,29 +373,21 @@
       </div>
     </section>
 
-    <!-- GALERÍA EDITORIAL NARRATIVA DE ESPACIOS REALES -->
+    <!-- GALERÍA EDITORIAL CINEMATOGRÁFICA DE ESPACIOS REALES -->
     <section class="section-gallery tab-view" id="view-gallery">
-      <div class="container">
-        <header class="gallery-editorial-masthead">
-          <div class="gallery-editorial-masthead-top">
-            <span class="section-tag">RECORRIDO EDITORIAL · LAS MERCEDES</span>
-            <span class="gallery-editorial-location-note">CC Paseo Las Mercedes · Piso 2, Local 154</span>
-          </div>
-          <div class="gallery-editorial-masthead-grid">
-            <h2 class="gallery-editorial-main-title">
-              Un recorrido visual por <span>tu centro de operaciones</span>
-            </h2>
-            <p class="gallery-editorial-lead">
-              Explora METRO-HUB capítulo a capítulo: desde la calidez de nuestra recepción y barra de café hasta las zonas de trabajo compartido, oficinas privadas a puerta cerrada y salas diseñadas para grandes acuerdos.
-            </p>
-          </div>
-        </header>
+      <!-- Escenario interactivo (fotos-mejoradas) -->
+      <div class="gx-stage-host" id="gx-stage-host"></div>
 
-        <div class="gallery-filter-bar" id="gallery-filter-bar" role="tablist" aria-label="Filtrar recorrido editorial por capítulo"></div>
-        <div class="gallery-editorial-chapters" id="gallery-showcase-grid" aria-label="Recorrido fotográfico editorial de METRO-HUB"></div>
+      <!-- Barra sticky de fichas por área -->
+      <div class="gx-sticky" id="gallery-sticky-nav">
+        <div class="gx-sticky-inner">
+          <div class="gx-tabs" id="gallery-filter-bar" role="tablist" aria-label="Recorrer la galería por área"></div>
+        </div>
       </div>
-    </section>
 
+      <!-- Exhibiciones: filmstrip · split · paneles · spotlight -->
+      <div class="gx-body" id="gallery-showcase-grid" aria-label="Showroom fotográfico de METRO-HUB"></div>
+    </section>
     <!-- SECCIÓN: UBICACIÓN Y HORARIOS -->
     <section class="section-visit tab-view" id="view-location">
       <div class="container">

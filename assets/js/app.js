@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
     spaceDetailType: null,
     selectedDetailSpaceId: null,
     selectedOfficeUnitId: null,
+    detailReturnView: 'home',
     returnTo: { type: 'home-spaces', detailType: null, spaceId: null, officeId: null },
     pendingAfterAuth: null,
     authMode: 'login',
@@ -1733,9 +1734,10 @@ document.addEventListener('DOMContentLoaded', () => {
       badge: 'Fibra óptica · Todas las áreas',
       description: 'Wi-Fi de alta velocidad pensado para videollamadas en HD, archivos pesados y equipos trabajando en simultáneo sin caídas.',
       // Toma real de zona de escritorios de trabajo (1600×1200)
-      image: 'assets/img/espacios/zona-escritorios-fijos-compartidos/img-4233.jpg',
+      shortDesc: 'Fibra óptica dedicada y Wi-Fi estable en todas las áreas para videollamadas y equipos sin cortes.',
+      image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/8a4302cc-6de9-443c-9d18-8478e96a3829.webp',
       imageAlt: 'Área de escritorios equipados con conexión Wi-Fi de fibra óptica en METRO-HUB',
-      imagePosition: '50% 52%',
+      imagePosition: '50% 45%',
       galleryChapter: 'trabajo',
       ctaLabel: 'Ver ambiente en Galería',
       iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>'
@@ -1749,9 +1751,10 @@ document.addEventListener('DOMContentLoaded', () => {
       badge: 'Café e hidratación ilimitados',
       description: 'Nuestra estación de café y agua siempre lista durante toda tu jornada para mantener tu energía y recibir bien a tus invitados.',
       // Toma real de la estación de café METRO-HUB (reemplazar aquí cuando llegue foto horizontal definitiva)
+      shortDesc: 'Estación de café e hidratación ilimitados durante toda tu jornada para ti y tus invitados.',
       image: 'assets/img/espacios/lobbys-y-recepcion/img-4238.jpg',
       imageAlt: 'Estación de Coffee Bar e hidratación ilimitada en METRO-HUB',
-      imagePosition: '50% 22%',
+      imagePosition: '50% 30%',
       galleryChapter: 'bienvenida',
       ctaLabel: 'Ver ambiente en Galería',
       iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>'
@@ -1765,191 +1768,132 @@ document.addEventListener('DOMContentLoaded', () => {
       badge: 'Pausa, almuerzo & networking',
       description: 'Un espacio cómodo fuera del escritorio para almorzar tranquilo, despejar la mente o conectar de forma natural con la comunidad.',
       // Toma real amplia de Área Social con mesas comedor y sofás lounge (1600×1200)
-      image: 'assets/img/espacios/area-social/img-4231.jpg',
+      shortDesc: 'Un espacio cómodo fuera del escritorio para almorzar tranquilo, despejar la mente o hacer networking.',
+      image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp',
       imageAlt: 'Área Lounge y comedor del Área Social de METRO-HUB',
-      imagePosition: '62% 55%',
-      galleryChapter: 'trabajo',
+      imagePosition: '50% 56%',
+      galleryChapter: 'bienvenida',
       ctaLabel: 'Ver ambiente en Galería',
       iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4"></path><path d="M2 11a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z"></path><line x1="6" y1="18" x2="6" y2="20"></line><line x1="18" y1="18" x2="18" y2="20"></line></svg>'
     }
   ];
+
+  window.openGalleryFromExperience = function(chapterKey = 'all') {
+    const chapterAliases = {
+      all: 'all',
+      todo: 'all',
+      ambiente: 'bienvenida',
+      bienvenida: 'bienvenida',
+      cafe: 'bienvenida',
+      lounge: 'bienvenida',
+      trabajo: 'trabajo',
+      comunidad: 'trabajo',
+      conexion: 'trabajo',
+      oficinas: 'oficinas',
+      privadas: 'oficinas',
+      salas: 'salas',
+      eventos: 'salas'
+    };
+    state.galleryFilter = chapterAliases[String(chapterKey || 'all').toLowerCase()] || 'all';
+    const targetKey = state.galleryFilter;
+    state._gxStageIndex = 0;
+    navigateTo('gallery');
+    if (targetKey !== 'all') {
+      setTimeout(() => {
+        if (state.currentView === 'gallery' && typeof window.gxScrollToChapter === 'function') {
+          window.gxScrollToChapter(targetKey, 'smooth');
+        }
+      }, 90);
+    }
+  };
 
   function setActiveExperiencePillar(index) {
     const total = EXPERIENCE_PILLARS.length;
     if (!total) return;
     const safeIndex = ((Number(index) || 0) % total + total) % total;
     state.activeExperienceIndex = safeIndex;
-
-    const accordion = document.getElementById('exp-accordion');
-    if (accordion) {
-      accordion.querySelectorAll('.exp-panel').forEach((panel, i) => {
-        const active = i === safeIndex;
-        panel.classList.toggle('is-active', active);
-        panel.setAttribute('aria-expanded', String(active));
-        const collapsed = panel.querySelector('.exp-panel-collapsed');
-        if (collapsed) collapsed.setAttribute('aria-hidden', String(active));
-      });
-    }
-
-    const tabsWrap = document.getElementById('exp-mobile-tabs');
-    if (tabsWrap) {
-      tabsWrap.querySelectorAll('.exp-mobile-tab').forEach((tab, i) => {
-        const active = i === safeIndex;
-        tab.classList.toggle('is-active', active);
-        tab.setAttribute('aria-selected', String(active));
-      });
-    }
+    const root = document.getElementById('svc-showcase');
+    if (!root) return;
+    root.querySelectorAll('.svc-item').forEach((el, i) => {
+      const on = i === safeIndex;
+      el.classList.toggle('is-active', on);
+      el.setAttribute('aria-selected', String(on));
+    });
+    root.querySelectorAll('.svc-slide').forEach((el, i) => el.classList.toggle('is-active', i === safeIndex));
+    root.querySelectorAll('.svc-tab').forEach((el, i) => {
+      const on = i === safeIndex;
+      el.classList.toggle('is-active', on);
+      el.setAttribute('aria-selected', String(on));
+    });
+    const p = EXPERIENCE_PILLARS[safeIndex];
+    const desc = root.querySelector('.svc-mobile-desc');
+    const link = root.querySelector('.svc-mobile-detail .svc-link');
+    if (desc) desc.textContent = p.shortDesc || p.description;
+    if (link) link.dataset.chapter = p.galleryChapter;
   }
 
-  window.openGalleryFromExperience = function(chapterKey = 'all') {
-    const validChapters = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'];
-    state.galleryFilter = validChapters.includes(chapterKey) ? chapterKey : 'all';
-    navigateTo('gallery');
-  };
-
   function renderExperienceSection() {
-    const accordion = document.getElementById('exp-accordion');
-    const mobileTabs = document.getElementById('exp-mobile-tabs');
-    if (!accordion || !mobileTabs) return;
-
+    const root = document.getElementById('svc-showcase');
+    if (!root) return;
     const activeIdx = Math.max(0, Math.min(state.activeExperienceIndex || 0, EXPERIENCE_PILLARS.length - 1));
+    const linkHtml = (p) => `
+      <button type="button" class="svc-link" data-chapter="${htmlEscape(p.galleryChapter)}">
+        <span>EXPLORAR EN GALERÍA</span><span class="svc-link-arrow" aria-hidden="true">›</span>
+      </button>`;
 
-    mobileTabs.innerHTML = EXPERIENCE_PILLARS.map((pillar, idx) => `
-      <button
-        type="button"
-        class="exp-mobile-tab ${idx === activeIdx ? 'is-active' : ''}"
-        role="tab"
-        id="exp-tab-${pillar.id}"
-        aria-controls="exp-panel-${pillar.id}"
-        aria-selected="${idx === activeIdx}"
-        data-exp-index="${idx}">
-        ${htmlEscape(pillar.tabLabel)}
-      </button>
-    `).join('');
-
-    accordion.innerHTML = EXPERIENCE_PILLARS.map((pillar, idx) => {
-      const isActive = idx === activeIdx;
-      return `
-        <article
-          class="exp-panel ${isActive ? 'is-active' : ''}"
-          id="exp-panel-${pillar.id}"
-          role="button"
-          tabindex="0"
-          aria-expanded="${isActive}"
-          aria-label="${htmlEscape(`${pillar.num} ${pillar.title}`)}"
-          data-exp-index="${idx}"
-          data-exp-id="${pillar.id}">
-          <img
-            src="${htmlEscape(pillar.image)}"
-            alt="${htmlEscape(pillar.imageAlt)}"
-            class="exp-panel-img"
-            style="object-position: ${htmlEscape(pillar.imagePosition || '50% 50%')};"
-            loading="lazy"
-            decoding="async" />
-          <div class="exp-panel-scrim" aria-hidden="true"></div>
-
-          <span class="exp-panel-badge">
-            <span class="exp-panel-badge-dot" aria-hidden="true"></span>
-            <span>${htmlEscape(pillar.badge)}</span>
-          </span>
-
-          <div class="exp-panel-collapsed" aria-hidden="${isActive}">
-            <div class="exp-collapsed-top">
-              <span class="exp-collapsed-num">${htmlEscape(pillar.num)}</span>
-              <span class="exp-collapsed-icon">${pillar.iconSvg}</span>
+    root.innerHTML = `
+      <div class="svc-index" role="tablist" aria-label="Servicios incluidos">
+        ${EXPERIENCE_PILLARS.map((p, i) => `
+          <div class="svc-item ${i === activeIdx ? 'is-active' : ''}" role="tab" tabindex="0" aria-selected="${i === activeIdx}" data-i="${i}">
+            <span class="svc-num">${htmlEscape(p.num)}</span>
+            <div class="svc-copy">
+              <h3 class="svc-title">${htmlEscape(p.title)}</h3>
+              <div class="svc-more"><div class="svc-more-inner">
+                <p class="svc-desc">${htmlEscape(p.shortDesc || p.description)}</p>
+                ${linkHtml(p)}
+              </div></div>
             </div>
-            <div class="exp-collapsed-bottom">
-              <h3 class="exp-collapsed-title">${htmlEscape(pillar.shortTitle)}</h3>
-              <span class="exp-collapsed-plus" aria-hidden="true">+</span>
-            </div>
-          </div>
+          </div>`).join('')}
+      </div>
+      <div class="svc-visual">
+        <div class="svc-photo">
+          ${EXPERIENCE_PILLARS.map((p, i) => `
+            <div class="svc-slide ${i === activeIdx ? 'is-active' : ''}">
+              <img src="${htmlEscape(p.image)}" alt="${htmlEscape(p.imageAlt)}" style="object-position:${htmlEscape(p.imagePosition || '50% 50%')}" loading="${i === activeIdx ? 'eager' : 'lazy'}" decoding="async" draggable="false" />
+            </div>`).join('')}
+        </div>
+        <div class="svc-tabs" role="tablist" aria-label="Servicios incluidos (móvil)">
+          ${EXPERIENCE_PILLARS.map((p, i) => `<button type="button" class="svc-tab ${i === activeIdx ? 'is-active' : ''}" role="tab" aria-selected="${i === activeIdx}" data-i="${i}">${htmlEscape(p.tabLabel)}</button>`).join('')}
+        </div>
+        <div class="svc-mobile-detail">
+          <p class="svc-mobile-desc">${htmlEscape(EXPERIENCE_PILLARS[activeIdx].shortDesc || EXPERIENCE_PILLARS[activeIdx].description)}</p>
+          <button type="button" class="svc-link" data-chapter="${htmlEscape(EXPERIENCE_PILLARS[activeIdx].galleryChapter)}">
+            <span>EXPLORAR EN GALERÍA</span><span class="svc-link-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+        <p class="svc-extras">
+          <span>Acceso biométrico L–S</span><i aria-hidden="true"></i><span>Cabina telefónica privada</span><i aria-hidden="true"></i><span>Paseo Las Mercedes, Piso 2</span>
+        </p>
+      </div>`;
 
-          <div class="exp-panel-expanded">
-            <div class="exp-panel-expanded-inner">
-              <div class="exp-expanded-eyebrow">
-                <span class="exp-expanded-num">${htmlEscape(pillar.num)}</span>
-                <span class="exp-expanded-line" aria-hidden="true"></span>
-              </div>
-              <h3 class="exp-expanded-title">${htmlEscape(pillar.title)}</h3>
-              <p class="exp-expanded-desc">${htmlEscape(pillar.description)}</p>
-              <button
-                type="button"
-                class="exp-expanded-cta"
-                onclick="event.stopPropagation(); window.openGalleryFromExperience('${pillar.galleryChapter}');">
-                <span>${htmlEscape(pillar.ctaLabel)}</span>
-                <span class="exp-expanded-cta-arrow" aria-hidden="true">↗</span>
-              </button>
-            </div>
-          </div>
-        </article>
-      `;
-    }).join('');
-
-    // Interacción móvil: pestañas táctiles
-    mobileTabs.querySelectorAll('.exp-mobile-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        setActiveExperiencePillar(Number(tab.dataset.expIndex));
+    const canHover = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches;
+    root.querySelectorAll('.svc-item').forEach((el) => {
+      const i = Number(el.dataset.i);
+      if (canHover) el.addEventListener('mouseenter', () => setActiveExperiencePillar(i));
+      el.addEventListener('click', (e) => { if (!e.target.closest('.svc-link')) setActiveExperiencePillar(i); });
+      el.addEventListener('focus', () => setActiveExperiencePillar(i));
+      el.addEventListener('keydown', (e) => {
+        if (e.target.closest('.svc-link')) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveExperiencePillar(i); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); const n = root.querySelectorAll('.svc-item')[(i + 1) % EXPERIENCE_PILLARS.length]; n.focus(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); const n = root.querySelectorAll('.svc-item')[(i - 1 + EXPERIENCE_PILLARS.length) % EXPERIENCE_PILLARS.length]; n.focus(); }
       });
     });
-
-    // Interacción escritorio: hover suave sin parpadeo + clic + teclado
-    const desktopMq = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
-    const panels = Array.from(accordion.querySelectorAll('.exp-panel'));
-    panels.forEach((panel, idx) => {
-      panel.addEventListener('mouseenter', () => {
-        if (desktopMq && !desktopMq.matches) return;
-        if (state.activeExperienceIndex !== idx) {
-          setActiveExperiencePillar(idx);
-        }
-      });
-
-      panel.addEventListener('click', (event) => {
-        if (event.target.closest('.exp-expanded-cta')) return;
-        if (state.activeExperienceIndex !== idx) {
-          setActiveExperiencePillar(idx);
-        }
-      });
-
-      panel.addEventListener('keydown', (event) => {
-        if (event.target.closest('.exp-expanded-cta')) return;
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          setActiveExperiencePillar(idx);
-        } else if (event.key === 'ArrowRight') {
-          event.preventDefault();
-          const nextIdx = (idx + 1) % panels.length;
-          setActiveExperiencePillar(nextIdx);
-          panels[nextIdx].focus();
-        } else if (event.key === 'ArrowLeft') {
-          event.preventDefault();
-          const prevIdx = (idx - 1 + panels.length) % panels.length;
-          setActiveExperiencePillar(prevIdx);
-          panels[prevIdx].focus();
-        }
-      });
-    });
-
-    // Gesto táctil swipe horizontal en móvil (< 900px)
-    if (!accordion.dataset.swipeBound) {
-      accordion.dataset.swipeBound = '1';
-      let touchStartX = 0;
-      let touchStartY = 0;
-      accordion.addEventListener('touchstart', (e) => {
-        if (!e.touches || e.touches.length !== 1) return;
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-      }, { passive: true });
-      accordion.addEventListener('touchend', (e) => {
-        if (desktopMq && desktopMq.matches) return;
-        if (!e.changedTouches || !e.changedTouches.length) return;
-        const dx = e.changedTouches[0].clientX - touchStartX;
-        const dy = e.changedTouches[0].clientY - touchStartY;
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
-          const step = dx < 0 ? 1 : -1;
-          setActiveExperiencePillar(state.activeExperienceIndex + step);
-        }
-      }, { passive: true });
-    }
+    root.querySelectorAll('.svc-tab').forEach((el) => el.addEventListener('click', () => setActiveExperiencePillar(Number(el.dataset.i))));
+    root.querySelectorAll('.svc-link').forEach((el) => el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.openGalleryFromExperience(el.dataset.chapter || 'all');
+    }));
   }
 
   function isV3SubfolderPhotoPath(p) {
@@ -2050,608 +1994,976 @@ document.addEventListener('DOMContentLoaded', () => {
     tile.classList.toggle('is-natural-landscape', ratio > 1.06);
   };
 
+  // =========================================================================
+  // CATÁLOGO CENTRALIZADO DE GALERÍA EDITORIAL & FOTOS MEJORADAS CON IA
+  // Todas las imágenes de `assets/img/oficinas Metro-Hub/fotos-mejoradas/`
+  // son 2336×1752 (4:3 horizontal) y se asignan a su capítulo correspondiente.
+  // Para agregar o mover fotos en el futuro, edita esta estructura.
+  // =========================================================================
+  const GALLERY_ENHANCED_PHOTOS = {
+    hero: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/2f775883-cb66-4940-8c01-9f8071504fb9.webp',
+    ch01LoungeComedor: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp',
+    ch02ColabCabina: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/8a4302cc-6de9-443c-9d18-8478e96a3829.webp',
+    ch02ComunidadSocial: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/4880bc25-a508-4adb-8158-e3e301ccac9e.webp',
+    ch03OficinaEjecutiva: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/7b52079f-2091-4faa-bb88-7ce826420372.webp',
+    ch04SalaBeijing: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/dc70d62a-3280-46cf-88b1-3e4815219b80.webp',
+    ch04MetropolisFormacion: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/2f775883-cb66-4940-8c01-9f8071504fb9.webp',
+    ch04MetropolisEvento: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/6848a470-738e-4ae9-b251-cd04192b35db.webp'
+  };
+
+  function isAdminCustomPhotoUrl(src) {
+    const clean = String(src || '').trim();
+    if (!clean) return false;
+    return /^https?:\/\//i.test(clean) || /^data:/i.test(clean);
+  }
+
+  function mergeSpacePhotosWithEnhanced(spacePhotos, enhancedList = [], legacyDuplicates = []) {
+    const base = (spacePhotos || []).filter(Boolean);
+    const adminFirst = base.filter(isAdminCustomPhotoUrl);
+    const dupSet = new Set(legacyDuplicates);
+    const remainingBase = base.filter(src => !isAdminCustomPhotoUrl(src) && !dupSet.has(src));
+    return [...new Set([...adminFirst, ...enhancedList.filter(Boolean), ...remainingBase])];
+  }
+
+  function formatSpaceGalleryPrice(space) {
+    if (!space) return '';
+    if (space.id === 'gran-salon') {
+      const tiers = db.getMetropolisTiers();
+      const firstTier = tiers && tiers.find(t => Number(t.precio_hora) > 0);
+      return firstTier ? `Desde $${Number(firstTier.precio_hora)}/h` : 'Por aforo';
+    }
+    const hourly = Number(space.tarifa_hora || space.precio_hora || 0);
+    if (hourly > 0) return `$${hourly}/h`;
+    return '';
+  }
+
   function renderEditorialPhotoTile(item, idx, options = {}) {
     const orient = getGalleryPhotoOrientation(item.src);
     const slotClass = options.slotClass || '';
-    const mobileClass = options.mobileClass || '';
-    const pillText = options.pillText || item.badge || item.categoryLabel || '';
+    const objPos = item.imagePosition ? ` style="object-position: ${htmlEscape(item.imagePosition)};"` : '';
+    const hoverBadge = options.pillText || item.badge || item.categoryLabel || '';
     const subtitleText = options.subtitleText != null ? options.subtitleText : (item.subtitle || item.capacity || '');
-    const directActionHtml = options.directActionLabel && item.navType
-      ? `<span class="editorial-direct-chip" role="link" tabindex="0"
+    const restLabel = item.restLabel || '';
+    const restPrice = item.restPrice || '';
+    const directActionHtml = item.navType
+      ? `<span class="gal-tile-space-link" role="link" tabindex="0"
            onclick="event.stopPropagation(); window.openSpaceDetail('${htmlEscape(item.navType)}'${item.navId ? `, '${htmlEscape(item.navId)}'` : ''})"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();window.openSpaceDetail('${htmlEscape(item.navType)}'${item.navId ? `, '${htmlEscape(item.navId)}'` : ''});}">
-           ${htmlEscape(options.directActionLabel)}
+           ${htmlEscape(options.directActionLabel || 'Ver espacio →')}
          </span>`
       : '';
 
     return `
-      <figure class="editorial-photo-tile orient-${orient} ${slotClass} ${mobileClass}"
-        ${options.fixedSlot ? 'data-fixed-slot="true"' : ''}
+      <figure class="gal-tile orient-${orient} ${slotClass} reveal-on-scroll"
         role="button"
         tabindex="0"
         aria-label="Ampliar ${htmlEscape(item.title)}"
         onclick="window.openGalleryLightbox(${idx})"
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openGalleryLightbox(${idx});}">
-        <img src="${htmlEscape(item.src)}" alt="${htmlEscape(item.title)}" loading="lazy" onload="window.syncEditorialTileAspect(this)" />
-        ${pillText ? `<span class="editorial-floating-tag">${htmlEscape(pillText)}</span>` : ''}
-        <figcaption class="editorial-tile-caption">
-          <div class="editorial-tile-caption-copy">
-            <strong class="editorial-tile-title">${htmlEscape(item.displayTitle || item.title)}</strong>
-            ${subtitleText ? `<span class="editorial-tile-sub">${htmlEscape(subtitleText)}</span>` : ''}
+        <img src="${htmlEscape(item.src)}" alt="${htmlEscape(item.title)}" class="gal-tile-img"${objPos} loading="lazy" decoding="async" />
+        ${restLabel ? `
+          <span class="gal-tile-rest-pill" aria-hidden="true">
+            <span>${htmlEscape(restLabel)}</span>
+            ${restPrice ? `<span class="gal-tile-rest-price">· ${htmlEscape(restPrice)}</span>` : ''}
+          </span>
+        ` : ''}
+        ${hoverBadge ? `<span class="gal-tile-hover-badge">${htmlEscape(hoverBadge)}</span>` : ''}
+        <figcaption class="gal-tile-overlay">
+          <div class="gal-tile-copy">
+            <strong class="gal-tile-title">${htmlEscape(item.displayTitle || item.title)}</strong>
+            ${subtitleText ? `<span class="gal-tile-meta">${htmlEscape(subtitleText)}</span>` : ''}
           </div>
-          ${directActionHtml}
+          <div class="gal-tile-actions">
+            ${directActionHtml || `<span class="gal-tile-zoom-cue">Ampliar ↗</span>`}
+          </div>
         </figcaption>
       </figure>
     `;
   }
 
-  function applyMobileAlternatingClasses(count) {
-    // Alterna en móvil: 1 foto ancha (m-span-full) + par de 2 fotos (m-span-half, m-span-half)
-    // Si sobra 1 al final, también ocupa ancho completo para evitar huecos.
-    const classes = [];
-    let i = 0;
-    while (i < count) {
-      const remaining = count - i;
-      if (remaining === 1) {
-        classes.push('m-span-full');
-        i += 1;
-      } else if (remaining === 2) {
-        classes.push('m-span-half', 'm-span-half');
-        i += 2;
-      } else {
-        classes.push('m-span-full', 'm-span-half', 'm-span-half');
-        i += 3;
-      }
-    }
-    return classes;
+  // =========================================================================
+  // SHOWROOM ARQUITECTÓNICO INTERACTIVO (Galería)
+  // Escenario principal (fotos-mejoradas) + 4 exhibiciones con mecánicas distintas.
+  // Todos los datos de espacios/oficinas/capacidades son vivos (db / Supabase).
+  // =========================================================================
+  const GX_CHAPTERS = [
+    { key: 'bienvenida', num: '01', label: 'Bienvenida & Café' },
+    { key: 'trabajo', num: '02', label: 'Trabajo & Comunidad' },
+    { key: 'oficinas', num: '03', label: 'Oficinas Privadas' },
+    { key: 'salas', num: '04', label: 'Salas & Eventos' }
+  ];
+
+  function gxItem(o) {
+    return Object.assign({
+      src: '', title: '', displayTitle: '', spaceName: '', description: '', capacity: '',
+      categoryLabel: '', area: '', navType: null, navId: null, imagePosition: ''
+    }, o || {});
   }
 
+  function gxUniqueBySrc(list) {
+    const seen = new Set();
+    return list.filter(it => it && it.src && !seen.has(it.src) && seen.add(it.src));
+  }
+
+  function gxMaxCap(sp, fallback) {
+    return (sp && (sp.capacidad_max || sp.cap_maxima)) || fallback;
+  }
+
+  // --- Datos del Escenario Principal: TODAS las fotos de fotos-mejoradas ---
+  function gxBuildStageItems() {
+    const E = GALLERY_ENHANCED_PHOTOS;
+    const areaSocial = db.getSpace('area-social');
+    const beijing = db.getSpace('beijing');
+    const metro = db.getSpace('gran-salon');
+    const socialName = (areaSocial && areaSocial.nombre) || 'Área Social';
+    const beijingName = (beijing && beijing.nombre) || 'Sala Beijing';
+    const metroName = (metro && metro.nombre) || 'Gran Salón Metrópolis';
+    const ordered = [
+      gxItem({
+        src: E.ch01LoungeComedor, area: 'Bienvenida & Café', displayTitle: 'Lounge & Comedor',
+        title: 'Lounge & Comedor · Atmósfera METRO-HUB', categoryLabel: '01 · Bienvenida & Café',
+        description: 'Mesas de madera, sofás tipo booth y luz cálida para pausar, almorzar o conversar.',
+        capacity: 'Incluido en todas las modalidades', imagePosition: '50% 56%'
+      }),
+      gxItem({
+        src: E.ch02ColabCabina, area: 'Trabajo & Comunidad', displayTitle: `${socialName} · Colaboración`,
+        title: `${socialName} · Colaboración & Cabina`, categoryLabel: '02 · Trabajo & Comunidad',
+        spaceName: socialName, capacity: `Hasta ${gxMaxCap(areaSocial, 25)} pers.`, navType: 'space', navId: 'area-social',
+        description: 'Colaboración activa junto a la cabina telefónica privada.'
+      }),
+      gxItem({
+        src: E.ch02ComunidadSocial, area: 'Trabajo & Comunidad', displayTitle: `${socialName} · Comunidad`,
+        title: `${socialName} · Comunidad Viva`, categoryLabel: '02 · Trabajo & Comunidad',
+        spaceName: socialName, capacity: `Hasta ${gxMaxCap(areaSocial, 25)} pers.`, navType: 'space', navId: 'area-social',
+        description: 'Encuentros reales y energía colaborativa en Paseo Las Mercedes.'
+      }),
+      gxItem({
+        src: E.ch03OficinaEjecutiva, area: 'Oficinas Privadas', displayTitle: 'Oficinas Ejecutivas',
+        title: 'Oficinas Privadas Equipadas · Llave en Mano', categoryLabel: '03 · Oficinas Privadas',
+        spaceName: 'Oficinas Privadas METRO-HUB', capacity: `${getOfficialOfficeUnits(true).length} oficinas privadas`,
+        navType: 'office-catalog', description: 'Espacios cerrados listos para operar, con acceso biométrico y horas de sala incluidas.'
+      }),
+      gxItem({
+        src: E.ch04SalaBeijing, area: 'Salas & Eventos', displayTitle: beijingName,
+        title: `${beijingName} · Ejecutiva`, categoryLabel: '04 · Salas & Eventos', spaceName: beijingName,
+        capacity: `Máx. ${gxMaxCap(beijing, 6)} pers.`, navType: 'space', navId: 'beijing',
+        description: 'Smart TV, soundbar y pizarrón para reuniones ejecutivas.'
+      }),
+      gxItem({
+        src: E.ch04MetropolisFormacion, area: 'Salas & Eventos', displayTitle: `${metroName} · Formación`,
+        title: `${metroName} · Montaje Formación`, categoryLabel: '04 · Salas & Eventos', spaceName: metroName,
+        capacity: `Hasta ${gxMaxCap(metro, 190)} pers.`, navType: 'space', navId: 'gran-salon', imagePosition: '50% 56%',
+        description: 'Aforo modular para formaciones, talleres y conferencias.'
+      }),
+      gxItem({
+        src: E.ch04MetropolisEvento, area: 'Salas & Eventos', displayTitle: `${metroName} · Eventos`,
+        title: `${metroName} · Eventos & Masterclasses`, categoryLabel: '04 · Salas & Eventos', spaceName: metroName,
+        capacity: `Hasta ${gxMaxCap(metro, 190)} pers.`, navType: 'space', navId: 'gran-salon',
+        description: 'Lanzamientos, conferencias y masterclasses en vivo.'
+      })
+    ];
+    // Sala Metrópolis · Eventos abre el recorrido (01/07); el resto avanza un puesto.
+    return [ordered[ordered.length - 1], ...ordered.slice(0, -1)];
+  }
+
+  // --- Sección 01: Bienvenida (Filmstrip) ---
+  function gxBuildWelcomeItems() {
+    const cat = '01 · Bienvenida & Café';
+    const mk = (src, title, description, extra) => gxItem(Object.assign({
+      src, title, displayTitle: title, spaceName: title, description, categoryLabel: cat, area: 'Bienvenida & Café'
+    }, extra || {}));
+    return gxUniqueBySrc([
+      mk(GALLERY_ENHANCED_PHOTOS.ch01LoungeComedor, 'Lounge & Comedor', 'Mesas de madera y sofás booth para pausar y conectar.', { capacity: 'Incluido en todas las modalidades', imagePosition: '50% 56%' }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4245.jpg', 'Lobby de Bienvenida', 'Recepción cálida en el Piso 2 de Paseo Las Mercedes.', { capacity: 'Acceso biométrico L–S' }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4238.jpg', 'Coffee Bar & Hidratación', 'Café e hidratación siempre listos durante tu jornada.', { capacity: 'Ilimitado en tu visita' }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4226.jpg', 'Recepción Principal', 'Hospitalidad desde el primer paso.', { capacity: 'Lun–Sáb · Recepción activa' }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4237.jpg', 'Sala de Espera', 'Acabados cálidos y atención personalizada.'),
+      mk('assets/img/espacios/area-social/img-4232.jpg', 'Luz Natural & Pausa', 'Ventanales amplios y rincones cómodos.', { capacity: 'Áreas comunes climatizadas' })
+    ]);
+  }
+
+  // --- Sección 02: Trabajo & Comunidad (Split) ---
+  function gxBuildWorkItems() {
+    const areaSocial = db.getSpace('area-social');
+    const shared = db.getSpace('espacio-compartido');
+    const fixedCount = getSharedZoneTotalDesks();
+    const rawSocial = areaSocial ? getSpacePhotos(areaSocial) : (OFFICIAL_SPACE_PHOTOS['area-social'] || []);
+    const social = mergeSpacePhotosWithEnhanced(
+      rawSocial,
+      [GALLERY_ENHANCED_PHOTOS.ch02ColabCabina, GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial],
+      ['assets/img/espacios/area-social/area-social.jpg']
+    ).slice(0, 7);
+    const fixed = (shared ? getSpacePhotos(shared) : (OFFICIAL_UNIT_PHOTOS['escritorios-fijos'] || [])).filter(Boolean).slice(0, 5);
+    const socialTitles = ['Colaboración & Cabina', 'Comunidad Viva', 'Coworking Flexible', 'Luz & Confort', 'Rincón de Trabajo', 'Perspectiva Social', 'Área Social'];
+    const fixedTitles = ['Zona Compartida', 'Estaciones Dedicadas', 'Módulos con Privacidad', 'Puesto Fijo', 'Foco Diario'];
+    const socialName = (areaSocial && areaSocial.nombre) || 'Área Social';
+    const socialItems = social.map((src, i) => gxItem({
+      src, displayTitle: socialTitles[i] || `${socialName} · Vista ${i + 1}`, title: `${socialName} · ${socialTitles[i] || 'Vista ' + (i + 1)}`,
+      spaceName: socialName, area: socialName, categoryLabel: '02 · Trabajo & Comunidad',
+      capacity: `Hasta ${gxMaxCap(areaSocial, 25)} pers.`, navType: 'space', navId: 'area-social',
+      description: 'Coworking flexible con fibra óptica, cabina telefónica y café ilimitado.'
+    }));
+    const fixedItems = fixed.map((src, i) => gxItem({
+      src, displayTitle: fixedTitles[i] || `Escritorios Fijos · Vista ${i + 1}`, title: `Escritorios Fijos · ${fixedTitles[i] || 'Vista ' + (i + 1)}`,
+      spaceName: 'Escritorios Fijos', area: 'Escritorios Fijos', categoryLabel: '02 · Trabajo & Comunidad',
+      capacity: `${fixedCount} puestos fijos`, navType: 'fixed-desks', navId: null,
+      description: 'Estación dedicada con división, archivador y acceso biométrico L–S.'
+    }));
+    const mixed = [];
+    for (let i = 0; i < Math.max(socialItems.length, fixedItems.length); i++) {
+      if (socialItems[i]) mixed.push(socialItems[i]);
+      if (fixedItems[i]) mixed.push(fixedItems[i]);
+    }
+    return gxUniqueBySrc(mixed);
+  }
+
+  // --- Sección 03: Oficinas privadas (Paneles expansibles) ---
+  function gxBuildOfficeData() {
+    return getOfficialOfficeUnits(true).map(unit => {
+      const cap = formatOfficeCapacityRange(unit);
+      const photos = getOfficePhotoSet(unit).filter(Boolean);
+      const items = photos.map((src, i) => gxItem({
+        src, title: i === 0 ? unit.nombre : `${unit.nombre} · Vista ${i + 1}`, displayTitle: unit.nombre,
+        spaceName: unit.nombre, area: unit.nombre, categoryLabel: '03 · Oficinas Privadas', capacity: cap,
+        navType: 'office-detail', navId: unit.id,
+        description: `${getOfficeDynamicDescription(unit)}`
+      }));
+      return { unit, cap, items };
+    }).filter(o => o.items.length);
+  }
+
+  // --- Sección 04: Salas & Eventos (Bento Spotlight) ---
+  function gxBuildRoomItems() {
+    const spaces = { gran: db.getSpace('gran-salon'), beijing: db.getSpace('beijing'), berlin: db.getSpace('berlin'), londres: db.getSpace('londres'), tokio: db.getSpace('tokio') };
+    const fallbackKey = { gran: 'gran-salon', beijing: 'beijing', berlin: 'berlin', londres: 'londres', tokio: 'tokio' };
+    const photosOf = (k) => spaces[k] ? getSpacePhotos(spaces[k]) : (OFFICIAL_SPACE_PHOTOS[fallbackKey[k]] || []);
+    const E = GALLERY_ENHANCED_PHOTOS;
+    const mk = (k, src, label, extra) => {
+      const sp = spaces[k];
+      const isMetro = k === 'gran';
+      const max = gxMaxCap(sp, isMetro ? 190 : 15);
+      return gxItem(Object.assign({
+        src, displayTitle: label, title: label, spaceName: sp ? sp.nombre : label,
+        area: sp ? sp.nombre : label, categoryLabel: '04 · Salas & Eventos',
+        capacity: isMetro ? `Hasta ${max} pers.` : `Máx. ${max} pers.`,
+        navType: 'space', navId: sp ? sp.id : fallbackKey[k],
+        description: (sp && sp.descripcion) || 'Sala equipada con pantalla, pizarrón, Wi-Fi y climatización.'
+      }, extra || {}));
+    };
+    const metroList = mergeSpacePhotosWithEnhanced(photosOf('gran'), [E.ch04MetropolisFormacion, E.ch04MetropolisEvento], ['assets/img/espacios/metropolis/sala-metropolis.jpg']);
+    const beijingList = mergeSpacePhotosWithEnhanced(photosOf('beijing'), [E.ch04SalaBeijing], ['assets/img/espacios/sala-beijing/sala-beijing-2.jpg']);
+    const nameOf = (k, fb) => (spaces[k] && spaces[k].nombre) || fb;
+    const londresList = photosOf('londres');
+    const londresPick = londresList.find(s => getGalleryPhotoOrientation(s) !== 'vertical') || londresList[0];
+    const berlinList = photosOf('berlin');
+    const berlinPick = berlinList.find(s => getGalleryPhotoOrientation(s) !== 'vertical') || berlinList[0];
+    const tokioList = photosOf('tokio');
+    const eventSrc = metroList.find(s => s === E.ch04MetropolisEvento) || metroList[1];
+    const out = [
+      mk('gran', metroList[0], nameOf('gran', 'Gran Salón Metrópolis'), { imagePosition: '50% 56%' }),
+      mk('beijing', beijingList[0], nameOf('beijing', 'Sala Beijing'), { imagePosition: '50% 54%' }),
+      eventSrc && mk('gran', eventSrc, `${nameOf('gran', 'Gran Salón Metrópolis')} · Eventos`),
+      berlinPick && mk('berlin', berlinPick, nameOf('berlin', 'Sala Berlín')),
+      tokioList[0] && mk('tokio', tokioList[0], nameOf('tokio', 'Sala Tokio'), { imagePosition: '50% 56%' }),
+      londresPick && mk('londres', londresPick, nameOf('londres', 'Sala Londres'))
+    ].filter(it => it && it.src);
+    return gxUniqueBySrc(out);
+  }
+
+  // ---------- Helpers de HTML ----------
+  function gxHead(num, title, actionsHtml) {
+    return `
+      <header class="gx-head">
+        <span class="gx-head-num">${num}</span>
+        <h3 class="gx-head-title">${htmlEscape(title)}</h3>
+        <span class="gx-head-line" aria-hidden="true"></span>
+        <div class="gx-head-actions">${actionsHtml || ''}</div>
+      </header>`;
+  }
+
+  function gxNavCall(item) {
+    if (!item || !item.navType) return '';
+    return `window.openSpaceDetail('${htmlEscape(item.navType)}'${item.navId ? `, '${htmlEscape(item.navId)}'` : ''})`;
+  }
+
+  function gxPosStyle(item) {
+    return item && item.imagePosition ? ` style="object-position:${htmlEscape(item.imagePosition)}"` : '';
+  }
+
+  window.gxSyncAr = function(img) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    const card = img.closest('.gx-film-card');
+    if (card) card.style.setProperty('--ar', (img.naturalWidth / img.naturalHeight).toFixed(4));
+  };
+
+  window.gxOpenLightbox = function(setKey, index) {
+    const items = (state._gxSets && state._gxSets[setKey]) || [];
+    if (!items.length) return;
+    state.lightbox = { open: true, items, index: Math.max(0, Math.min(Number(index) || 0, items.length - 1)) };
+    renderLightboxModal();
+  };
+
+  function gxFilmHtml(items) {
+    return `
+      <div class="gx-film-wrap">
+        <button type="button" class="gx-circle gx-circle-prev" aria-label="Anterior">←</button>
+        <div class="gx-film" tabindex="0" aria-label="Pasarela de fotos de bienvenida y café">
+          ${items.map((it, i) => {
+            const orient = getGalleryPhotoOrientation(it.src);
+            const ar = orient === 'vertical' ? 0.75 : (orient === 'square' ? 1 : 1.3333);
+            return `
+            <figure class="gx-film-card" style="--ar:${ar}" role="button" tabindex="0"
+              aria-label="Ampliar ${htmlEscape(it.displayTitle)}"
+              onclick="window.gxOpenLightbox('bienvenida', ${i})"
+              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gxOpenLightbox('bienvenida', ${i});}">
+              <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} onload="window.gxSyncAr(this)" />
+              <figcaption class="gx-hover-cap">
+                <strong>${htmlEscape(it.displayTitle)}</strong>
+                <span class="gx-zoom-cue">Ampliar ⤢</span>
+              </figcaption>
+            </figure>`;
+          }).join('')}
+        </div>
+        <button type="button" class="gx-circle gx-circle-next" aria-label="Siguiente">→</button>
+      </div>`;
+  }
+
+  function gxSplitHtml(items) {
+    return `
+      <div class="gx-split" data-set="trabajo">
+        <div class="gx-split-stage">
+          ${items.map((it, i) => `
+            <div class="gx-fade ${i === 0 ? 'is-active' : ''}" data-i="${i}">
+              <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="${i === 0 ? 'eager' : 'lazy'}" decoding="async"${gxPosStyle(it)} />
+            </div>`).join('')}
+          <div class="gx-split-scrim" aria-hidden="true"></div>
+          <div class="gx-split-info">
+            <div class="gx-split-copy">
+              <span class="gx-kicker" data-role="area"></span>
+              <h4 class="gx-split-title" data-role="title"></h4>
+              <span class="gx-split-detail" data-role="detail"></span>
+            </div>
+            <div class="gx-split-actions">
+              <button type="button" class="gx-cta" data-role="explore">Explorar espacio →</button>
+              <button type="button" class="gx-glass-btn gx-icon-btn" data-role="zoom" aria-label="Ampliar foto">⤢</button>
+            </div>
+          </div>
+        </div>
+        <div class="gx-split-list" role="listbox" aria-label="Más tomas de Trabajo y Comunidad">
+          ${items.map((it, i) => `
+            <button type="button" class="gx-mini ${i === 0 ? 'is-active' : ''}" data-i="${i}" role="option" aria-selected="${i === 0}" aria-label="${htmlEscape(it.title)}">
+              <img src="${htmlEscape(it.src)}" alt="" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} />
+              <span class="gx-mini-label"><b>${htmlEscape(it.displayTitle)}</b><small>${htmlEscape(it.area)}</small></span>
+            </button>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function gxOfficesHtml(data) {
+    return `
+      <div class="gx-offices" data-count="${data.length}">
+        <div class="gx-office-tabs" role="tablist" aria-label="Oficinas privadas">
+          ${data.map((o, i) => `<button type="button" class="gx-office-tab ${i === 0 ? 'is-active' : ''}" role="tab" aria-selected="${i === 0}" data-i="${i}">${htmlEscape(o.unit.nombre)}</button>`).join('')}
+        </div>
+        <div class="gx-acc">
+          ${data.map((o, i) => `
+            <article class="gx-panel ${i === 0 ? 'is-active' : ''}" data-i="${i}" tabindex="0" aria-label="${htmlEscape(o.unit.nombre)}">
+              <div class="gx-panel-imgs">
+                ${o.items.map((it, p) => `<img class="${p === 0 ? 'is-on' : ''}" src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} />`).join('')}
+              </div>
+              <div class="gx-panel-scrim" aria-hidden="true"></div>
+              <div class="gx-panel-body">
+                <h4 class="gx-panel-name">${htmlEscape(o.unit.nombre)}</h4>
+                <div class="gx-panel-extra">
+                  <span class="gx-capsule">${getIcon('users', 14)} ${htmlEscape(o.cap)}</span>
+                  <div class="gx-panel-row">
+                    <button type="button" class="gx-cta" data-act="detail">Ver disponibilidad →</button>
+                    ${o.items.length > 1 ? `<div class="gx-dots" role="group" aria-label="Ángulos de ${htmlEscape(o.unit.nombre)}">
+                      ${o.items.map((_, p) => `<button type="button" class="gx-dot ${p === 0 ? 'is-on' : ''}" data-p="${p}" aria-label="Foto ${p + 1}"></button>`).join('')}
+                    </div>` : ''}
+                  </div>
+                </div>
+              </div>
+            </article>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function gxBentoHtml(items) {
+    const cls = ['gx-b1', 'gx-b2', 'gx-b3', 'gx-b4', 'gx-b5', 'gx-b6'];
+    return `
+      <div class="gx-bento">
+        ${items.map((it, i) => `
+          <figure class="gx-spot-card ${cls[i] || 'gx-b-extra'}" role="button" tabindex="0"
+            aria-label="Ampliar ${htmlEscape(it.title)}"
+            onclick="window.gxOpenLightbox('salas', ${i})"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gxOpenLightbox('salas', ${i});}">
+            <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} />
+            <span class="gx-capsule gx-capsule-float">${getIcon('users', 14)} ${htmlEscape(it.capacity)}</span>
+            <figcaption class="gx-hover-cap">
+              <strong>${htmlEscape(it.displayTitle)}</strong>
+              <button type="button" class="gx-cta gx-cta-sm" onclick="event.stopPropagation(); ${gxNavCall(it)}">Ver sala →</button>
+            </figcaption>
+          </figure>`).join('')}
+      </div>`;
+  }
+
+  // ---------- Escenario principal ----------
+  function gxBuildStage(host, items) {
+    if (state._gxStage && typeof state._gxStage.destroy === 'function') state._gxStage.destroy();
+    const n = items.length;
+    if (!host || !n) return;
+    let idx = Math.max(0, Math.min(Number(state._gxStageIndex) || 0, n - 1));
+    const pad = v => String(v).padStart(2, '0');
+    host.innerHTML = `
+      <div class="gx-stage" id="gx-stage" tabindex="0" role="region" aria-roledescription="carrusel" aria-label="Escenario fotográfico de METRO-HUB">
+        <div class="gx-stage-slides">
+          ${items.map((it, i) => `
+            <div class="gx-slide ${i === idx ? 'is-active' : ''}" data-i="${i}">
+              <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="${i === idx ? 'eager' : 'lazy'}" decoding="async"${gxPosStyle(it)} />
+            </div>`).join('')}
+        </div>
+        <div class="gx-stage-scrim" aria-hidden="true"></div>
+        <button type="button" class="gx-arrow gx-arrow-prev" aria-label="Foto anterior">←</button>
+        <button type="button" class="gx-arrow gx-arrow-next" aria-label="Foto siguiente">→</button>
+        <div class="gx-stage-caption" aria-live="polite">
+          <span class="gx-stage-area"></span>
+          <h2 class="gx-stage-title"></h2>
+          <div class="gx-stage-meta">
+            <span class="gx-stage-counter"></span>
+            <button type="button" class="gx-glass-btn" data-act="zoom">Ampliar ⤢</button>
+            <button type="button" class="gx-glass-btn" data-act="space">Ver espacio →</button>
+          </div>
+        </div>
+      </div>`;
+
+    const root = host.querySelector('.gx-stage');
+    const slides = Array.from(root.querySelectorAll('.gx-slide'));
+    const areaEl = root.querySelector('.gx-stage-area');
+    const titleEl = root.querySelector('.gx-stage-title');
+    const counterEl = root.querySelector('.gx-stage-counter');
+    const spaceBtn = root.querySelector('[data-act="space"]');
+    const zoomBtn = root.querySelector('[data-act="zoom"]');
+    const DURATION = 6000;
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let elapsed = 0;
+    let last = performance.now();
+    let raf = 0;
+    let hovering = false;
+    let dragging = false;
+    let holdUntil = 0;
+    let prevTimer = 0;
+    let destroyed = false;
+
+    function paint(animate) {
+      const it = items[idx];
+      areaEl.textContent = it.area;
+      titleEl.textContent = it.displayTitle;
+      counterEl.textContent = `${pad(idx + 1)} / ${pad(n)}`;
+      spaceBtn.style.display = it.navType ? '' : 'none';
+      if (animate) {
+        const cap = root.querySelector('.gx-stage-caption');
+        cap.classList.remove('is-swap');
+        void cap.offsetWidth;
+        cap.classList.add('is-swap');
+      }
+      [1, 2].forEach(k => {
+        const nx = items[(idx + k) % n];
+        if (nx) { const im = new Image(); im.src = nx.src; }
+      });
+    }
+
+    function go(target, manual) {
+      const next = ((target % n) + n) % n;
+      if (next === idx) { elapsed = 0; return; }
+      const prevEl = slides[idx];
+      slides.forEach(s => s.classList.remove('is-prev'));
+      prevEl.classList.remove('is-active');
+      prevEl.classList.add('is-prev');
+      idx = next;
+      slides[idx].classList.add('is-active');
+      clearTimeout(prevTimer);
+      prevTimer = setTimeout(() => slides.forEach(s => s.classList.remove('is-prev')), 1100);
+      state._gxStageIndex = idx;
+      elapsed = 0;
+      if (manual) holdUntil = performance.now() + 9000;
+      paint(true);
+    }
+
+    function inView() {
+      const r = root.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      return r.bottom > vh * 0.25 && r.top < vh * 0.75;
+    }
+
+    function tick(now) {
+      if (destroyed) return;
+      if (!root.isConnected) { api.destroy(); return; }
+      const dt = Math.min(now - last, 200);
+      last = now;
+      const active = state.currentView === 'gallery' && !document.hidden && !state.lightbox.open && inView();
+      const paused = hovering || dragging || now < holdUntil || !active || reduceMotion;
+      if (!paused) {
+        elapsed += dt;
+        if (elapsed >= DURATION) go(idx + 1, false);
+      }
+      raf = requestAnimationFrame(tick);
+    }
+
+    // Controles
+    root.querySelector('.gx-arrow-prev').addEventListener('click', () => go(idx - 1, true));
+    root.querySelector('.gx-arrow-next').addEventListener('click', () => go(idx + 1, true));
+    zoomBtn.addEventListener('click', () => window.gxOpenLightbox('stage', idx));
+    spaceBtn.addEventListener('click', () => {
+      const it = items[idx];
+      if (it.navType) window.openSpaceDetail(it.navType, it.navId);
+    });
+    root.addEventListener('mouseenter', () => { hovering = true; });
+    root.addEventListener('mouseleave', () => { hovering = false; });
+    root.addEventListener('focusin', () => { holdUntil = performance.now() + 9000; });
+
+    // Arrastre (mouse) y swipe (táctil) con retroalimentación suave
+    let startX = 0, startY = 0, dx = 0, tracking = false, moved = false, pid = null;
+    const slidesWrap = root.querySelector('.gx-stage-slides');
+    root.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button > 0) return;
+      if (e.target.closest('button, a')) return;
+      tracking = true; moved = false; dx = 0; pid = e.pointerId;
+      startX = e.clientX; startY = e.clientY;
+    });
+    root.addEventListener('pointermove', (e) => {
+      if (!tracking || e.pointerId !== pid) return;
+      dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!moved && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+        moved = true; dragging = true;
+        root.classList.add('is-dragging');
+        if (e.pointerType === 'mouse') { try { root.setPointerCapture(pid); } catch (_) {} }
+      }
+      if (moved) slidesWrap.style.setProperty('--gx-drag', `${(dx * 0.22).toFixed(1)}px`);
+    });
+    function endDrag(e, cancelled) {
+      if (!tracking || (e && e.pointerId !== pid)) return;
+      tracking = false;
+      const wasMoved = moved;
+      dragging = false;
+      root.classList.remove('is-dragging');
+      slidesWrap.style.setProperty('--gx-drag', '0px');
+      if (wasMoved && !cancelled && Math.abs(dx) > 50) {
+        go(dx < 0 ? idx + 1 : idx - 1, true);
+      } else if (!wasMoved && !cancelled && e && !e.target.closest('button, a')) {
+        window.gxOpenLightbox('stage', idx);
+      }
+      if (wasMoved) holdUntil = performance.now() + 9000;
+      moved = false;
+    }
+    root.addEventListener('pointerup', (e) => endDrag(e, false));
+    root.addEventListener('pointercancel', (e) => endDrag(e, true));
+
+    const api = {
+      step: (d, manual) => go(idx + d, manual),
+      inView,
+      destroy() {
+        destroyed = true;
+        cancelAnimationFrame(raf);
+        clearTimeout(prevTimer);
+        if (state._gxStage === api) state._gxStage = null;
+      }
+    };
+    state._gxStage = api;
+    paint(false);
+    raf = requestAnimationFrame((t) => { last = t; tick(t); });
+  }
+
+  // ---------- Interacciones de las exhibiciones ----------
+  function gxInitFilm(wrap) {
+    const film = wrap.querySelector('.gx-film');
+    const prev = wrap.querySelector('.gx-circle-prev');
+    const next = wrap.querySelector('.gx-circle-next');
+    if (!film) return;
+    const step = () => Math.max(280, Math.round(film.clientWidth * 0.8));
+    const sync = () => {
+      const max = film.scrollWidth - film.clientWidth - 2;
+      prev.disabled = film.scrollLeft <= 2;
+      next.disabled = film.scrollLeft >= max;
+    };
+    prev.addEventListener('click', () => film.scrollBy({ left: -step(), behavior: 'smooth' }));
+    next.addEventListener('click', () => film.scrollBy({ left: step(), behavior: 'smooth' }));
+    film.addEventListener('scroll', sync, { passive: true });
+    film.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { film.scrollBy({ left: step() / 2, behavior: 'smooth' }); }
+      if (e.key === 'ArrowLeft') { film.scrollBy({ left: -step() / 2, behavior: 'smooth' }); }
+    });
+    window.addEventListener('resize', sync);
+    setTimeout(sync, 120);
+
+    let down = false, startX = 0, startLeft = 0, dragged = false;
+    film.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      down = true; dragged = false; startX = e.clientX; startLeft = film.scrollLeft;
+    });
+    const onMove = (e) => {
+      if (!down) return;
+      const d = e.clientX - startX;
+      if (!dragged && Math.abs(d) > 5) { dragged = true; film.classList.add('is-dragging'); }
+      if (dragged) film.scrollLeft = startLeft - d;
+    };
+    const onUp = () => {
+      if (!down) return;
+      down = false;
+      film.classList.remove('is-dragging');
+      if (dragged) setTimeout(() => { dragged = false; }, 0);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    film.addEventListener('click', (e) => {
+      if (dragged) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+  }
+
+  function gxInitSplit(el, items) {
+    const fades = Array.from(el.querySelectorAll('.gx-fade'));
+    const minis = Array.from(el.querySelectorAll('.gx-mini'));
+    const area = el.querySelector('[data-role="area"]');
+    const title = el.querySelector('[data-role="title"]');
+    const detail = el.querySelector('[data-role="detail"]');
+    const explore = el.querySelector('[data-role="explore"]');
+    const zoom = el.querySelector('[data-role="zoom"]');
+    const list = el.querySelector('.gx-split-list');
+    let cur = -1;
+    function set(i, fromHover) {
+      if (i === cur || !items[i]) return;
+      const prevIdx = cur;
+      cur = i;
+      fades.forEach((f, k) => {
+        f.classList.toggle('is-active', k === i);
+        f.classList.toggle('is-prev', k === prevIdx && k !== i);
+      });
+      setTimeout(() => fades.forEach(f => { if (f !== fades[cur]) f.classList.remove('is-prev'); }), 700);
+      minis.forEach((m, k) => { m.classList.toggle('is-active', k === i); m.setAttribute('aria-selected', String(k === i)); });
+      const it = items[i];
+      area.textContent = it.area;
+      title.textContent = it.displayTitle;
+      detail.textContent = [it.capacity, it.description].filter(Boolean).join(' · ');
+      explore.textContent = it.navType === 'fixed-desks' ? 'Explorar Escritorios Fijos →' : 'Explorar espacio →';
+      explore.style.display = it.navType ? '' : 'none';
+      if (!fromHover && list) {
+        const m = minis[i];
+        if (list.scrollWidth > list.clientWidth + 4 && list.clientHeight < 200) {
+          list.scrollTo({ left: m.offsetLeft - list.clientWidth / 2 + m.clientWidth / 2, behavior: 'smooth' });
+        }
+      }
+    }
+    const canHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    minis.forEach((m, k) => {
+      m.addEventListener('click', () => set(k, false));
+      if (canHover) m.addEventListener('mouseenter', () => set(k, true));
+      m.addEventListener('focus', () => set(k, true));
+    });
+    explore.addEventListener('click', () => { const it = items[cur]; if (it && it.navType) window.openSpaceDetail(it.navType, it.navId); });
+    zoom.addEventListener('click', () => window.gxOpenLightbox('trabajo', cur));
+    el.querySelector('.gx-split-stage').addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      window.gxOpenLightbox('trabajo', cur);
+    });
+    set(0, true);
+  }
+
+  function gxInitOffices(el, data) {
+    const panels = Array.from(el.querySelectorAll('.gx-panel'));
+    const tabs = Array.from(el.querySelectorAll('.gx-office-tab'));
+    const canHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches;
+    function activate(i) {
+      panels.forEach((p, k) => p.classList.toggle('is-active', k === i));
+      tabs.forEach((t, k) => { t.classList.toggle('is-active', k === i); t.setAttribute('aria-selected', String(k === i)); });
+    }
+    function showPhoto(panel, p) {
+      panel.querySelectorAll('.gx-panel-imgs img').forEach((im, k) => im.classList.toggle('is-on', k === p));
+      panel.querySelectorAll('.gx-dot').forEach((d, k) => d.classList.toggle('is-on', k === p));
+      panel.dataset.photo = String(p);
+    }
+    panels.forEach((panel, i) => {
+      const o = data[i];
+      panel.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        if (!panel.classList.contains('is-active')) { activate(i); return; }
+        window.gxOpenLightbox(`off-${i}`, Number(panel.dataset.photo) || 0);
+      });
+      if (canHover) panel.addEventListener('mouseenter', () => activate(i));
+      panel.addEventListener('focus', () => activate(i));
+      panel.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.target.closest('button')) {
+          if (panel.classList.contains('is-active')) window.gxOpenLightbox(`off-${i}`, Number(panel.dataset.photo) || 0);
+          else activate(i);
+        }
+      });
+      panel.querySelector('[data-act="detail"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.openSpaceDetail('office-detail', o.unit.id);
+      });
+      panel.querySelectorAll('.gx-dot').forEach(d => d.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showPhoto(panel, Number(d.dataset.p) || 0);
+      }));
+    });
+    tabs.forEach((t, k) => t.addEventListener('click', () => activate(k)));
+  }
+
+  // ---------- Barra sticky / navegación por capítulos ----------
+  function gxHeaderOffset() {
+    const header = document.querySelector('.site-header');
+    const hh = header ? header.offsetHeight : 76;
+    return hh;
+  }
+
+  function gxSetActiveTab(key) {
+    state.galleryFilter = key;
+    document.querySelectorAll('#gallery-filter-bar .gx-tab').forEach(btn => {
+      const on = btn.dataset.key === key;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+      if (on && btn.scrollIntoView && !btn._gxNoScroll) {
+        const bar = btn.parentElement;
+        if (bar && bar.scrollWidth > bar.clientWidth) {
+          bar.scrollTo({ left: btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2, behavior: 'smooth' });
+        }
+      }
+    });
+  }
+
+  function gxScrollToChapter(key, behavior = 'smooth') {
+    const nav = document.getElementById('gallery-sticky-nav');
+    if (key === 'all' || !key) {
+      window.scrollTo({ top: 0, behavior });
+      return;
+    }
+    const el = document.getElementById(`gx-sec-${key}`);
+    if (!el) return;
+    const y = el.getBoundingClientRect().top + window.scrollY - gxHeaderOffset() - (nav ? nav.offsetHeight : 54) - 14;
+    window.scrollTo({ top: Math.max(0, y), behavior });
+  }
+
+  function gxInstallScrollSpy() {
+    if (window.__gxSpy) return;
+    window.__gxSpy = true;
+    let ticking = false;
+    const run = () => {
+      ticking = false;
+      if (state.currentView !== 'gallery') return;
+      const nav = document.getElementById('gallery-sticky-nav');
+      const line = gxHeaderOffset() + (nav ? nav.offsetHeight : 54) + 90;
+      let current = 'all';
+      GX_CHAPTERS.forEach(ch => {
+        const el = document.getElementById(`gx-sec-${ch.key}`);
+        if (el && el.getBoundingClientRect().top <= line) current = ch.key;
+      });
+      if (current !== state.galleryFilter) gxSetActiveTab(current);
+    };
+    window.addEventListener('scroll', () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(run);
+    }, { passive: true });
+    document.addEventListener('keydown', (e) => {
+      const st = state._gxStage;
+      if (!st || state.currentView !== 'gallery' || (state.lightbox && state.lightbox.open)) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+      if (e.target && e.target.closest && e.target.closest('.gx-film')) return;
+      if (!st.inView()) return;
+      st.step(e.key === 'ArrowRight' ? 1 : -1, true);
+    });
+  }
+
+  // ---------- Render principal ----------
   function renderGalleryView() {
     const filterBar = document.getElementById('gallery-filter-bar');
     const container = document.getElementById('gallery-showcase-grid');
-    if (!filterBar || !container) return;
+    const stageHost = document.getElementById('gx-stage-host');
+    if (!filterBar || !container || !stageHost) return;
 
-    const filterTabs = [
-      { key: 'all', label: 'Recorrido completo' },
-      { key: 'bienvenida', label: 'Bienvenida & Café' },
-      { key: 'trabajo', label: 'Trabajo & Conexión' },
-      { key: 'oficinas', label: 'Oficinas Privadas' },
-      { key: 'salas', label: 'Salas & Eventos' }
+    const validKeys = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'];
+    if (!validKeys.includes(state.galleryFilter)) state.galleryFilter = 'all';
+    document.documentElement.style.setProperty('--header-height', `${gxHeaderOffset()}px`);
+
+    const stageItems = gxBuildStageItems();
+    const welcome = gxBuildWelcomeItems();
+    const work = gxBuildWorkItems();
+    const offices = gxBuildOfficeData();
+    const rooms = gxBuildRoomItems();
+    const officePhotoCount = offices.reduce((s, o) => s + o.items.length, 0);
+
+    state._gxSets = { stage: stageItems, bienvenida: welcome, trabajo: work, salas: rooms };
+    offices.forEach((o, i) => { state._gxSets[`off-${i}`] = o.items; });
+    state._gxSets.oficinas = offices.flatMap(o => o.items);
+    state._visibleGalleryItems = stageItems;
+
+    gxBuildStage(stageHost, stageItems);
+
+    const total = welcome.length + work.length + officePhotoCount + rooms.length;
+    const tabs = [
+      { key: 'all', label: 'Recorrido completo', count: total },
+      { key: 'bienvenida', label: 'Bienvenida & Café', count: welcome.length },
+      { key: 'trabajo', label: 'Trabajo & Comunidad', count: work.length },
+      { key: 'oficinas', label: 'Oficinas Privadas', count: officePhotoCount },
+      { key: 'salas', label: 'Salas & Eventos', count: rooms.length }
     ];
+    filterBar.innerHTML = tabs.map(tab => `
+      <button type="button" class="gx-tab ${state.galleryFilter === tab.key ? 'active' : ''}" data-key="${tab.key}"
+        role="tab" aria-selected="${state.galleryFilter === tab.key}" onclick="window.setGalleryFilter('${tab.key}')">
+        <span>${htmlEscape(tab.label)}</span><i class="gx-tab-count">${tab.count}</i>
+      </button>`).join('');
 
-    if (!filterTabs.some(t => t.key === state.galleryFilter)) {
-      state.galleryFilter = 'all';
-    }
+    container.innerHTML = `
+      <section class="gx-section" id="gx-sec-bienvenida" data-chapter="bienvenida">
+        <div class="container">
+          ${gxHead('01', 'Bienvenida & Café', `<button type="button" class="gx-link" onclick="window.openSpaceDetail('space', 'area-social')">Reservar Day Pass →</button>`)}
+          ${gxFilmHtml(welcome)}
+        </div>
+      </section>
+      <section class="gx-section" id="gx-sec-trabajo" data-chapter="trabajo">
+        <div class="container">
+          ${gxHead('02', 'Trabajo & Comunidad', `
+            <button type="button" class="gx-link" onclick="window.openSpaceDetail('space', 'area-social')">Área Social →</button>
+            <button type="button" class="gx-link" onclick="window.openSpaceDetail('fixed-desks')">Escritorios Fijos →</button>`)}
+          ${work.length ? gxSplitHtml(work) : ''}
+        </div>
+      </section>
+      <section class="gx-section" id="gx-sec-oficinas" data-chapter="oficinas">
+        <div class="container">
+          ${gxHead('03', 'Oficinas Privadas', `<button type="button" class="gx-link" onclick="window.openSpaceDetail('office-catalog')">Ver todas →</button>`)}
+          ${offices.length ? gxOfficesHtml(offices) : ''}
+        </div>
+      </section>
+      <section class="gx-section" id="gx-sec-salas" data-chapter="salas">
+        <div class="container">
+          ${gxHead('04', 'Salas de Reunión & Metrópolis', `<button type="button" class="gx-link" onclick="window.navigateTo('home', 'section-spaces')">Ver todos los espacios →</button>`)}
+          ${rooms.length ? gxBentoHtml(rooms) : ''}
+        </div>
+      </section>`;
 
-    filterBar.innerHTML = filterTabs.map(tab => `
-      <button type="button"
-        class="gallery-filter-btn ${state.galleryFilter === tab.key ? 'active' : ''}"
-        role="tab"
-        aria-selected="${state.galleryFilter === tab.key}"
-        onclick="window.setGalleryFilter('${tab.key}')">
-        ${htmlEscape(tab.label)}
-      </button>
-    `).join('');
-
-    const activeFilter = state.galleryFilter;
-    const isFullTour = activeFilter === 'all';
-    const lightboxItems = [];
-    const registerItem = item => {
-      const idx = lightboxItems.length;
-      lightboxItems.push(item);
-      return idx;
-    };
-
-    const chaptersHtml = [];
-
-    // =========================================================================
-    // CAPÍTULO 01 · LA PRIMERA IMPRESIÓN (Recepción, Lobbies y Café/Hidratación)
-    // =========================================================================
-    if (isFullTour || activeFilter === 'bienvenida') {
-      const amb = (OFFICIAL_AMBIENTE_PHOTOS || []).slice();
-      const ambHorizontals = amb.filter(src => getGalleryPhotoOrientation(src) !== 'vertical');
-      const ambVerticals = amb.filter(src => getGalleryPhotoOrientation(src) === 'vertical');
-
-      const heroSrc = ambHorizontals[0] || amb[0];
-      const comp1Src = ambHorizontals[1] || amb[1];
-      const comp2Src = ambHorizontals[2] || amb[2];
-
-      const ch1Meta = [
-        {
-          src: heroSrc,
-          title: 'Recepción y Lobby Principal',
-          displayTitle: 'Recepción y bienvenida ejecutiva',
-          spaceName: 'Recepción y Lobbies METRO-HUB',
-          description: 'Atención personalizada al llegar al Piso 2 de Paseo Las Mercedes, control de acceso biométrico y ambiente cálido para recibir a tus aliados y clientes.',
-          capacity: 'Acceso biométrico · Recepción activa',
-          categoryLabel: 'Bienvenida & Café',
-          badge: 'Recepción & Lobby',
-          navType: null,
-          navId: null
-        },
-        {
-          src: comp1Src,
-          title: 'Estación de Café e Hidratación',
-          displayTitle: 'Café recién hecho e hidratación ilimitada',
-          spaceName: 'Barra de Café & Hidratación',
-          description: 'Punto de encuentro cotidiano con café gourmet, agua fría/caliente e infusiones incluidas en todas nuestras modalidades.',
-          capacity: 'Incluido en tu visita',
-          categoryLabel: 'Bienvenida & Café',
-          badge: 'Café & Hidratación',
-          navType: null,
-          navId: null
-        },
-        {
-          src: comp2Src,
-          title: 'Sala de Espera y Transición',
-          displayTitle: 'Lobbies de espera con sello corporativo',
-          spaceName: 'Lobbies de Espera METRO-HUB',
-          description: 'Salas de espera cómodas e iluminadas que proyectan confianza antes de entrar a tu oficina privada o sala de juntas.',
-          capacity: 'Áreas comunes',
-          categoryLabel: 'Bienvenida & Café',
-          badge: 'Lobby de Espera',
-          navType: null,
-          navId: null
-        }
-      ].filter(x => Boolean(x.src));
-
-      const heroIdx = ch1Meta[0] ? registerItem(ch1Meta[0]) : -1;
-      const comp1Idx = ch1Meta[1] ? registerItem(ch1Meta[1]) : -1;
-      const comp2Idx = ch1Meta[2] ? registerItem(ch1Meta[2]) : -1;
-
-      const extraVerticalTiles = ambVerticals.map((src, vIdx) => {
-        const item = {
-          src,
-          title: vIdx === 0 ? 'Pasillo Arquitectónico y Recepción' : 'Detalle de Bienvenida METRO-HUB',
-          displayTitle: vIdx === 0 ? 'Arquitectura interior e iluminación cálida' : 'Detalles que elevan tu jornada',
-          spaceName: 'Recepción y Áreas de Bienvenida',
-          description: 'Recorridos internos climatizados con acabados contemporáneos y señalética limpia en el corazón de Las Mercedes.',
-          capacity: 'Áreas comunes',
-          categoryLabel: 'Bienvenida & Café',
-          badge: 'Ambiente',
-          navType: null,
-          navId: null
-        };
-        const idx = registerItem(item);
-        return renderEditorialPhotoTile(item, idx, {
-          slotClass: 'ch1-vertical-detail',
-          mobileClass: 'm-span-half',
-          fixedSlot: true
-        });
-      }).join('');
-
-      chaptersHtml.push(`
-        <article class="editorial-chapter" data-chapter="01">
-          <header class="editorial-chapter-head">
-            <div class="editorial-chapter-eyebrow">
-              <span class="editorial-chapter-num">Capítulo 01</span>
-              <span class="editorial-chapter-line"></span>
-              <span class="editorial-chapter-kicker">Bienvenida &amp; Café</span>
-            </div>
-            <div class="editorial-chapter-title-row">
-              <h3 class="editorial-chapter-title">La Primera Impresión</h3>
-              <p class="editorial-chapter-intro">
-                El primer paso marca el ritmo del día: una recepción cálida, lobbies pensados para tus invitados y aroma a café recién preparado.
-              </p>
-            </div>
-          </header>
-
-          <div class="bento-chapter-01">
-            ${heroIdx >= 0 ? renderEditorialPhotoTile(ch1Meta[0], heroIdx, {
-              slotClass: 'ch1-protagonist',
-              mobileClass: 'm-span-full',
-              fixedSlot: true
-            }) : ''}
-
-            <div class="editorial-warm-note ch1-story-card m-span-full">
-              <span class="editorial-warm-quote-mark" aria-hidden="true">“</span>
-              <h4>Hospitalidad corporativa desde que cruzas la puerta</h4>
-              <p>
-                Recibimos a tu equipo y a tus clientes en el Piso 2 del CC Paseo Las Mercedes con acceso biométrico ágil, zonas de espera confortables e hidratación ilimitada durante toda tu jornada.
-              </p>
-              <div class="editorial-warm-pills">
-                <span>☕ Café e hidratación ilimitada</span>
-                <span>🔐 Huella biométrica</span>
-                <span>🛋️ Lobbies de espera</span>
-              </div>
-            </div>
-
-            ${comp1Idx >= 0 ? renderEditorialPhotoTile(ch1Meta[1], comp1Idx, {
-              slotClass: 'ch1-comp-a',
-              mobileClass: 'm-span-half',
-              fixedSlot: true
-            }) : ''}
-
-            ${comp2Idx >= 0 ? renderEditorialPhotoTile(ch1Meta[2], comp2Idx, {
-              slotClass: 'ch1-comp-b',
-              mobileClass: 'm-span-half',
-              fixedSlot: true
-            }) : ''}
-          </div>
-
-          ${(!isFullTour && extraVerticalTiles) ? `
-            <div class="bento-portrait-duo">
-              ${extraVerticalTiles}
-            </div>
-          ` : ''}
-        </article>
-      `);
-    }
-
-    // =========================================================================
-    // CAPÍTULO 02 · FOCO Y COMUNIDAD (Área Social + Escritorios Fijos Compartidos)
-    // =========================================================================
-    if (isFullTour || activeFilter === 'trabajo') {
-      const areaSocial = db.getSpace('area-social');
-      const socialPhotos = areaSocial ? getSpacePhotos(areaSocial) : (OFFICIAL_SPACE_PHOTOS['area-social'] || []);
-      const sharedZoneSpace = db.getSpace('espacio-compartido');
-      const fixedPhotos = sharedZoneSpace ? getSpacePhotos(sharedZoneSpace) : (OFFICIAL_UNIT_PHOTOS['escritorios-fijos'] || []);
-      const fixedCount = getSharedZoneTotalDesks();
-
-      const socialH = socialPhotos.filter(s => getGalleryPhotoOrientation(s) !== 'vertical');
-      const socialV = socialPhotos.filter(s => getGalleryPhotoOrientation(s) === 'vertical');
-      const fixedH = fixedPhotos.filter(s => getGalleryPhotoOrientation(s) !== 'vertical');
-      const fixedV = fixedPhotos.filter(s => getGalleryPhotoOrientation(s) === 'vertical');
-
-      const makeSocialItem = (src, label, sub) => ({
-        src,
-        title: label,
-        displayTitle: label,
-        spaceName: areaSocial ? areaSocial.nombre : 'Área Social',
-        description: (areaSocial && areaSocial.descripcion) || 'Puestos flexibles con Wi-Fi de fibra óptica, cabinas telefónicas privadas, café e hidratación ilimitada mediante Day Pass o membresías Freelancer.',
-        capacity: `Hasta ${(areaSocial && (areaSocial.capacidad_max || areaSocial.cap_maxima)) || 25} pers.`,
-        subtitle: sub,
-        categoryLabel: 'Trabajo & Conexión',
-        badge: 'Área Social',
-        navType: 'space',
-        navId: 'area-social'
-      });
-
-      const makeFixedItem = (src, label, sub) => ({
-        src,
-        title: label,
-        displayTitle: label,
-        spaceName: 'Escritorios Fijos en Zona Compartida',
-        description: 'Tu propia estación fija con división, archivador personal, acceso Lunes a Sábado con huella biométrica y 4 horas mensuales de sala de reuniones.',
-        capacity: `${fixedCount} puestos fijos`,
-        subtitle: sub,
-        categoryLabel: 'Trabajo & Conexión',
-        badge: 'Escritorios Fijos',
-        navType: 'fixed-desks',
-        navId: null
-      });
-
-      // Composición asimétrica respetando la orientación real (horizontales en celdas anchas, verticales en celdas altas 2 filas)
-      const mosaicPlan = [
-        fixedH[0] && { item: makeFixedItem(fixedH[0], 'Zona Compartida · Escritorios Fijos', `${fixedCount} estaciones dedicadas · L–S`), slot: 'ch2-slot-h1' },
-        socialH[0] && { item: makeSocialItem(socialH[0], 'Área Social & Coworking Flexible', 'Day Pass y planes Freelancer'), slot: 'ch2-slot-h2' },
-        socialH[1] && { item: makeSocialItem(socialH[1], 'Mesas Colaborativas y Lounge', 'Wi-Fi simétrico e hidratación ilimitada'), slot: 'ch2-slot-h3' },
-        fixedH[1] && { item: makeFixedItem(fixedH[1], 'Estaciones con División y Archivador', 'Privacidad y orden diario'), slot: 'ch2-slot-h4' },
-        socialV[0] && { item: makeSocialItem(socialV[0], 'Perspectiva Vertical · Área Social', 'Iluminación cálida y confort acústico'), slot: 'ch2-slot-v1' },
-        fixedV[0] && { item: makeFixedItem(fixedV[0], 'Puesto Fijo Individual', '4h de sala incluidas al mes'), slot: 'ch2-slot-v2' },
-        socialV[1] && { item: makeSocialItem(socialV[1], 'Rincón Lounge & Networking', 'Conexión orgánica entre profesionales'), slot: 'ch2-slot-v3' },
-        fixedH[2] && { item: makeFixedItem(fixedH[2], 'Amplitud en Zona Compartida', 'Acceso biométrico Lunes a Sábado'), slot: 'ch2-slot-h5' },
-        socialH[2] && { item: makeSocialItem(socialH[2], 'Ambiente Dinámico de Trabajo', 'Cabina telefónica privada cercana'), slot: 'ch2-slot-h6' },
-        fixedH[3] && { item: makeFixedItem(fixedH[3], ' Hilera Ejecutiva de Puestos Fijos', 'Ergonomía para jornadas completas'), slot: 'ch2-slot-h7' },
-        socialH[3] && { item: makeSocialItem(socialH[3], 'Zona Abierta y Sofás de Diseño', 'Hasta 25 personas en simultáneo'), slot: 'ch2-slot-h8' },
-        socialH[4] && { item: makeSocialItem(socialH[4], 'Panorama Integral de Área Social', 'Flexibilidad por día o por mes'), slot: 'ch2-slot-h9' }
-      ].filter(Boolean);
-
-      const visibleMosaic = isFullTour ? mosaicPlan.slice(0, 9) : mosaicPlan;
-      const mClasses = applyMobileAlternatingClasses(visibleMosaic.length);
-
-      const mosaicTilesHtml = visibleMosaic.map((entry, pos) => {
-        const idx = registerItem(entry.item);
-        const isLastFullRow = isFullTour && pos >= 7;
-        const slotCls = isLastFullRow
-          ? (pos === 7 ? 'ch2-coda-a' : 'ch2-coda-b')
-          : entry.slot;
-        return renderEditorialPhotoTile(entry.item, idx, {
-          slotClass: slotCls,
-          mobileClass: mClasses[pos] || 'm-span-full',
-          fixedSlot: true
-        });
-      }).join('');
-
-      chaptersHtml.push(`
-        <article class="editorial-chapter" data-chapter="02">
-          <header class="editorial-chapter-head">
-            <div class="editorial-chapter-eyebrow">
-              <span class="editorial-chapter-num">Capítulo 02</span>
-              <span class="editorial-chapter-line"></span>
-              <span class="editorial-chapter-kicker">Trabajo &amp; Conexión</span>
-            </div>
-            <div class="editorial-chapter-title-row">
-              <div>
-                <h3 class="editorial-chapter-title">Foco y Comunidad</h3>
-                <p class="editorial-chapter-intro">
-                  Dos ritmos que conviven en armonía: la energía abierta del Área Social y la concentración dedicada de nuestros Escritorios Fijos en Zona Compartida.
-                </p>
-              </div>
-              <div class="editorial-chapter-quicklinks">
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('space', 'area-social')">Área Social →</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('fixed-desks')">Escritorios Fijos →</button>
-              </div>
-            </div>
-          </header>
-
-          <div class="bento-chapter-02 ${isFullTour ? 'is-curated' : 'is-complete'}">
-            ${mosaicTilesHtml}
-          </div>
-        </article>
-      `);
-    }
-
-    // =========================================================================
-    // CAPÍTULO 03 · PRIVACIDAD A TU MEDIDA (4 Oficinas Privadas Literales)
-    // =========================================================================
-    if (isFullTour || activeFilter === 'oficinas') {
-      const units = getOfficialOfficeUnits(true);
-      const byUnitId = id => units.find(u => u.id === id);
-      // Orden asimétrico (7+5 arriba, 5+7 abajo) adaptado a la orientación real de su portada:
-      // Oficina 5 (horizontal) + Oficina Hong Kong (vertical) / Oficina 10 (square) + Oficina 11 (horizontal)
-      const orderedUnits = [
-        byUnitId('oficina-privada-2'),
-        byUnitId('oficina-privada-1'),
-        byUnitId('oficina-privada-3'),
-        byUnitId('oficina-privada-4')
-      ].filter(Boolean);
-
-      const slotByIndex = ['ch3-office-wide-left', 'ch3-office-tall-right', 'ch3-office-square-left', 'ch3-office-wide-right'];
-      const mobileByIndex = ['m-span-full', 'm-span-half', 'm-span-half', 'm-span-full'];
-
-      const extraOfficeAngles = [];
-      const officeCardsHtml = orderedUnits.map((unit, i) => {
-        const photos = getOfficePhotoSet(unit);
-        const cap = formatOfficeCapacityRange(unit);
-        const desc = `${getOfficeDynamicDescription(unit)} Incluye acceso L–S con huella biométrica, 50 impresiones, branding de empresa y 10h mensuales en Bolsa de Horas.`;
-        const coverItem = {
-          src: photos[0],
-          title: unit.nombre,
-          displayTitle: unit.nombre,
-          spaceName: unit.nombre,
-          description: desc,
-          capacity: cap,
-          subtitle: `${cap} · Branding y 10h de sala/mes`,
-          categoryLabel: 'Oficinas Privadas',
-          badge: photos.length > 1 ? `${unit.nombre} · ${photos.length} fotos` : unit.nombre,
-          navType: 'office-detail',
-          navId: unit.id
-        };
-        const coverIdx = registerItem(coverItem);
-
-        if (photos.length > 1) {
-          photos.slice(1).forEach((extraSrc, extraPos) => {
-            extraOfficeAngles.push({
-              src: extraSrc,
-              title: `${unit.nombre} · Interior ${extraPos + 2}`,
-              displayTitle: `${unit.nombre} · Vista interior`,
-              spaceName: unit.nombre,
-              description: desc,
-              capacity: cap,
-              subtitle: `Puestos ejecutivos en ${unit.nombre}`,
-              categoryLabel: 'Oficinas Privadas',
-              badge: unit.nombre,
-              navType: 'office-detail',
-              navId: unit.id
-            });
-          });
-        }
-
-        return renderEditorialPhotoTile(coverItem, coverIdx, {
-          slotClass: slotByIndex[i] || 'ch3-office-wide-left',
-          mobileClass: mobileByIndex[i] || 'm-span-full',
-          directActionLabel: 'Ver ficha →',
-          fixedSlot: true
-        });
-      }).join('');
-
-      const extraAnglesHtml = (!isFullTour && extraOfficeAngles.length)
-        ? `<div class="bento-office-extras">
-            ${extraOfficeAngles.map((ang, pos) => {
-              const idx = registerItem(ang);
-              const mCls = extraOfficeAngles.length === 3
-                ? (pos === 0 ? 'm-span-full' : 'm-span-half')
-                : 'm-span-half';
-              return renderEditorialPhotoTile(ang, idx, {
-                slotClass: 'ch3-office-extra-vertical',
-                mobileClass: mCls,
-                directActionLabel: 'Ver ficha →',
-                fixedSlot: true
-              });
-            }).join('')}
-          </div>`
-        : (() => {
-          // Registrar también los ángulos internos en el Lightbox del recorrido completo para navegación continua
-          extraOfficeAngles.forEach(ang => registerItem(ang));
-          return '';
-        })();
-
-      chaptersHtml.push(`
-        <article class="editorial-chapter" data-chapter="03">
-          <header class="editorial-chapter-head">
-            <div class="editorial-chapter-eyebrow">
-              <span class="editorial-chapter-num">Capítulo 03</span>
-              <span class="editorial-chapter-line"></span>
-              <span class="editorial-chapter-kicker">Oficinas Privadas</span>
-            </div>
-            <div class="editorial-chapter-title-row">
-              <div>
-                <h3 class="editorial-chapter-title">Privacidad a tu Medida</h3>
-                <p class="editorial-chapter-intro">
-                  Cuatro oficinas privadas cerradas listas para operar con identidad propia, branding corporativo, control biométrico y 10 horas mensuales de sala incluidas.
-                </p>
-              </div>
-              <div class="editorial-chapter-quicklinks">
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog')">Ver todas las oficinas →</button>
-              </div>
-            </div>
-          </header>
-
-          <div class="bento-chapter-03">
-            ${officeCardsHtml}
-          </div>
-          ${extraAnglesHtml}
-        </article>
-      `);
-    }
-
-    // =========================================================================
-    // CAPÍTULO 04 · DONDE OCURREN LOS ACUERDOS (4 Salas + Salón Metrópolis)
-    // =========================================================================
-    if (isFullTour || activeFilter === 'salas') {
-      const metropolis = db.getSpace('gran-salon');
-      const berlin = db.getSpace('berlin');
-      const tokio = db.getSpace('tokio');
-      const londres = db.getSpace('londres');
-      const beijing = db.getSpace('beijing');
-
-      const metroPhotos = metropolis ? getSpacePhotos(metropolis) : (OFFICIAL_SPACE_PHOTOS['gran-salon'] || []);
-      const berlinPhotos = berlin ? getSpacePhotos(berlin) : (OFFICIAL_SPACE_PHOTOS.berlin || []);
-      const tokioPhotos = tokio ? getSpacePhotos(tokio) : (OFFICIAL_SPACE_PHOTOS.tokio || []);
-      const londresPhotos = londres ? getSpacePhotos(londres) : (OFFICIAL_SPACE_PHOTOS.londres || []);
-      const beijingPhotos = beijing ? getSpacePhotos(beijing) : (OFFICIAL_SPACE_PHOTOS.beijing || []);
-
-      const buildRoomItem = (sp, src, customTitle = null, customSub = null) => {
-        const maxCap = sp ? (sp.capacidad_max || sp.cap_maxima) : 15;
-        const isMetro = sp && sp.id === 'gran-salon';
-        return {
-          src,
-          title: customTitle || (sp ? sp.nombre : 'Sala de Reuniones'),
-          displayTitle: customTitle || (sp ? sp.nombre : 'Sala de Reuniones'),
-          spaceName: sp ? sp.nombre : 'Sala METRO-HUB',
-          description: (sp && sp.descripcion) || 'Sala equipada con pantalla/proyección, pizarrón, Wi-Fi de alta velocidad, climatización e hidratación.',
-          capacity: isMetro ? `Hasta ${maxCap} pers.` : `Máx. ${maxCap} pers.`,
-          subtitle: customSub || (isMetro
-            ? 'Modalidades hasta 25, hasta 30 o hasta 190 personas'
-            : `Hasta ${maxCap} personas · Pantalla, pizarrón y café`),
-          categoryLabel: 'Salas & Eventos',
-          badge: isMetro ? `Eventos · Hasta ${maxCap} pers.` : `Hasta ${maxCap} pers.`,
-          navType: 'space',
-          navId: sp ? sp.id : 'beijing'
-        };
-      };
-
-      const leadCards = [
-        metropolis && metroPhotos[0] && {
-          item: buildRoomItem(metropolis, metroPhotos[0], 'Sala Metrópolis · Gran Salón de Conferencias', 'Conferencias, formaciones y eventos corporativos hasta 190 personas'),
-          slot: 'ch4-metro-hero',
-          mobile: 'm-span-full',
-          cta: 'Ver tarifas por aforo →'
-        },
-        metropolis && metroPhotos[1] && {
-          item: buildRoomItem(metropolis, metroPhotos[1], 'Sala Metrópolis · Montaje Auditorio', 'Escenario, audio y climatización integral'),
-          slot: 'ch4-metro-side-top',
-          mobile: 'm-span-half',
-          cta: null
-        },
-        metropolis && metroPhotos[2] && {
-          item: buildRoomItem(metropolis, metroPhotos[2], 'Sala Metrópolis · Amplitud Modular', ' Tarifas flexibles desde grupos de 25 personas'),
-          slot: 'ch4-metro-side-bottom',
-          mobile: 'm-span-half',
-          cta: null
-        },
-        berlin && berlinPhotos[0] && {
-          item: buildRoomItem(berlin, berlinPhotos[0], 'Sala Berlín', 'Mesa ejecutiva amplia · Hasta 15 personas · Talleres y juntas directivas'),
-          slot: 'ch4-room-berlin',
-          mobile: 'm-span-full',
-          cta: 'Ver sala →'
-        },
-        tokio && tokioPhotos[0] && {
-          item: buildRoomItem(tokio, tokioPhotos[0], 'Sala Tokio', 'Capacitaciones y sesiones híbridas · Hasta 15 personas'),
-          slot: 'ch4-room-tokio',
-          mobile: 'm-span-half',
-          cta: 'Ver sala →'
-        },
-        londres && londresPhotos[0] && {
-          item: buildRoomItem(londres, londresPhotos[0], 'Sala Londres', 'Mobiliario configurable · Presentaciones hasta 15 personas'),
-          slot: 'ch4-room-londres',
-          mobile: 'm-span-half',
-          cta: 'Ver sala →'
-        },
-        beijing && beijingPhotos[0] && {
-          item: buildRoomItem(beijing, beijingPhotos[0], 'Sala Beijing', 'Privacidad ejecutiva para entrevistas, cierres y comités de hasta 6 personas'),
-          slot: 'ch4-room-beijing',
-          mobile: 'm-span-full',
-          cta: 'Ver sala →'
-        }
-      ].filter(Boolean);
-
-      const leadHtml = leadCards.map(entry => {
-        const idx = registerItem(entry.item);
-        return renderEditorialPhotoTile(entry.item, idx, {
-          slotClass: entry.slot,
-          mobileClass: entry.mobile,
-          directActionLabel: entry.cta,
-          fixedSlot: true
-        });
-      }).join('');
-
-      // Ángulos complementarios de salas y Metrópolis para filtro "Salas & Eventos" + registro en Lightbox
-      const extraRoomEntries = [
-        berlin && berlinPhotos[1] && buildRoomItem(berlin, berlinPhotos[1], 'Sala Berlín · Ángulo Panorámico', 'Iluminación y proyección HD'),
-        beijing && beijingPhotos[1] && buildRoomItem(beijing, beijingPhotos[1], 'Sala Beijing · Mesa de Juntas', 'Pantalla Smart TV y pizarrón'),
-        berlin && berlinPhotos[2] && buildRoomItem(berlin, berlinPhotos[2], 'Sala Berlín · Perspectiva Ejecutiva', '16 a 17 sillas ergonómicas'),
-        londres && londresPhotos[1] && buildRoomItem(londres, londresPhotos[1], 'Sala Londres · Vista Interior', 'Configuración adaptable a tu equipo'),
-        metropolis && metroPhotos[3] && buildRoomItem(metropolis, metroPhotos[3], 'Sala Metrópolis · Vista Lateral', 'Aforo adaptable hasta 190 asistentes'),
-        metropolis && metroPhotos[5] && buildRoomItem(metropolis, metroPhotos[5], 'Sala Metrópolis · Perspectiva Vertical', 'Eventos de alto impacto en Las Mercedes'),
-        beijing && beijingPhotos[3] && buildRoomItem(beijing, beijingPhotos[3], 'Sala Beijing · Detalle Interior', 'Reuniones confidenciales hasta 6 pers.'),
-        londres && londresPhotos[2] && buildRoomItem(londres, londresPhotos[2], 'Sala Londres · Detalle de Sala', 'Video beam/pantalla y pizarrón')
-      ].filter(Boolean);
-
-      let extraRoomsHtml = '';
-      if (!isFullTour && extraRoomEntries.length) {
-        const extraMClasses = applyMobileAlternatingClasses(extraRoomEntries.length);
-        extraRoomsHtml = `
-          <div class="bento-rooms-extended">
-            ${extraRoomEntries.map((item, pos) => {
-              const idx = registerItem(item);
-              const orient = getGalleryPhotoOrientation(item.src);
-              return renderEditorialPhotoTile(item, idx, {
-                slotClass: orient === 'vertical' ? 'ch4-ext-portrait' : 'ch4-ext-landscape',
-                mobileClass: extraMClasses[pos] || 'm-span-half'
-              });
-            }).join('')}
-          </div>
-        `;
-      } else {
-        extraRoomEntries.forEach(item => registerItem(item));
-      }
-
-      chaptersHtml.push(`
-        <article class="editorial-chapter" data-chapter="04">
-          <header class="editorial-chapter-head">
-            <div class="editorial-chapter-eyebrow">
-              <span class="editorial-chapter-num">Capítulo 04</span>
-              <span class="editorial-chapter-line"></span>
-              <span class="editorial-chapter-kicker">Salas &amp; Eventos</span>
-            </div>
-            <div class="editorial-chapter-title-row">
-              <div>
-                <h3 class="editorial-chapter-title">Donde Ocurren los Acuerdos</h3>
-                <p class="editorial-chapter-intro">
-                  Desde una negociación privada para 6 personas en Sala Beijing hasta conferencias corporativas de 190 asistentes en Sala Metrópolis.
-                </p>
-              </div>
-            </div>
-          </header>
-
-          <div class="bento-chapter-04">
-            ${leadHtml}
-          </div>
-          ${extraRoomsHtml}
-        </article>
-      `);
-    }
-
-    state._visibleGalleryItems = lightboxItems;
-    container.innerHTML = chaptersHtml.join('');
+    container.querySelectorAll('.gx-film-wrap').forEach(gxInitFilm);
+    const split = container.querySelector('.gx-split');
+    if (split) gxInitSplit(split, work);
+    const acc = container.querySelector('.gx-offices');
+    if (acc) gxInitOffices(acc, offices);
+    gxInstallScrollSpy();
   }
 
   window.setGalleryFilter = function(catKey) {
-    state.galleryFilter = catKey || 'all';
-    renderGalleryView();
+    const key = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'].includes(catKey) ? catKey : 'all';
+    gxSetActiveTab(key);
+    gxScrollToChapter(key, 'smooth');
   };
+  window.gxScrollToChapter = gxScrollToChapter;
+
+  function formatLightboxNum(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  let _lbxSwapSeq = 0;
+
+  function preloadLightboxNeighbors(items, index) {
+    const len = items.length;
+    if (len <= 1) return;
+    [(index + 1) % len, (index - 1 + len) % len].forEach(ni => {
+      const target = items[ni];
+      if (!target || !target.src) return;
+      const im = new Image();
+      im.src = target.src;
+      if (typeof im.decode === 'function') im.decode().catch(() => {});
+    });
+  }
+
+  function decodeImageSrc(src) {
+    return new Promise((resolve) => {
+      const pre = new Image();
+      pre.src = src;
+      if (typeof pre.decode === 'function') {
+        pre.decode().then(resolve).catch(() => {
+          if (pre.complete) resolve();
+          else {
+            pre.onload = resolve;
+            pre.onerror = resolve;
+          }
+        });
+      } else if (pre.complete) {
+        resolve();
+      } else {
+        pre.onload = resolve;
+        pre.onerror = resolve;
+      }
+    });
+  }
+
+  function updateLightboxSlide() {
+    const modal = document.getElementById('mh-lightbox-modal');
+    const lb = state.lightbox;
+    if (!modal || !lb.open || !lb.items.length) return;
+
+    const current = lb.items[lb.index] || lb.items[0];
+    const isReservable = Boolean(current.navType);
+    const chapter = current.categoryLabel || current.category || '';
+    const ctaLabel = isReservable ? 'Ver espacio y disponibilidad →' : 'Explorar espacios disponibles →';
+    const line = current.description || current.capacity || '';
+
+    modal.setAttribute('aria-label', current.title || current.spaceName || 'Visor de imágenes');
+
+    const countEl = modal.querySelector('.lbx-count');
+    const chapterEl = modal.querySelector('.lbx-chapter');
+    const titleEl = modal.querySelector('.lbx-text strong');
+    const lineEl = modal.querySelector('.lbx-text span');
+    const ctaEl = modal.querySelector('.lbx-cta');
+    const imgEl = modal.querySelector('.lbx-img');
+
+    if (countEl) countEl.textContent = `${formatLightboxNum(lb.index + 1)} / ${formatLightboxNum(lb.items.length)}`;
+    if (chapterEl) {
+      chapterEl.textContent = chapter;
+      chapterEl.style.display = chapter ? '' : 'none';
+    }
+    if (titleEl) titleEl.textContent = current.title || current.spaceName || '';
+    if (lineEl) {
+      lineEl.textContent = line;
+      lineEl.style.display = line ? '' : 'none';
+    }
+    if (ctaEl) ctaEl.textContent = ctaLabel;
+
+    const thumbs = modal.querySelectorAll('.lbx-thumb');
+    let activeThumb = null;
+    thumbs.forEach((btn, idx) => {
+      const on = idx === lb.index;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+      if (on) activeThumb = btn;
+    });
+    if (activeThumb && activeThumb.parentElement) {
+      const strip = activeThumb.parentElement;
+      strip.scrollLeft = activeThumb.offsetLeft - strip.clientWidth / 2 + activeThumb.clientWidth / 2;
+    }
+
+    if (imgEl && current.src) {
+      const reqId = ++_lbxSwapSeq;
+      const targetSrc = current.src;
+      const targetAlt = current.title || current.spaceName || '';
+      const resolvedTarget = new URL(targetSrc, window.location.href).href;
+      if (imgEl.src === resolvedTarget) {
+        imgEl.alt = targetAlt;
+        imgEl.style.opacity = '1';
+      } else {
+        decodeImageSrc(targetSrc).then(() => {
+          if (reqId !== _lbxSwapSeq || !state.lightbox.open) return;
+          imgEl.style.opacity = '0.88';
+          imgEl.src = targetSrc;
+          imgEl.alt = targetAlt;
+          requestAnimationFrame(() => {
+            if (reqId === _lbxSwapSeq) imgEl.style.opacity = '1';
+          });
+        });
+      }
+    }
+
+    preloadLightboxNeighbors(lb.items, lb.index);
+  }
 
   function renderLightboxModal() {
     const existing = document.getElementById('mh-lightbox-modal');
@@ -2661,35 +2973,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const current = lb.items[lb.index] || lb.items[0];
     const hasMultiple = lb.items.length > 1;
-    const hasCta = Boolean(current.navType);
-    const metaBadge = [current.categoryLabel || current.category, current.capacity].filter(Boolean).map(htmlEscape).join(' · ');
+    const isReservable = Boolean(current.navType);
+    const chapter = current.categoryLabel || current.category || '';
+    const ctaLabel = isReservable ? 'Ver espacio y disponibilidad →' : 'Explorar espacios disponibles →';
+    const line = current.description || current.capacity || '';
+
+    const filmstripHtml = hasMultiple ? `
+      <div class="lbx-strip" id="mh-lightbox-filmstrip" role="listbox" aria-label="Miniaturas de la galería">
+        ${lb.items.map((item, idx) => `
+          <button type="button" class="lbx-thumb ${idx === lb.index ? 'is-active' : ''}" role="option"
+            aria-selected="${idx === lb.index}" aria-label="Ver foto ${idx + 1}: ${htmlEscape(item.title || item.spaceName || '')}"
+            onclick="window.selectLightboxIndex(${idx})">
+            <img src="${htmlEscape(item.src)}" alt="" loading="lazy" draggable="false" />
+          </button>`).join('')}
+      </div>` : '';
 
     document.body.insertAdjacentHTML('beforeend', `
-      <div class="mh-lightbox-overlay" id="mh-lightbox-modal" role="dialog" aria-modal="true" aria-label="${htmlEscape(current.title)}" onclick="if(event.target===this) window.closeLightbox()">
-        <div class="mh-lightbox-dialog">
-          <div class="mh-lightbox-top">
-            <div class="mh-lightbox-top-meta">
-              <span class="mh-lightbox-counter">${lb.index + 1} / ${lb.items.length}</span>
-              ${metaBadge ? `<span class="mh-lightbox-pill">${metaBadge}</span>` : ''}
-            </div>
-            <button type="button" class="mh-lightbox-close" onclick="window.closeLightbox()" aria-label="Cerrar visor">✕</button>
+      <div class="lbx" id="mh-lightbox-modal" role="dialog" aria-modal="true" aria-label="${htmlEscape(current.title || current.spaceName || '')}" onclick="if(event.target===this) window.closeLightbox()">
+        <div class="lbx-top">
+          <div class="lbx-top-meta">
+            <span class="lbx-count">${formatLightboxNum(lb.index + 1)} / ${formatLightboxNum(lb.items.length)}</span>
+            <span class="lbx-chapter" ${chapter ? '' : 'style="display:none"'}>${htmlEscape(chapter)}</span>
           </div>
-          <div class="mh-lightbox-stage" onclick="if(event.target===this) window.closeLightbox()">
-            ${hasMultiple ? `<button type="button" class="mh-lightbox-nav prev" onclick="window.stepLightbox(-1)" aria-label="Foto anterior">‹</button>` : ''}
-            <img src="${htmlEscape(current.src)}" alt="${htmlEscape(current.title)}" />
-            ${hasMultiple ? `<button type="button" class="mh-lightbox-nav next" onclick="window.stepLightbox(1)" aria-label="Foto siguiente">›</button>` : ''}
-          </div>
-          <div class="mh-lightbox-footer">
-            <div class="mh-lightbox-info">
-              <strong>${htmlEscape(current.title || current.spaceName)}</strong>
-              ${current.description ? `<p class="mh-lightbox-desc">${htmlEscape(current.description)}</p>` : (metaBadge ? `<span>${metaBadge}</span>` : '')}
-            </div>
-            ${hasCta ? `<button type="button" class="btn btn-primary mh-lightbox-cta" onclick="window.lightboxGoToSpace()">Ver espacio y disponibilidad →</button>` : ''}
-          </div>
+          <button type="button" class="lbx-close" onclick="window.closeLightbox()" aria-label="Cerrar visor">×</button>
         </div>
+        <div class="lbx-stage" id="mh-lightbox-stage" onclick="if(event.target===this) window.closeLightbox()">
+          ${hasMultiple ? `<button type="button" class="lbx-nav prev" onclick="window.stepLightbox(-1)" aria-label="Foto anterior">‹</button>` : ''}
+          <img class="lbx-img" src="${htmlEscape(current.src)}" alt="${htmlEscape(current.title || current.spaceName || '')}" draggable="false" />
+          ${hasMultiple ? `<button type="button" class="lbx-nav next" onclick="window.stepLightbox(1)" aria-label="Foto siguiente">›</button>` : ''}
+        </div>
+        <div class="lbx-info">
+          <div class="lbx-text">
+            <strong>${htmlEscape(current.title || current.spaceName || '')}</strong>
+            <span ${line ? '' : 'style="display:none"'}>${htmlEscape(line)}</span>
+          </div>
+          <button type="button" class="lbx-cta" onclick="window.lightboxGoToSpace()">${ctaLabel}</button>
+        </div>
+        ${filmstripHtml}
       </div>
     `);
+
+    const activeThumb = document.querySelector('#mh-lightbox-filmstrip .lbx-thumb.is-active');
+    if (activeThumb) {
+      const strip = activeThumb.parentElement;
+      strip.scrollLeft = activeThumb.offsetLeft - strip.clientWidth / 2 + activeThumb.clientWidth / 2;
+    }
+
+    const stage = document.getElementById('mh-lightbox-stage');
+    if (stage && hasMultiple) {
+      let sx = 0;
+      let sy = 0;
+      stage.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+      }, { passive: true });
+      stage.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+          window.stepLightbox(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+    }
+
+    preloadLightboxNeighbors(lb.items, lb.index);
   }
+
+  window.selectLightboxIndex = function(index) {
+    const lb = state.lightbox;
+    if (!lb.open || !lb.items.length) return;
+    const next = Math.max(0, Math.min(Number(index) || 0, lb.items.length - 1));
+    if (next === lb.index) return;
+    lb.index = next;
+    if (document.getElementById('mh-lightbox-modal')) updateLightboxSlide();
+    else renderLightboxModal();
+  };
 
   window.openGalleryLightbox = function(index) {
     const items = state._visibleGalleryItems || [];
@@ -2707,6 +3067,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.closeLightbox = function() {
+    _lbxSwapSeq++;
     state.lightbox.open = false;
     const existing = document.getElementById('mh-lightbox-modal');
     if (existing) existing.remove();
@@ -2716,15 +3077,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const lb = state.lightbox;
     if (!lb.open || lb.items.length <= 1) return;
     lb.index = (lb.index + delta + lb.items.length) % lb.items.length;
-    renderLightboxModal();
+    if (document.getElementById('mh-lightbox-modal')) updateLightboxSlide();
+    else renderLightboxModal();
   };
 
   window.lightboxGoToSpace = function() {
     const lb = state.lightbox;
     const current = lb.items[lb.index];
     window.closeLightbox();
-    if (!current || !current.navType) return;
-    window.openSpaceDetail(current.navType, current.navId);
+    if (!current) return;
+    if (current.navType) {
+      window.openSpaceDetail(current.navType, current.navId);
+    } else {
+      navigateTo('home', 'section-spaces');
+    }
   };
 
   document.addEventListener('keydown', (event) => {
@@ -3003,11 +3369,15 @@ document.addEventListener('DOMContentLoaded', () => {
     return raw;
   }
 
+  function getDetailBackLabel() {
+    return state.detailReturnView === 'gallery' ? '← Volver a Galería' : '← Volver a espacios';
+  }
+
   function renderOfficeCatalog() {
     const units = getOfficialOfficeUnits(true);
     return `
       <div class="office-catalog-back-row">
-        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">← Volver a espacios</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button>
       </div>
       <div class="office-catalog-heading brand-bar-left">
         <span class="section-tag">OFICINAS PRIVADAS CERRADAS</span>
@@ -3209,7 +3579,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return `
       <div class="detail-view-header">
-        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">← Volver a espacios</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button>
       </div>
       <div class="space-detail-layout">
         ${renderSpaceGallery(photos, sharedZone ? sharedZone.nombre : 'Zona Compartida – Escritorios Fijos', { capacity: `${totalDesks} escritorios fijos`, category: 'Zona Compartida' })}
@@ -3290,15 +3660,31 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       const space = db.getSpace(state.selectedDetailSpaceId);
       container.innerHTML = space
-        ? `<div class="detail-view-header"><button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">← Volver a espacios</button></div>${space.id === 'area-social' ? renderAreaSocialDetail(space) : renderRoomDetail(space)}`
-        : '<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail(\'spaces\')">← Volver a espacios</button><p>Espacio no encontrado.</p></div>';
+        ? `<div class="detail-view-header"><button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button></div>${space.id === 'area-social' ? renderAreaSocialDetail(space) : renderRoomDetail(space)}`
+        : `<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button><p>Espacio no encontrado.</p></div>`;
     }
   }
 
   window.openSpaceDetail = function(type, id = null) {
     if (type === 'spaces') {
-      navigateTo('home', 'section-spaces');
+      if (state.detailReturnView === 'gallery') {
+        state.detailReturnView = 'home';
+        const savedY = state._gxReturnScrollY;
+        navigateTo('gallery');
+        if (savedY != null) {
+          setTimeout(() => window.scrollTo({ top: savedY, behavior: 'auto' }), 60);
+          setTimeout(() => window.scrollTo({ top: savedY, behavior: 'auto' }), 260);
+        }
+      } else {
+        navigateTo('home', 'section-spaces');
+      }
       return;
+    }
+    if (state.currentView === 'gallery') {
+      state.detailReturnView = 'gallery';
+      state._gxReturnScrollY = window.scrollY;
+    } else if (state.currentView !== 'space-detail') {
+      state.detailReturnView = 'home';
     }
     state.spaceDetailType = type;
     state.selectedDetailSpaceId = type === 'space' ? id : null;
