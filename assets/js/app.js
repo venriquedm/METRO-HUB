@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     homeSelectedWorkspaceId: null,
     homePlanFilter: 'all',
     homeSelectedPlanId: null,
+    activeExperienceIndex: 0,
     galleryFilter: 'all',
     lightbox: { open: false, items: [], index: 0 },
     spaceDetailType: null,
@@ -1715,6 +1716,241 @@ document.addEventListener('DOMContentLoaded', () => {
       event.currentTarget.click();
     }
   };
+
+  // =========================================================================
+  // SECCIÓN EDITORIAL "TU JORNADA EN METRO-HUB" (DATOS CENTRALIZADOS)
+  // Para reemplazar fácilmente las fotos de Coffee Bar o Área Lounge cuando
+  // lleguen las tomas definitivas, basta actualizar `image` (y `imagePosition`)
+  // en el pilar correspondiente dentro de EXPERIENCE_PILLARS.
+  // =========================================================================
+  const EXPERIENCE_PILLARS = [
+    {
+      id: 'internet',
+      num: '01',
+      tabLabel: '01 Internet',
+      shortTitle: 'Conexión sin cortes',
+      title: 'Conexión sin cortes',
+      badge: 'Fibra óptica · Todas las áreas',
+      description: 'Wi-Fi de alta velocidad pensado para videollamadas en HD, archivos pesados y equipos trabajando en simultáneo sin caídas.',
+      // Toma real de zona de escritorios de trabajo (1600×1200)
+      image: 'assets/img/espacios/zona-escritorios-fijos-compartidos/img-4233.jpg',
+      imageAlt: 'Área de escritorios equipados con conexión Wi-Fi de fibra óptica en METRO-HUB',
+      imagePosition: '50% 52%',
+      galleryChapter: 'trabajo',
+      ctaLabel: 'Ver ambiente en Galería',
+      iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>'
+    },
+    {
+      id: 'coffee',
+      num: '02',
+      tabLabel: '02 Coffee Bar',
+      shortTitle: 'Coffee Bar & Hidratación',
+      title: 'Coffee Bar & Hidratación',
+      badge: 'Café e hidratación ilimitados',
+      description: 'Nuestra estación de café y agua siempre lista durante toda tu jornada para mantener tu energía y recibir bien a tus invitados.',
+      // Toma real de la estación de café METRO-HUB (reemplazar aquí cuando llegue foto horizontal definitiva)
+      image: 'assets/img/espacios/lobbys-y-recepcion/img-4238.jpg',
+      imageAlt: 'Estación de Coffee Bar e hidratación ilimitada en METRO-HUB',
+      imagePosition: '50% 22%',
+      galleryChapter: 'bienvenida',
+      ctaLabel: 'Ver ambiente en Galería',
+      iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>'
+    },
+    {
+      id: 'lounge',
+      num: '03',
+      tabLabel: '03 Lounge',
+      shortTitle: 'Área Lounge & Comedor',
+      title: 'Área Lounge & Comedor',
+      badge: 'Pausa, almuerzo & networking',
+      description: 'Un espacio cómodo fuera del escritorio para almorzar tranquilo, despejar la mente o conectar de forma natural con la comunidad.',
+      // Toma real amplia de Área Social con mesas comedor y sofás lounge (1600×1200)
+      image: 'assets/img/espacios/area-social/img-4231.jpg',
+      imageAlt: 'Área Lounge y comedor del Área Social de METRO-HUB',
+      imagePosition: '62% 55%',
+      galleryChapter: 'trabajo',
+      ctaLabel: 'Ver ambiente en Galería',
+      iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4"></path><path d="M2 11a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z"></path><line x1="6" y1="18" x2="6" y2="20"></line><line x1="18" y1="18" x2="18" y2="20"></line></svg>'
+    }
+  ];
+
+  function setActiveExperiencePillar(index) {
+    const total = EXPERIENCE_PILLARS.length;
+    if (!total) return;
+    const safeIndex = ((Number(index) || 0) % total + total) % total;
+    state.activeExperienceIndex = safeIndex;
+
+    const accordion = document.getElementById('exp-accordion');
+    if (accordion) {
+      accordion.querySelectorAll('.exp-panel').forEach((panel, i) => {
+        const active = i === safeIndex;
+        panel.classList.toggle('is-active', active);
+        panel.setAttribute('aria-expanded', String(active));
+        const collapsed = panel.querySelector('.exp-panel-collapsed');
+        if (collapsed) collapsed.setAttribute('aria-hidden', String(active));
+      });
+    }
+
+    const tabsWrap = document.getElementById('exp-mobile-tabs');
+    if (tabsWrap) {
+      tabsWrap.querySelectorAll('.exp-mobile-tab').forEach((tab, i) => {
+        const active = i === safeIndex;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+    }
+  }
+
+  window.openGalleryFromExperience = function(chapterKey = 'all') {
+    const validChapters = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'];
+    state.galleryFilter = validChapters.includes(chapterKey) ? chapterKey : 'all';
+    navigateTo('gallery');
+  };
+
+  function renderExperienceSection() {
+    const accordion = document.getElementById('exp-accordion');
+    const mobileTabs = document.getElementById('exp-mobile-tabs');
+    if (!accordion || !mobileTabs) return;
+
+    const activeIdx = Math.max(0, Math.min(state.activeExperienceIndex || 0, EXPERIENCE_PILLARS.length - 1));
+
+    mobileTabs.innerHTML = EXPERIENCE_PILLARS.map((pillar, idx) => `
+      <button
+        type="button"
+        class="exp-mobile-tab ${idx === activeIdx ? 'is-active' : ''}"
+        role="tab"
+        id="exp-tab-${pillar.id}"
+        aria-controls="exp-panel-${pillar.id}"
+        aria-selected="${idx === activeIdx}"
+        data-exp-index="${idx}">
+        ${htmlEscape(pillar.tabLabel)}
+      </button>
+    `).join('');
+
+    accordion.innerHTML = EXPERIENCE_PILLARS.map((pillar, idx) => {
+      const isActive = idx === activeIdx;
+      return `
+        <article
+          class="exp-panel ${isActive ? 'is-active' : ''}"
+          id="exp-panel-${pillar.id}"
+          role="button"
+          tabindex="0"
+          aria-expanded="${isActive}"
+          aria-label="${htmlEscape(`${pillar.num} ${pillar.title}`)}"
+          data-exp-index="${idx}"
+          data-exp-id="${pillar.id}">
+          <img
+            src="${htmlEscape(pillar.image)}"
+            alt="${htmlEscape(pillar.imageAlt)}"
+            class="exp-panel-img"
+            style="object-position: ${htmlEscape(pillar.imagePosition || '50% 50%')};"
+            loading="lazy"
+            decoding="async" />
+          <div class="exp-panel-scrim" aria-hidden="true"></div>
+
+          <span class="exp-panel-badge">
+            <span class="exp-panel-badge-dot" aria-hidden="true"></span>
+            <span>${htmlEscape(pillar.badge)}</span>
+          </span>
+
+          <div class="exp-panel-collapsed" aria-hidden="${isActive}">
+            <div class="exp-collapsed-top">
+              <span class="exp-collapsed-num">${htmlEscape(pillar.num)}</span>
+              <span class="exp-collapsed-icon">${pillar.iconSvg}</span>
+            </div>
+            <div class="exp-collapsed-bottom">
+              <h3 class="exp-collapsed-title">${htmlEscape(pillar.shortTitle)}</h3>
+              <span class="exp-collapsed-plus" aria-hidden="true">+</span>
+            </div>
+          </div>
+
+          <div class="exp-panel-expanded">
+            <div class="exp-panel-expanded-inner">
+              <div class="exp-expanded-eyebrow">
+                <span class="exp-expanded-num">${htmlEscape(pillar.num)}</span>
+                <span class="exp-expanded-line" aria-hidden="true"></span>
+              </div>
+              <h3 class="exp-expanded-title">${htmlEscape(pillar.title)}</h3>
+              <p class="exp-expanded-desc">${htmlEscape(pillar.description)}</p>
+              <button
+                type="button"
+                class="exp-expanded-cta"
+                onclick="event.stopPropagation(); window.openGalleryFromExperience('${pillar.galleryChapter}');">
+                <span>${htmlEscape(pillar.ctaLabel)}</span>
+                <span class="exp-expanded-cta-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    // Interacción móvil: pestañas táctiles
+    mobileTabs.querySelectorAll('.exp-mobile-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        setActiveExperiencePillar(Number(tab.dataset.expIndex));
+      });
+    });
+
+    // Interacción escritorio: hover suave sin parpadeo + clic + teclado
+    const desktopMq = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
+    const panels = Array.from(accordion.querySelectorAll('.exp-panel'));
+    panels.forEach((panel, idx) => {
+      panel.addEventListener('mouseenter', () => {
+        if (desktopMq && !desktopMq.matches) return;
+        if (state.activeExperienceIndex !== idx) {
+          setActiveExperiencePillar(idx);
+        }
+      });
+
+      panel.addEventListener('click', (event) => {
+        if (event.target.closest('.exp-expanded-cta')) return;
+        if (state.activeExperienceIndex !== idx) {
+          setActiveExperiencePillar(idx);
+        }
+      });
+
+      panel.addEventListener('keydown', (event) => {
+        if (event.target.closest('.exp-expanded-cta')) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          setActiveExperiencePillar(idx);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          const nextIdx = (idx + 1) % panels.length;
+          setActiveExperiencePillar(nextIdx);
+          panels[nextIdx].focus();
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          const prevIdx = (idx - 1 + panels.length) % panels.length;
+          setActiveExperiencePillar(prevIdx);
+          panels[prevIdx].focus();
+        }
+      });
+    });
+
+    // Gesto táctil swipe horizontal en móvil (< 900px)
+    if (!accordion.dataset.swipeBound) {
+      accordion.dataset.swipeBound = '1';
+      let touchStartX = 0;
+      let touchStartY = 0;
+      accordion.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      accordion.addEventListener('touchend', (e) => {
+        if (desktopMq && desktopMq.matches) return;
+        if (!e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+          const step = dx < 0 ? 1 : -1;
+          setActiveExperiencePillar(state.activeExperienceIndex + step);
+        }
+      }, { passive: true });
+    }
+  }
 
   function isV3SubfolderPhotoPath(p) {
     return /^assets\/img\/espacios\/[a-z0-9-]+\/.+\.(?:jpg|jpeg|webp)$/i.test(String(p || '').trim());
@@ -8323,6 +8559,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   renderBusinessHoursSummary();
   renderSpacesCatalog('all');
+  renderExperienceSection();
   renderPlansCatalog('all');
   renderGalleryView();
   observeRevealElements();

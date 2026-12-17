@@ -227,80 +227,56 @@
       </div>
     </section>
 
-    <!-- SECCIÓN: TODO INCLUIDO -->
-    <section class="section-amenities" id="section-amenities" hidden>
+    <!-- SECCIÓN 3: TU JORNADA EN METRO-HUB (EXPERIENCIA EDITORIAL INTERACTIVA) -->
+    <!-- Las fotos y textos de los 3 pilares se centralizan en EXPERIENCE_PILLARS dentro de assets/js/app.js -->
+    <section class="section-experience" id="section-experience" aria-labelledby="experience-heading">
       <div class="container">
-        <header class="section-header">
-          <span class="section-tag">EXPERIENCIA COMPLETA</span>
-          <h2 class="section-title">TODO INCLUIDO EN TU ESPACIO</h2>
-          <p class="section-subtitle">
-            Cero distracciones operativas. Cada membresía y reserva cuenta con servicios de nivel corporativo para que solo te enfoques en crecer.
-          </p>
+        <header class="exp-header reveal-on-scroll">
+          <div class="exp-header-left">
+            <div class="exp-eyebrow-row">
+              <span class="exp-eyebrow-bar" aria-hidden="true"></span>
+              <span class="exp-eyebrow-text">TODO INCLUIDO EN TU JORNADA</span>
+            </div>
+            <h2 class="exp-title" id="experience-heading">Más que un escritorio, un ritmo que te impulsa</h2>
+          </div>
+          <a href="#galeria" class="exp-gallery-link" id="exp-gallery-all-link" onclick="event.preventDefault(); window.openGalleryFromExperience('all');">
+            <span>Explorar recorrido en Galería</span>
+            <span class="exp-gallery-link-arrow" aria-hidden="true">→</span>
+          </a>
         </header>
 
-        <div class="amenities-grid">
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
-            </div>
-            <h3 class="amenity-title">Wi-Fi Ilimitado</h3>
-            <p class="amenity-desc">Fibra óptica simétrica redundante de alta velocidad para videollamadas 4K y transferencias pesadas.</p>
-          </div>
+        <!-- Pestañas táctiles compactas para móvil y tablet (< 900px) -->
+        <div class="exp-mobile-tabs" id="exp-mobile-tabs" role="tablist" aria-label="Pilares de tu jornada en METRO-HUB"></div>
 
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>
-            </div>
-            <h3 class="amenity-title">Café e Hidratación</h3>
-            <p class="amenity-desc">Café de especialidad venezolano, infusiones herbales y dispensadores de agua fría y caliente ilimitados.</p>
-          </div>
+        <!-- Acordeón horizontal fotográfico (>= 900px) / Escaparate protagonista (< 900px) -->
+        <div class="exp-accordion" id="exp-accordion" aria-label="Tu Jornada en METRO-HUB"></div>
 
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-            </div>
-            <h3 class="amenity-title">Cabinas Telefónicas</h3>
-            <p class="amenity-desc">Módulos insonorizados individuales para llamadas de negocio y entrevistas con total confidencialidad.</p>
+        <!-- Remate inferior discreto de valor agregado (1 línea) -->
+        <div class="exp-value-strip" aria-label="Servicios adicionales incluidos">
+          <div class="exp-value-item">
+            <svg class="exp-value-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"></path>
+              <path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"></path>
+              <path d="M17.29 21.02c.12-.6.2-1.25.2-1.92 0-3.3-2.69-6-6-6s-6 2.7-6 6c0 .76.14 1.48.4 2.14"></path>
+              <path d="M12 10a2 2 0 0 0-2 2c0 2.22 1.79 4 4 4"></path>
+              <path d="M19.07 15.5c.61-1.07.93-2.28.93-3.5 0-4.42-3.58-8-8-8s-8 3.58-8 8c0 1.25.29 2.45.82 3.5"></path>
+            </svg>
+            <span>Acceso biométrico L–S</span>
           </div>
-
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-            </div>
-            <h3 class="amenity-title">Centro de Impresoras</h3>
-            <p class="amenity-desc">Impresiones y copiado láser b/n y color disponibles en recepción según la cuota de tu plan.</p>
+          <span class="exp-value-sep" aria-hidden="true"></span>
+          <div class="exp-value-item">
+            <svg class="exp-value-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+            </svg>
+            <span>Cabina telefónica privada</span>
           </div>
-
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"></path><path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"></path><path d="M17.29 21.02c.12-.6.2-1.25.2-1.92 0-3.3-2.69-6-6-6s-6 2.7-6 6c0 .76.14 1.48.4 2.14"></path><path d="M12 10a2 2 0 0 0-2 2c0 2.22 1.79 4 4 4"></path><path d="M19.07 15.5c.61-1.07.93-2.28.93-3.5 0-4.42-3.58-8-8-8s-8 3.58-8 8c0 1.25.29 2.45.82 3.5"></path></svg>
-            </div>
-            <h3 class="amenity-title">Huella Biométrica</h3>
-            <p class="amenity-desc">Control digital biométrico de acceso para mayor seguridad personal y de tus equipos de trabajo.</p>
-          </div>
-
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path></svg>
-            </div>
-            <h3 class="amenity-title">Aire Acondicionado</h3>
-            <p class="amenity-desc">Climatización balanceada y continua en todas las áreas para mantener la frescura y el confort.</p>
-          </div>
-
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
-            </div>
-            <h3 class="amenity-title">Limpieza Diaria</h3>
-            <p class="amenity-desc">Espacios higienizados y ordenados de forma constante por personal propio del conjunto.</p>
-          </div>
-
-          <div class="amenity-card">
-            <div class="amenity-icon-wrap">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
-            </div>
-            <h3 class="amenity-title">Instalaciones al Día</h3>
-            <p class="amenity-desc">Mantenimiento preventivo, respaldo eléctrico, seguridad CC Paseo Las Mercedes y recepción activa.</p>
+          <span class="exp-value-sep" aria-hidden="true"></span>
+          <div class="exp-value-item">
+            <svg class="exp-value-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            <span>C.C. Paseo Las Mercedes · Piso 2</span>
           </div>
         </div>
       </div>
