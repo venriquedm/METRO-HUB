@@ -1819,27 +1819,563 @@ body.drawer-open {
 .office-catalog-back-row {
   display: flex;
   justify-content: flex-start;
-  margin-bottom: 24px;
+  margin-bottom: 14px;
+}
+
+.office-catalog-back-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #6B6B6B;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: color 0.2s ease;
+}
+
+.office-catalog-back-link:hover {
+  color: #E8861A;
+}
+
+.office-catalog-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 14px;
 }
 
 .office-catalog-heading {
-  display: grid;
-  gap: 0.35rem;
-  margin-bottom: 28px;
+  position: relative;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
   text-align: left;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-.office-catalog-heading .section-tag {
-  margin-bottom: 0;
-  justify-self: start;
+.office-catalog-heading::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 4px;
+  background: #E8861A;
+  border-radius: 99px;
 }
 
-.office-catalog-heading .space-detail-title {
+.office-catalog-title {
   margin: 0;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: clamp(1.65rem, 2.6vw, 2.1rem);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1.08;
+  color: #1A1A1A;
 }
 
-.office-catalog-heading .space-detail-description {
+.office-catalog-subtitle {
+  margin: 5px 0 0;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.92rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #5A5550;
+}
+
+.office-catalog-jump-link {
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #6B6B6B;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-bottom: 2px;
+  transition: color 0.2s ease;
+}
+
+.office-catalog-jump-link:hover {
+  color: #E8861A;
+}
+
+/* Franja ultraligera: Incluido con las oficinas (arriba, sin cápsulas ni cajas) */
+.office-catalog-included-bar {
+  margin: 14px 0 18px;
+  padding: 10px 0;
+  border-top: 1px solid #ECE5DC;
+  border-bottom: 1px solid #ECE5DC;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+
+.office-catalog-included-label {
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8A8279;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.office-catalog-included-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+
+.office-catalog-included-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.81rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #3A3632;
+  white-space: nowrap;
+}
+
+.office-catalog-included-item svg {
+  width: 14px;
+  height: 14px;
+  stroke: #E8861A;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+
+/* Pestañas editoriales subrayadas (clon visual de Inicio) */
+.office-editorial-tabs {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 32px;
+  border-bottom: 1px solid #E9E2D8;
+  margin-bottom: 24px;
+}
+
+.office-editorial-tab {
+  background: transparent;
+  border: none;
+  padding: 10px 4px 12px;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #756F68;
+  position: relative;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+
+.office-editorial-tab:hover {
+  color: #1A1A1A;
+}
+
+.office-editorial-tab.active {
+  color: #1A1A1A;
+  font-weight: 600;
+}
+
+.office-editorial-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: #E8861A;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.office-editorial-tab.active::after {
+  transform: scaleX(1);
+}
+
+/* Carrusel horizontal editorial (2 por vista en escritorio, 1 en móvil) */
+.offices-carousel-shell {
+  position: relative;
+  width: 100%;
+}
+
+.offices-carousel-viewport {
+  overflow: hidden;
+  width: 100%;
+}
+
+.offices-carousel-track {
+  display: flex;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.offices-carousel-page {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 4px 12px;
+}
+
+.offices-carousel-arrow {
+  position: absolute;
+  top: 42%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1px solid #E6DDD1;
+  color: #1A1A1A;
+  font-size: 1.4rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(26, 26, 26, 0.08);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.offices-carousel-arrow.prev {
+  left: -18px;
+}
+
+.offices-carousel-arrow.next {
+  right: -18px;
+}
+
+.offices-carousel-arrow:not(:disabled):hover {
+  background: #E8861A;
+  border-color: #E8861A;
+  color: #FFFFFF;
+}
+
+.offices-carousel-arrow.is-disabled,
+.offices-carousel-arrow:disabled {
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+.offices-carousel-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.offices-carousel-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offices-carousel-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #DDD4C8;
+  cursor: pointer;
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.offices-carousel-dot.active {
+  width: 24px;
+  height: 6px;
+  background: #E8861A;
+}
+
+.offices-carousel-counter {
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.78rem;
+  color: #7A736B;
+  font-variant-numeric: tabular-nums;
+}
+
+.office-editorial-item {
+  flex: 0 0 calc((100% - 28px) / 2);
+  max-width: calc((100% - 28px) / 2);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.office-editorial-item.is-plan-other {
+  opacity: 0.76;
+  transition: opacity 0.2s ease;
+}
+
+.office-editorial-item.is-plan-other:hover {
+  opacity: 1;
+}
+
+.office-editorial-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #EEE8DF;
+  box-shadow: 0 10px 28px rgba(26, 26, 26, 0.08);
+}
+
+.office-editorial-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.office-editorial-item:hover .office-editorial-img,
+.office-editorial-item:focus-visible .office-editorial-img {
+  transform: scale(1.035);
+}
+
+.office-editorial-pill {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  max-width: calc(100% - 28px);
+  background: rgba(24, 24, 24, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #FFFFFF;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+
+.office-editorial-flex-tag {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  background: #E8861A;
+  color: #FFFFFF;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(232, 134, 26, 0.25);
+}
+
+.office-editorial-caption {
+  padding: 16px 12px 4px;
+  text-align: center;
+}
+
+.office-editorial-price-line {
   margin: 0;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.94rem;
+  line-height: 1.45;
+  color: #3A3632;
+}
+
+.office-editorial-price-line strong {
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.office-editorial-cta {
+  margin-top: 8px;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #E8861A;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color 0.2s ease;
+}
+
+.office-editorial-chevron {
+  display: inline-block;
+  font-size: 1rem;
+  line-height: 1;
+  transition: transform 0.22s ease;
+}
+
+.office-editorial-item:hover .office-editorial-cta,
+.office-editorial-item:focus-visible .office-editorial-cta {
+  color: #C96F10;
+}
+
+.office-editorial-item:hover .office-editorial-chevron,
+.office-editorial-item:focus-visible .office-editorial-chevron {
+  transform: translateX(3px);
+}
+
+/* Nota de depósito independiente al pie (debajo del carrusel) */
+.office-catalog-deposit-bar {
+  margin-top: 28px;
+  padding: 13px 18px;
+  background: #FFFFFF;
+  border: 1px solid #E9E2D8;
+  border-left: 3px solid #FCAF52;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  scroll-margin-top: 90px;
+}
+
+.office-catalog-conditions-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #5A5550;
+  flex: 1 1 260px;
+}
+
+.office-catalog-terms-icon {
+  width: 17px;
+  height: 17px;
+  color: #E8861A;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.office-catalog-terms-link {
+  color: #E8861A;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.office-catalog-terms-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1040px) {
+  .offices-carousel-arrow.prev {
+    left: 10px;
+  }
+
+  .offices-carousel-arrow.next {
+    right: 10px;
+  }
+}
+
+@media (max-width: 767px) {
+  .office-catalog-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .office-catalog-included-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .office-catalog-included-items {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    white-space: nowrap;
+    gap: 14px;
+    padding-bottom: 2px;
+  }
+
+  .office-catalog-included-items::-webkit-scrollbar {
+    display: none;
+  }
+
+  .office-editorial-tabs {
+    gap: 18px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .office-editorial-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .office-editorial-tab {
+    font-size: 0.85rem;
+    padding: 9px 2px 11px;
+    flex-shrink: 0;
+  }
+
+  .offices-carousel-page {
+    gap: 0;
+    padding: 4px 2px 10px;
+  }
+
+  .office-editorial-item {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+
+  .offices-carousel-arrow {
+    width: 36px;
+    height: 36px;
+    font-size: 1.2rem;
+    top: 38%;
+  }
+
+  .office-editorial-pill {
+    top: 10px;
+    right: 10px;
+    font-size: 0.72rem;
+    padding: 5px 11px;
+  }
+
+  .office-editorial-flex-tag {
+    top: 10px;
+    left: 10px;
+    font-size: 0.68rem;
+    padding: 4px 10px;
+  }
+
+  .office-editorial-price-line {
+    font-size: 0.88rem;
+  }
 }
 
 .space-detail-layout {
@@ -2028,8 +2564,14 @@ body.drawer-open {
   padding-top: var(--space-3xl);
 }
 
-.area-social-plan-grid,
 .office-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+
+.area-social-plan-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-lg);
@@ -2096,68 +2638,168 @@ body.drawer-open {
 }
 
 .office-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid #E9E2D8;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(26, 26, 26, 0.04);
   cursor: pointer;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
-.office-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-md);
+.office-card:hover,
+.office-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: #E8861A;
+  box-shadow: inset 0 0 0 0.5px #E8861A, 0 14px 30px rgba(26, 26, 26, 0.09);
 }
 
-.office-card > img {
+.office-card-media {
+  position: relative;
   width: 100%;
-  height: 210px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #F4EFE8;
+}
+
+.office-card-img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.office-card:hover .office-card-img,
+.office-card:focus-visible .office-card-img {
+  transform: scale(1.04);
+}
+
+.office-card-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  max-width: calc(100% - 24px);
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 5px 11px;
+  border-radius: 999px;
+  color: #FFFFFF;
+}
+
+.office-card-badge.is-exclusive {
+  background: rgba(24, 24, 24, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.office-card-badge.is-flexible {
+  background: #E8861A;
+  box-shadow: 0 4px 12px rgba(232, 134, 26, 0.28);
 }
 
 .office-card-body {
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: var(--space-sm);
-  padding: var(--space-lg);
+  padding: 20px 22px;
+  min-width: 0;
 }
 
-.office-card-heading,
-.office-card-meta {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-sm);
-}
-
-.office-card-body p,
-.office-card-meta {
-  color: var(--color-neutral-muted);
-  font-size: 0.78rem;
-}
-
-.office-card-meta strong {
-  color: var(--color-neutral-dark);
-  white-space: nowrap;
-}
-
-.office-status {
-  padding: 0.25rem 0.55rem;
-  border-radius: var(--radius-full);
-  background: #EAF7EE;
-  color: #1E824C;
-  font-size: 0.68rem;
+.office-card-head h2 {
+  margin: 0 0 4px;
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 1.12rem;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.25;
+  color: #1A1A1A;
 }
 
-.space-card-view-link {
+.office-card-spec {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #6B6B6B;
+}
+
+.office-card-pricing {
+  margin: 16px 0 18px;
+}
+
+.office-card-price-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  line-height: 1.2;
+}
+
+.office-card-price-prefix {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #6B6B6B;
+}
+
+.office-card-price-main strong {
+  font-family: 'Poppins', var(--font-family-base);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.office-card-price-main > span:not(.office-card-price-prefix) {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #6B6B6B;
+}
+
+.office-card-price-sub {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #6B6B6B;
+}
+
+.office-card-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid #EFE8DF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.office-card-footer-hint {
+  font-size: 0.76rem;
+  color: #8A837A;
+}
+
+.office-card-footer-cta {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  margin-top: auto;
-  padding-top: 0.55rem;
-  color: var(--color-primary-dark);
-  font-size: 0.78rem;
+  gap: 4px;
+  font-size: 0.86rem;
   font-weight: 700;
+  color: #E8861A;
+  white-space: nowrap;
+}
+
+.office-card-footer-cta .modality-arrow {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.office-card:hover .office-card-footer-cta .modality-arrow,
+.office-card:focus-visible .office-card-footer-cta .modality-arrow {
+  transform: translateX(3px);
 }
 
 @media (min-width: 980px) {
@@ -2202,6 +2844,10 @@ body.drawer-open {
 
   .space-detail-spec strong {
     grid-column: 2;
+  }
+
+  .office-card-body {
+    padding: 18px;
   }
 
   .space-detail-cta {

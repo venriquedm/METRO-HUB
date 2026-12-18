@@ -1155,12 +1155,25 @@
           const seedSpacesById = Object.fromEntries((SEED_DATA.spaces || []).map(s => [s.id, s]));
           const normalizedSpaces = spacesRes.data.map(s => {
             const seed = seedSpacesById[s.id] || {};
-            const rawGallery = Array.isArray(s.gallery_images) && s.gallery_images.length
-              ? s.gallery_images
-              : (Array.isArray(s.fotos) && s.fotos.length ? s.fotos : (seed.gallery_images || seed.fotos || []));
-            const cover = s.cover_image || (Array.isArray(s.fotos) && s.fotos[0]) || seed.cover_image || rawGallery[0] || '';
+            const hasDbGallery = Array.isArray(s.gallery_images);
+            const hasDbFotos = Array.isArray(s.fotos);
+            const dbHasMediaColumns = hasDbGallery || hasDbFotos || s.cover_image !== undefined;
+            let rawGallery;
+            if (hasDbGallery && s.gallery_images.length > 0) {
+              rawGallery = this.buildUniquePhotoList(s.gallery_images);
+            } else if (hasDbGallery && s.gallery_images.length === 0) {
+              rawGallery = (hasDbFotos && s.fotos.length > 0) ? this.buildUniquePhotoList(s.fotos) : [];
+            } else if (hasDbFotos) {
+              rawGallery = this.buildUniquePhotoList(s.fotos);
+            } else {
+              rawGallery = this.buildUniquePhotoList(seed.gallery_images || seed.fotos || []);
+            }
+            const rawCover = s.cover_image !== undefined
+              ? String(s.cover_image || '').trim()
+              : (dbHasMediaColumns ? '' : String(seed.cover_image || '').trim());
+            const cover = rawCover || rawGallery[0] || '';
             const orderedPhotos = cover
-              ? [cover, ...rawGallery.filter(p => p && p !== cover)]
+              ? [cover, ...rawGallery.filter(p => !this.mediaUrlsEqual(p, cover))]
               : rawGallery.slice();
             return {
               ...seed,
@@ -1176,7 +1189,7 @@
               elegible_bolsa_horas: s.elegible_bolsa_horas !== undefined ? Boolean(s.elegible_bolsa_horas) : Boolean(seed.elegible_bolsa_horas),
               total_desks: s.total_desks != null ? Number(s.total_desks) : Number(seed.total_desks || 0),
               cover_image: cover,
-              gallery_images: rawGallery.length ? rawGallery : orderedPhotos,
+              gallery_images: orderedPhotos.slice(),
               fotos: orderedPhotos
             };
           });
@@ -1225,12 +1238,25 @@
           const hasV4Offices = unitsRes.data.some(u => u.id === 'oficina-1' || u.monthly_price != null);
           const normalizedUnits = unitsRes.data.map(u => {
             const seed = seedUnitsById[u.id] || {};
-            const rawGallery = Array.isArray(u.gallery_images) && u.gallery_images.length
-              ? u.gallery_images
-              : (Array.isArray(u.fotos) && u.fotos.length ? u.fotos : (seed.gallery_images || seed.fotos || []));
-            const cover = u.cover_image || (Array.isArray(u.fotos) && u.fotos[0]) || seed.cover_image || rawGallery[0] || '';
+            const hasDbGallery = Array.isArray(u.gallery_images);
+            const hasDbFotos = Array.isArray(u.fotos);
+            const dbHasMediaColumns = hasDbGallery || hasDbFotos || u.cover_image !== undefined;
+            let rawGallery;
+            if (hasDbGallery && u.gallery_images.length > 0) {
+              rawGallery = this.buildUniquePhotoList(u.gallery_images);
+            } else if (hasDbGallery && u.gallery_images.length === 0) {
+              rawGallery = (hasDbFotos && u.fotos.length > 0) ? this.buildUniquePhotoList(u.fotos) : [];
+            } else if (hasDbFotos) {
+              rawGallery = this.buildUniquePhotoList(u.fotos);
+            } else {
+              rawGallery = this.buildUniquePhotoList(seed.gallery_images || seed.fotos || []);
+            }
+            const rawCover = u.cover_image !== undefined
+              ? String(u.cover_image || '').trim()
+              : (dbHasMediaColumns ? '' : String(seed.cover_image || '').trim());
+            const cover = rawCover || rawGallery[0] || '';
             const orderedPhotos = cover
-              ? [cover, ...rawGallery.filter(p => p && p !== cover)]
+              ? [cover, ...rawGallery.filter(p => !this.mediaUrlsEqual(p, cover))]
               : rawGallery.slice();
             return {
               ...seed,
@@ -1242,7 +1268,7 @@
               supports_fixed_desk: u.supports_fixed_desk !== undefined ? Boolean(u.supports_fixed_desk) : Boolean(seed.supports_fixed_desk),
               supports_team_4_plan: u.supports_team_4_plan !== undefined ? Boolean(u.supports_team_4_plan) : Boolean(seed.supports_team_4_plan),
               cover_image: cover,
-              gallery_images: rawGallery.length ? rawGallery : orderedPhotos,
+              gallery_images: orderedPhotos.slice(),
               fotos: orderedPhotos
             };
           });
@@ -1413,11 +1439,14 @@
 
     async saveSpaceRemote(space) {
       const client = this.requireSupabase();
-      const gallery = Array.isArray(space.gallery_images) && space.gallery_images.length
-        ? space.gallery_images
-        : (Array.isArray(space.fotos) ? space.fotos : []);
-      const cover = space.cover_image || gallery[0] || null;
-      const orderedFotos = cover ? [cover, ...gallery.filter(p => p && p !== cover)] : gallery;
+      const gallery = Array.isArray(space.gallery_images)
+        ? this.buildUniquePhotoList(space.gallery_images)
+        : (Array.isArray(space.fotos) ? this.buildUniquePhotoList(space.fotos) : []);
+      const rawCover = space.cover_image ? String(space.cover_image).trim() : '';
+      const cover = (rawCover && gallery.some(p => this.mediaUrlsEqual(p, rawCover)))
+        ? rawCover
+        : (gallery[0] || null);
+      const orderedFotos = cover ? [cover, ...gallery.filter(p => !this.mediaUrlsEqual(p, cover))] : [];
       const payload = {
         id: space.id,
         nombre: space.nombre,
@@ -1432,7 +1461,7 @@
         fotos: orderedFotos,
         elegible_bolsa_horas: Boolean(space.elegible_bolsa_horas),
         cover_image: cover,
-        gallery_images: gallery,
+        gallery_images: orderedFotos,
         total_desks: Number(space.total_desks || 0),
         activo: Boolean(space.activo)
       };
@@ -1447,21 +1476,23 @@
       const client = this.requireSupabase();
       const space = this.getSpace(spaceId);
       if (!space) throw new Error('Espacio no encontrado.');
-      const gallery = Array.isArray(space.gallery_images) && space.gallery_images.length
-        ? space.gallery_images.slice()
-        : (Array.isArray(space.fotos) ? space.fotos.slice() : []);
-      if (coverUrl && !gallery.includes(coverUrl)) gallery.unshift(coverUrl);
-      const orderedFotos = [coverUrl, ...gallery.filter(p => p && p !== coverUrl)];
+      const cleanCover = String(coverUrl || '').trim();
+      const gallery = Array.isArray(space.gallery_images)
+        ? this.buildUniquePhotoList(space.gallery_images)
+        : (Array.isArray(space.fotos) ? this.buildUniquePhotoList(space.fotos) : []);
+      const orderedFotos = cleanCover
+        ? [cleanCover, ...gallery.filter(p => !this.mediaUrlsEqual(p, cleanCover))]
+        : gallery;
       const { data, error } = await client.from('spaces')
-        .update({ cover_image: coverUrl, gallery_images: gallery, fotos: orderedFotos })
+        .update({ cover_image: cleanCover || null, gallery_images: orderedFotos, fotos: orderedFotos })
         .eq('id', spaceId)
-        .select('id');
+        .select('id, cover_image, gallery_images, fotos');
       if (error) throw new Error(this.translateError(error));
       if (!data || !data.length) {
         throw new Error('Supabase no actualizó la portada del espacio. Verifica permisos RLS.');
       }
-      this.updateSpace(spaceId, { cover_image: coverUrl, gallery_images: gallery, fotos: orderedFotos });
-      return { cover_image: coverUrl, fotos: orderedFotos };
+      this.updateSpace(spaceId, { cover_image: cleanCover, gallery_images: orderedFotos, fotos: orderedFotos });
+      return { cover_image: cleanCover, fotos: orderedFotos };
     }
 
     async savePlanRemote(plan) {
@@ -1513,12 +1544,46 @@
       localStorage.setItem(this.STORAGE_KEY_PLANS, JSON.stringify(remaining));
     }
 
+    normalizeMediaUrl(url) {
+      const raw = String(url || '').trim();
+      if (!raw) return '';
+      try {
+        return decodeURIComponent(raw).trim();
+      } catch (_) {
+        return raw;
+      }
+    }
+
+    mediaUrlsEqual(a, b) {
+      const na = this.normalizeMediaUrl(a);
+      const nb = this.normalizeMediaUrl(b);
+      return Boolean(na && nb && na === nb);
+    }
+
+    buildUniquePhotoList(list) {
+      const seen = new Set();
+      const out = [];
+      (Array.isArray(list) ? list : []).forEach(item => {
+        const clean = String(item || '').trim();
+        const key = this.normalizeMediaUrl(clean);
+        if (!clean || !key || seen.has(key)) return;
+        seen.add(key);
+        out.push(clean);
+      });
+      return out;
+    }
+
     extractSpaceMediaStoragePath(url) {
       const marker = '/storage/v1/object/public/space-media/';
-      const str = String(url || '');
+      const str = String(url || '').trim();
       const idx = str.indexOf(marker);
       if (idx === -1) return null;
-      return decodeURIComponent(str.slice(idx + marker.length).split('?')[0]);
+      const rawPath = str.slice(idx + marker.length).split('?')[0].split('#')[0];
+      try {
+        return decodeURIComponent(rawPath).replace(/^\/+/, '');
+      } catch (_) {
+        return rawPath.replace(/^\/+/, '');
+      }
     }
 
     async uploadMediaFilesToStorage(kind, entityId, fileList) {
@@ -1559,80 +1624,145 @@
 
       if (!uploadedUrls.length) throw new Error('No se pudo obtener la URL pública de las imágenes subidas.');
 
-      const currentGallery = Array.isArray(entity.gallery_images) && entity.gallery_images.length
-        ? entity.gallery_images.slice()
-        : (Array.isArray(entity.fotos) ? entity.fotos.slice() : []);
-      const nextGallery = [...new Set([...currentGallery, ...uploadedUrls])];
-      const nextCover = (entity.cover_image && nextGallery.includes(entity.cover_image))
-        ? entity.cover_image
-        : nextGallery[0];
-      const nextFotos = nextCover ? [nextCover, ...nextGallery.filter(p => p && p !== nextCover)] : nextGallery;
+      const currentGallery = Array.isArray(entity.gallery_images)
+        ? this.buildUniquePhotoList(entity.gallery_images)
+        : (Array.isArray(entity.fotos) ? this.buildUniquePhotoList(entity.fotos) : []);
+      const nextGallery = this.buildUniquePhotoList([...currentGallery, ...uploadedUrls]);
+      const rawCover = entity.cover_image ? String(entity.cover_image).trim() : '';
+      const nextCover = (rawCover && nextGallery.some(p => this.mediaUrlsEqual(p, rawCover)))
+        ? rawCover
+        : (nextGallery[0] || null);
+      const nextFotos = nextCover ? [nextCover, ...nextGallery.filter(p => !this.mediaUrlsEqual(p, nextCover))] : [];
 
       const table = kind === 'space' ? 'spaces' : 'physical_units';
       const { data, error } = await client
         .from(table)
-        .update({ cover_image: nextCover, gallery_images: nextGallery, fotos: nextFotos })
+        .update({ cover_image: nextCover, gallery_images: nextFotos, fotos: nextFotos })
         .eq('id', entityId)
-        .select('id');
+        .select('id, cover_image, gallery_images, fotos');
       if (error) throw new Error(this.translateError(error));
       if (!data || !data.length) {
         throw new Error('Supabase no actualizó la galería. Verifica permisos RLS.');
       }
 
       if (kind === 'space') {
-        this.updateSpace(entityId, { cover_image: nextCover, gallery_images: nextGallery, fotos: nextFotos });
+        this.updateSpace(entityId, { cover_image: nextCover || '', gallery_images: nextFotos, fotos: nextFotos });
       } else {
-        this.savePhysicalUnit({ ...entity, cover_image: nextCover, gallery_images: nextGallery, fotos: nextFotos });
+        this.savePhysicalUnit({ ...entity, cover_image: nextCover || '', gallery_images: nextFotos, fotos: nextFotos });
       }
-      return { uploadedUrls, cover_image: nextCover, gallery_images: nextGallery };
+      return { uploadedUrls, cover_image: nextCover, gallery_images: nextFotos };
     }
 
-    async removeMediaPhotoRemote(kind, entityId, photoUrl) {
+    async removeMediaPhotoRemote(kind, entityId, photoUrl, photoIndex = -1) {
       const client = this.requireSupabase();
       const entity = kind === 'space' ? this.getSpace(entityId) : this.getPhysicalUnit(entityId);
       if (!entity) throw new Error(kind === 'space' ? 'Espacio no encontrado.' : 'Oficina no encontrada.');
 
-      const currentGallery = Array.isArray(entity.gallery_images) && entity.gallery_images.length
-        ? entity.gallery_images.slice()
-        : (Array.isArray(entity.fotos) ? entity.fotos.slice() : []);
-      const nextGallery = currentGallery.filter(p => p && p !== photoUrl);
-      const nextCover = entity.cover_image === photoUrl
-        ? (nextGallery[0] || null)
-        : (entity.cover_image || nextGallery[0] || null);
-      const nextFotos = nextCover ? [nextCover, ...nextGallery.filter(p => p && p !== nextCover)] : nextGallery;
+      const existingCover = entity.cover_image ? String(entity.cover_image).trim() : '';
+      const existingImageUrl = entity.image_url ? String(entity.image_url).trim() : '';
+      const baseGallery = Array.isArray(entity.gallery_images)
+        ? entity.gallery_images
+        : (Array.isArray(entity.fotos) ? entity.fotos : []);
+      const extraLists = [
+        ...(Array.isArray(entity.fotos) ? entity.fotos : []),
+        ...(Array.isArray(entity.images) ? entity.images : [])
+      ];
+      const currentPhotos = this.buildUniquePhotoList([
+        ...(existingCover ? [existingCover] : []),
+        ...baseGallery,
+        ...extraLists
+      ]);
+
+      const idx = Number.isInteger(photoIndex) ? photoIndex : -1;
+      const indexedUrl = (idx >= 0 && idx < currentPhotos.length) ? currentPhotos[idx] : '';
+      const targetUrl = String(photoUrl || indexedUrl || '').trim();
+      if (!targetUrl) {
+        throw new Error('No se pudo identificar la fotografía seleccionada para eliminar.');
+      }
+
+      const nextGallery = currentPhotos.filter((p, i) => {
+        if (idx >= 0 && i === idx && (!photoUrl || this.mediaUrlsEqual(p, photoUrl))) return false;
+        if (this.mediaUrlsEqual(p, targetUrl)) return false;
+        if (indexedUrl && this.mediaUrlsEqual(p, indexedUrl) && (!photoUrl || this.mediaUrlsEqual(indexedUrl, photoUrl))) return false;
+        return true;
+      });
+
+      const coverWasRemoved = Boolean(existingCover) && (
+        this.mediaUrlsEqual(existingCover, targetUrl) ||
+        !nextGallery.some(p => this.mediaUrlsEqual(p, existingCover))
+      );
+      const nextCover = nextGallery.length === 0
+        ? null
+        : (coverWasRemoved ? nextGallery[0] : (existingCover || nextGallery[0]));
+      const nextFotos = nextCover
+        ? [nextCover, ...nextGallery.filter(p => !this.mediaUrlsEqual(p, nextCover))]
+        : [];
 
       const table = kind === 'space' ? 'spaces' : 'physical_units';
       const { data, error } = await client
         .from(table)
-        .update({ cover_image: nextCover, gallery_images: nextGallery, fotos: nextFotos })
+        .update({ cover_image: nextCover, gallery_images: nextFotos, fotos: nextFotos })
         .eq('id', entityId)
-        .select('id');
-      if (error) throw new Error(this.translateError(error));
+        .select('id, cover_image, gallery_images, fotos');
+
+      if (error) {
+        console.error(`[METRO-HUB] Error al eliminar foto en ${table} (${entityId}):`, error);
+        throw new Error(this.translateError(error));
+      }
       if (!data || !data.length) {
-        throw new Error('Supabase no pudo quitar la foto. Verifica permisos RLS.');
+        const msg = `No se pudo guardar la eliminación en ${table} (0 filas actualizadas). Verifica que el ID "${entityId}" exista y que tu cuenta tenga permisos RLS de admin/asesor.`;
+        console.error('[METRO-HUB] UPDATE sin filas afectadas al eliminar imagen:', { table, entityId, targetUrl });
+        throw new Error(msg);
       }
 
       // Si la imagen fue subida al bucket público space-media, eliminarla también de Storage
-      const storagePath = this.extractSpaceMediaStoragePath(photoUrl);
+      const storagePath = this.extractSpaceMediaStoragePath(targetUrl);
       if (storagePath) {
-        await client.storage.from('space-media').remove([storagePath]).catch(() => {});
+        const { error: storageErr } = await client.storage.from('space-media').remove([storagePath]);
+        if (storageErr) {
+          console.warn('[METRO-HUB] La base de datos se actualizó, pero no se pudo borrar el archivo en Storage space-media:', storagePath, storageErr);
+        }
+      }
+
+      const saved = data[0];
+      const confirmedGallery = Array.isArray(saved.gallery_images)
+        ? this.buildUniquePhotoList(saved.gallery_images)
+        : nextFotos;
+      const confirmedCover = saved.cover_image ? String(saved.cover_image).trim() : (confirmedGallery[0] || '');
+      const confirmedFotos = confirmedCover
+        ? [confirmedCover, ...confirmedGallery.filter(p => !this.mediaUrlsEqual(p, confirmedCover))]
+        : [];
+
+      const mediaPatch = {
+        cover_image: confirmedCover,
+        gallery_images: confirmedFotos,
+        fotos: confirmedFotos
+      };
+      if ('image_url' in entity || existingImageUrl) {
+        mediaPatch.image_url = confirmedCover || null;
+      }
+      if ('images' in entity) {
+        mediaPatch.images = confirmedFotos;
       }
 
       if (kind === 'space') {
-        this.updateSpace(entityId, { cover_image: nextCover, gallery_images: nextGallery, fotos: nextFotos });
+        this.updateSpace(entityId, mediaPatch);
       } else {
-        this.savePhysicalUnit({ ...entity, cover_image: nextCover, gallery_images: nextGallery, fotos: nextFotos });
+        this.savePhysicalUnit({ ...entity, ...mediaPatch });
       }
-      return { cover_image: nextCover, gallery_images: nextGallery };
+      return { cover_image: confirmedCover, gallery_images: confirmedFotos, fotos: confirmedFotos };
     }
 
     async savePhysicalUnitRemote(unit) {
       const client = this.requireSupabase();
-      const gallery = Array.isArray(unit.gallery_images) && unit.gallery_images.length
-        ? unit.gallery_images
-        : (Array.isArray(unit.fotos) ? unit.fotos : []);
-      const cover = unit.cover_image || gallery[0] || null;
-      const orderedFotos = cover ? [cover, ...gallery.filter(p => p && p !== cover)] : gallery;
+      const gallery = Array.isArray(unit.gallery_images)
+        ? this.buildUniquePhotoList(unit.gallery_images)
+        : (Array.isArray(unit.fotos) ? this.buildUniquePhotoList(unit.fotos) : []);
+      const rawCover = unit.cover_image ? String(unit.cover_image).trim() : '';
+      const cover = (rawCover && gallery.some(p => this.mediaUrlsEqual(p, rawCover)))
+        ? rawCover
+        : (gallery[0] || null);
+      const orderedFotos = cover ? [cover, ...gallery.filter(p => !this.mediaUrlsEqual(p, cover))] : [];
       const { data, error } = await client.from('physical_units').upsert({
         id: unit.id,
         nombre: unit.nombre,
@@ -1646,7 +1776,7 @@
         supports_fixed_desk: Boolean(unit.supports_fixed_desk),
         supports_team_4_plan: Boolean(unit.supports_team_4_plan),
         cover_image: cover,
-        gallery_images: gallery,
+        gallery_images: orderedFotos,
         fotos: orderedFotos,
         activo: Boolean(unit.activo)
       }).select('id');
@@ -1660,21 +1790,23 @@
       const client = this.requireSupabase();
       const unit = this.getPhysicalUnit(unitId);
       if (!unit) throw new Error('Oficina no encontrada.');
-      const gallery = Array.isArray(unit.gallery_images) && unit.gallery_images.length
-        ? unit.gallery_images.slice()
-        : (Array.isArray(unit.fotos) ? unit.fotos.slice() : []);
-      if (coverUrl && !gallery.includes(coverUrl)) gallery.unshift(coverUrl);
-      const orderedFotos = [coverUrl, ...gallery.filter(p => p && p !== coverUrl)];
+      const cleanCover = String(coverUrl || '').trim();
+      const gallery = Array.isArray(unit.gallery_images)
+        ? this.buildUniquePhotoList(unit.gallery_images)
+        : (Array.isArray(unit.fotos) ? this.buildUniquePhotoList(unit.fotos) : []);
+      const orderedFotos = cleanCover
+        ? [cleanCover, ...gallery.filter(p => !this.mediaUrlsEqual(p, cleanCover))]
+        : gallery;
       const { data, error } = await client.from('physical_units')
-        .update({ cover_image: coverUrl, gallery_images: gallery, fotos: orderedFotos })
+        .update({ cover_image: cleanCover || null, gallery_images: orderedFotos, fotos: orderedFotos })
         .eq('id', unitId)
-        .select('id');
+        .select('id, cover_image, gallery_images, fotos');
       if (error) throw new Error(this.translateError(error));
       if (!data || !data.length) {
         throw new Error('Supabase no actualizó la portada de la oficina. Verifica permisos RLS.');
       }
-      this.savePhysicalUnit({ ...unit, cover_image: coverUrl, gallery_images: gallery, fotos: orderedFotos });
-      return { cover_image: coverUrl, fotos: orderedFotos };
+      this.savePhysicalUnit({ ...unit, cover_image: cleanCover, gallery_images: orderedFotos, fotos: orderedFotos });
+      return { cover_image: cleanCover, fotos: orderedFotos };
     }
 
     async saveSocialDailyLimitRemote(limitValue) {
