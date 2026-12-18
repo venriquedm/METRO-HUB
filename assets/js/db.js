@@ -290,8 +290,10 @@
       this.STORAGE_KEY_BUSINESS_HOURS = 'metrohub_real_business_hours_v1';
       this.remoteOccupancy = {};
       this.remoteUnitOccupancy = {};
+      this.remoteUnitRanges = {};
       this.inflightOccupancy = {};
       this.inflightUnitOccupancy = {};
+      this.inflightUnitRanges = {};
       this.remoteDeskAvailability = {};
       this.inflightDeskAvailability = {};
       this.remoteSocialCalendar = {};
@@ -753,6 +755,7 @@
         }
         this.remoteOccupancy = {};
         this.remoteUnitOccupancy = {};
+        this.remoteUnitRanges = {};
         this.remoteDeskAvailability = {};
         this.remoteSocialCalendar = {};
         return { success: true, reservation: this.normalizeReservation(data, quote) };
@@ -1851,6 +1854,80 @@
       if (!this.supabase) return true;
       const endDateStr = this.computeMonthlyEndDate(startDateStr, durationMonths);
       return Object.prototype.hasOwnProperty.call(this.remoteUnitOccupancy, `${startDateStr}:${endDateStr}`);
+    }
+
+    getLocalUnitOccupiedRanges(fromDateStr, toDateStr) {
+      const ranges = {};
+      this.getReservations()
+        .filter(r => r && r.unit_id && ['pendiente', 'confirmada'].includes(r.estado || r.status))
+        .forEach(r => {
+          const s = String(r.start_date || r.fecha_inicio || '').slice(0, 10);
+          const e = String(r.end_date || r.fecha_fin || '').slice(0, 10);
+          if (!s || !e) return;
+          if (s <= toDateStr && e >= fromDateStr) {
+            if (!ranges[r.unit_id]) ranges[r.unit_id] = [];
+            ranges[r.unit_id].push({ start: s, end: e });
+          }
+        });
+      Object.keys(ranges).forEach(uid => {
+        ranges[uid].sort((a, b) => a.start.localeCompare(b.start));
+      });
+      return ranges;
+    }
+
+    async loadUnitOccupiedRanges(fromDateStr, toDateStr, force = false) {
+      const cacheKey = `${fromDateStr}:${toDateStr}`;
+      if (!this.supabase) {
+        const local = this.getLocalUnitOccupiedRanges(fromDateStr, toDateStr);
+        this.remoteUnitRanges[cacheKey] = local;
+        return local;
+      }
+      if (!force && Object.prototype.hasOwnProperty.call(this.remoteUnitRanges, cacheKey)) {
+        return this.remoteUnitRanges[cacheKey];
+      }
+      if (this.inflightUnitRanges[cacheKey]) {
+        return this.inflightUnitRanges[cacheKey];
+      }
+      this.inflightUnitRanges[cacheKey] = (async () => {
+        try {
+          const rows = await this.fetchOccupiedSlots(null, fromDateStr, toDateStr);
+          const ranges = {};
+          rows.forEach(row => {
+            if (!row || !row.unit_id) return;
+            const s = String((row.occupied_hours && row.occupied_hours.start_date) || row.slot_date || '').slice(0, 10);
+            const e = String((row.occupied_hours && row.occupied_hours.end_date) || row.slot_date || '').slice(0, 10);
+            if (!s || !e) return;
+            if (!ranges[row.unit_id]) ranges[row.unit_id] = [];
+            if (!ranges[row.unit_id].some(it => it.start === s && it.end === e)) {
+              ranges[row.unit_id].push({ start: s, end: e });
+            }
+          });
+          Object.keys(ranges).forEach(uid => {
+            ranges[uid].sort((a, b) => a.start.localeCompare(b.start));
+          });
+          this.remoteUnitRanges[cacheKey] = ranges;
+          return ranges;
+        } catch (err) {
+          console.warn('No se pudieron cargar rangos ocupados de oficinas:', err);
+          const fallback = this.getLocalUnitOccupiedRanges(fromDateStr, toDateStr);
+          this.remoteUnitRanges[cacheKey] = fallback;
+          return fallback;
+        } finally {
+          delete this.inflightUnitRanges[cacheKey];
+        }
+      })();
+      return this.inflightUnitRanges[cacheKey];
+    }
+
+    getCachedUnitOccupiedRanges(fromDateStr, toDateStr) {
+      const cacheKey = `${fromDateStr}:${toDateStr}`;
+      if (!this.supabase) return this.getLocalUnitOccupiedRanges(fromDateStr, toDateStr);
+      return this.remoteUnitRanges[cacheKey] || {};
+    }
+
+    hasLoadedUnitOccupiedRanges(fromDateStr, toDateStr) {
+      if (!this.supabase) return true;
+      return Object.prototype.hasOwnProperty.call(this.remoteUnitRanges, `${fromDateStr}:${toDateStr}`);
     }
 
     getFallbackDeskAvailability(targetType, targetId) {

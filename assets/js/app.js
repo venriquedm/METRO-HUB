@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedDetailSpaceId: null,
     selectedOfficeUnitId: null,
     detailReturnView: 'home',
+    pendingPlanContext: null,
     returnTo: { type: 'home-spaces', detailType: null, spaceId: null, officeId: null },
     pendingAfterAuth: null,
     authMode: 'login',
@@ -86,6 +87,8 @@ document.addEventListener('DOMContentLoaded', () => {
         enabled: false,
         spaceId: 'beijing',
         selectedDate: null,
+        calendarMonth: getInitialDate().slice(0, 7),
+        calendarOpen: false,
         daysMap: {},
         peopleCount: 2
       },
@@ -102,10 +105,15 @@ document.addEventListener('DOMContentLoaded', () => {
       isFetchingMonthlyAvailability: false,
       lastDeskFetchKey: '',
       isFetchingDeskAvailability: false,
+      lastUnitRangesFetchKey: '',
+      isFetchingUnitRanges: false,
       lastSocialFetchKey: '',
       isFetchingSocialStatus: false,
       lastRoomFetchKey: '',
       isFetchingRoomAvailability: false,
+      lastExtraRoomFetchKey: '',
+      isFetchingExtraRoom: false,
+      extraRoomOccupancyCache: {},
       customer: {
         nombre: '',
         email: '',
@@ -257,6 +265,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const route = aliases[viewName] || viewName;
 
     state.currentView = route;
+    if (route !== 'space-detail' && route !== 'booking') {
+      state.pendingPlanContext = null;
+    }
     const landing = document.getElementById('view-landing');
     const booking = document.getElementById('view-booking');
     const reservations = document.getElementById('view-reservations');
@@ -1130,7 +1141,7 @@ document.addEventListener('DOMContentLoaded', () => {
       cardSelector: '.plan-card',
       onCardActivate(card) {
         const planId = card && card.dataset ? card.dataset.planId : null;
-        if (planId) window.startBookingPlan(planId, 'home-plans');
+        if (planId) window.openPlanVisualPreview(planId);
       }
     },
     editorial: {
@@ -1674,17 +1685,21 @@ document.addEventListener('DOMContentLoaded', () => {
           onkeydown="window.handleCatalogCardKeydown(event)">
           <div class="home-area-media">
             <img src="${htmlEscape(area.photo)}" alt="${htmlEscape(area.title)}" class="home-area-img" loading="lazy" />
+            <div class="home-area-gradient" aria-hidden="true"></div>
             <span class="home-area-mobile-price" aria-hidden="true">${htmlEscape(area.mobilePrice)}</span>
             <div class="home-area-hover-overlay">
               <div class="home-area-hover-inner">
                 <p class="home-area-hover-copy">${htmlEscape(area.tagline)}</p>
                 <span class="home-area-hover-price">${htmlEscape(area.price)}</span>
-                <span class="home-area-hover-link">VER DISPONIBILIDAD <span aria-hidden="true">→</span></span>
               </div>
             </div>
-          </div>
-          <div class="home-area-band">
-            <h3 class="home-area-title">${htmlEscape(area.title)}</h3>
+            <div class="home-area-label">
+              <div class="home-area-label-left">
+                <span class="home-area-accent" aria-hidden="true"></span>
+                <h3 class="home-area-title">${htmlEscape(area.title)}</h3>
+              </div>
+              <span class="home-area-arrow" aria-hidden="true">→</span>
+            </div>
           </div>
         </article>
       `).join('');
@@ -2811,7 +2826,7 @@ document.addEventListener('DOMContentLoaded', () => {
     filterBar.innerHTML = tabs.map(tab => `
       <button type="button" class="gx-tab ${state.galleryFilter === tab.key ? 'active' : ''}" data-key="${tab.key}"
         role="tab" aria-selected="${state.galleryFilter === tab.key}" onclick="window.setGalleryFilter('${tab.key}')">
-        <span>${htmlEscape(tab.label)}</span><i class="gx-tab-count">${tab.count}</i>
+        <span>${htmlEscape(tab.label)}</span>
       </button>`).join('');
 
     container.innerHTML = `
@@ -3159,6 +3174,89 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  const REFUNDABLE_DEPOSIT_PLAN_IDS = [
+    'oficinas-privadas',
+    'oficina',
+    'equipo-metrohub-4',
+    'equipo-4',
+    'escritorio-fijo-oficina-privada',
+    'escritorio-oficina-privada',
+    'espacio-compartido-fijo',
+    'espacio-compartido',
+    'equipo-metrohub-6',
+    'equipo-6',
+    'equipo-metrohub-6-8',
+    'fijo'
+  ];
+
+  const PER_DESK_DEPOSIT_PLAN_IDS = [
+    'espacio-compartido-fijo',
+    'espacio-compartido',
+    'escritorio-fijo-oficina-privada',
+    'escritorio-oficina-privada'
+  ];
+
+  /**
+   * Calcula el monto del depósito en garantía reembolsable (1 mes base, sin IVA).
+   * Aplica únicamente a Oficinas Privadas y Escritorios Fijos.
+   */
+  function getRefundableDepositAmount(source = state.booking) {
+    if (!source) return 0;
+    const planId = source.selectedPlanId || source.plan_id || null;
+    if (!planId || !REFUNDABLE_DEPOSIT_PLAN_IDS.includes(planId)) return 0;
+    const plan = db.getPlan(planId);
+    if (!plan) return 0;
+
+    const unitId = source.selectedUnitId || source.unit_id || (source.details_json && source.details_json.unit_id) || null;
+    const unit = unitId ? db.getPhysicalUnit(unitId) : null;
+    let baseMonthly = Number(plan.precio || 0);
+    if ((planId === 'oficinas-privadas' || planId === 'oficina') && unit && unit.monthly_price != null) {
+      baseMonthly = Number(unit.monthly_price);
+    }
+    if (!Number.isFinite(baseMonthly) || baseMonthly <= 0) return 0;
+
+    if (PER_DESK_DEPOSIT_PLAN_IDS.includes(planId)) {
+      const desks = Math.max(
+        Number(
+          source.desksCount != null
+            ? source.desksCount
+            : (source.desks_count != null
+              ? source.desks_count
+              : (source.details_json && source.details_json.desks_count))
+        ) || 1,
+        1
+      );
+      return Math.round(baseMonthly * desks * 100) / 100;
+    }
+
+    return Math.round(baseMonthly * 100) / 100;
+  }
+
+  function renderDepositDetailNoteHtml() {
+    return `
+      <p class="space-detail-deposit-note">
+        ⓘ Aplica depósito en garantía reembolsable equivalente a 1 mes del espacio al formalizar el alquiler.
+        <a href="#" onclick="window.openTermsModal(); return false;">Ver términos</a>
+      </p>
+    `;
+  }
+
+  function renderRefundableDepositBlock(amount, options = {}) {
+    if (!amount || amount <= 0) return '';
+    const extraClass = options.confirmation ? ' is-confirmation' : '';
+    return `
+      <div class="refundable-deposit-box${extraClass}" role="note" aria-label="Depósito en garantía reembolsable">
+        <div class="refundable-deposit-row">
+          <span class="refundable-deposit-label">Depósito en garantía (reembolsable)</span>
+          <strong class="refundable-deposit-amount">$${Number(amount).toFixed(2)} USD</strong>
+        </div>
+        <p class="refundable-deposit-note">
+          Se entrega al formalizar el alquiler (no incluye IVA) y se reembolsa al finalizar si el espacio se devuelve en condiciones óptimas y sin deterioros.
+        </p>
+      </div>
+    `;
+  }
+
   function renderRoomDetail(space) {
     const ivaPct = db.getSettings().iva_alicuota;
     const isMetropolis = space.id === 'gran-salon';
@@ -3290,17 +3388,21 @@ document.addEventListener('DOMContentLoaded', () => {
               const listItems = (plan.beneficios || plan.benefits || []).length
                 ? (plan.beneficios || plan.benefits)
                 : [plan.frecuencia, plan.espacio, plan.horas_sala].filter(Boolean);
+              const isChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === plan.id);
               return `
                 <article class="area-social-plan-card is-clickable-card" role="link" tabindex="0"
                   onclick="window.startBookingPlan('${htmlEscape(plan.id)}', 'area-social')"
                   onkeydown="window.handleCatalogCardKeydown(event)">
                   <div class="area-social-plan-head">
                     <h3>${htmlEscape(plan.nombre)}</h3>
-                    <span class="area-social-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
+                    <div class="plan-head-badges">
+                      ${isChosen ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
+                      <span class="area-social-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
+                    </div>
                   </div>
                   <p class="area-social-plan-price">$${Number(plan.precio || 0).toFixed(0)} <span>/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'} + IVA</span></p>
                   <ul>${listItems.map(item => `<li>${getIcon('check', 16)} ${htmlEscape(item)}</li>`).join('')}</ul>
-                  <span class="area-social-plan-link">Elegir modalidad <span aria-hidden="true">→</span></span>
+                  <span class="area-social-plan-link">${isChosen ? 'Consultar disponibilidad' : 'Elegir modalidad'} <span class="modality-arrow" aria-hidden="true">→</span></span>
                 </article>
               `;
             }).join('')}
@@ -3370,19 +3472,45 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function getDetailBackLabel() {
-    return state.detailReturnView === 'gallery' ? '← Volver a Galería' : '← Volver a espacios';
+    if (state.detailReturnView === 'gallery') return '← Volver a Galería';
+    if (state.detailReturnView === 'home-plans') return '← Volver a planes';
+    return '← Volver a espacios';
   }
 
   function renderOfficeCatalog() {
-    const units = getOfficialOfficeUnits(true);
+    const rawUnits = getOfficialOfficeUnits(true);
+    const pending = state.pendingPlanContext;
+    const isMixedPlanFilter = Boolean(pending && (pending.planId === 'escritorio-fijo-oficina-privada' || pending.planId === 'equipo-metrohub-4'));
+    const units = isMixedPlanFilter
+      ? [...rawUnits].sort((a, b) => {
+          const ac = Boolean(a.supports_fixed_desk && a.supports_team_4_plan);
+          const bc = Boolean(b.supports_fixed_desk && b.supports_team_4_plan);
+          return ac === bc ? 0 : (ac ? -1 : 1);
+        })
+      : rawUnits;
+
+    const planContextBannerHtml = pending && (isMixedPlanFilter || pending.planId === 'oficinas-privadas') ? `
+      <div class="plan-context-banner" role="status">
+        <span class="plan-context-dot" aria-hidden="true"></span>
+        <div>
+          <strong>Plan seleccionado: ${htmlEscape(pending.planName)}</strong>
+          <span>${isMixedPlanFilter
+            ? 'Elige la oficina compatible donde deseas aplicar este plan para ver fotos y disponibilidad.'
+            : 'Explora las fotos reales y elige la oficina privada que prefieras para consultar disponibilidad.'}</span>
+        </div>
+      </div>
+    ` : '';
+
     return `
       <div class="office-catalog-back-row">
         <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button>
       </div>
+      ${planContextBannerHtml}
       <div class="office-catalog-heading brand-bar-left">
         <span class="section-tag">OFICINAS PRIVADAS CERRADAS</span>
         <h1 class="space-detail-title">Oficinas Privadas</h1>
         <p class="space-detail-description">${units.length} oficinas privadas con precio oficial individual, acceso L–S, huella biométrica, 50 impresiones, branding de empresa y 10h de sala abonadas (Beijing y Londres). <em>*Nuestros precios no incluyen IVA (16%)*</em></p>
+        ${renderDepositDetailNoteHtml()}
       </div>
       <div class="office-catalog-grid">
         ${units.map(unit => {
@@ -3390,20 +3518,24 @@ document.addEventListener('DOMContentLoaded', () => {
           const descText = getOfficeDynamicDescription(unit);
           const unitPrice = Number(unit.monthly_price || 550);
           const isMixed = Boolean(unit.supports_fixed_desk && unit.supports_team_4_plan);
+          const isCompatible = isMixedPlanFilter && isMixed;
+          const isOtherOffice = isMixedPlanFilter && !isMixed;
           return `
-            <article class="office-card" role="link" tabindex="0" onclick="window.openSpaceDetail('office-detail','${htmlEscape(unit.id)}')" onkeydown="window.handleCatalogCardKeydown(event)">
+            <article class="office-card ${isCompatible ? 'is-plan-compatible' : ''} ${isOtherOffice ? 'is-plan-other' : ''}" role="link" tabindex="0" onclick="window.openSpaceDetail('office-detail','${htmlEscape(unit.id)}', { preservePlanContext: true })" onkeydown="window.handleCatalogCardKeydown(event)">
               <img src="${htmlEscape(getOfficePhotoSet(unit)[0])}" alt="${htmlEscape(unit.nombre)}" loading="lazy" />
               <div class="office-card-body">
                 <div class="office-card-heading">
                   <h2>${htmlEscape(unit.nombre)}</h2>
-                  <span class="office-status ${isMixed ? 'is-mixed' : ''}">${isMixed ? 'Completa o escritorios fijos' : 'Alquiler completo'}</span>
+                  ${isCompatible
+                    ? '<span class="plan-chosen-badge">Compatible con tu plan</span>'
+                    : `<span class="office-status ${isMixed ? 'is-mixed' : ''}">${isMixed ? 'Completa o escritorios fijos' : 'Alquiler completo'}</span>`}
                 </div>
                 <p>${htmlEscape(descText)}</p>
                 <div class="office-card-meta">
                   <span>${htmlEscape(capLabel)}${isMixed ? ` · ${Number(unit.total_desks || 4)} escritorios` : ''}</span>
                   <strong>$${unitPrice.toLocaleString('en-US')}/mes + IVA</strong>
                 </div>
-                <span class="space-card-view-link">${isMixed ? 'Ver modalidades y disponibilidad' : 'Ver oficina y disponibilidad'} →</span>
+                <span class="space-card-view-link">${isCompatible ? 'Ver fotos y consultar disponibilidad' : (isMixed ? 'Ver modalidades y disponibilidad' : 'Ver oficina y disponibilidad')} →</span>
               </div>
             </article>
           `;
@@ -3445,7 +3577,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ];
       return `
         <div class="detail-view-header">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog')">← Volver a oficinas</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog', null, { preservePlanContext: true })">← Volver a oficinas</button>
         </div>
         <div class="space-detail-layout">
           ${renderSpaceGallery(getOfficePhotoSet(unit), unit.nombre, { capacity: capLabel, category: 'Oficinas Privadas' })}
@@ -3462,6 +3594,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <h2>Beneficios incluidos</h2>
               <div class="space-detail-amenities">${included.map(item => `<span>${getIcon('check', 16)} ${htmlEscape(item)}</span>`).join('')}</div>
               <p class="space-detail-rate-note">*Nuestros precios no incluyen IVA (16%)*</p>
+              ${renderDepositDetailNoteHtml()}
             </div>
             <button type="button" class="btn btn-primary btn-lg space-detail-cta" onclick="window.startBookingOffice('${htmlEscape(unit.id)}', 'full')">Consultar disponibilidad →</button>
           </div>
@@ -3469,42 +3602,41 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }
 
-    const activeMod = ['fixed_desk', 'team_4', 'full'].includes(state.booking.officeModality)
-      ? state.booking.officeModality
-      : 'full';
     const deskPrice = deskPlan && deskPlan.precio != null ? Number(deskPlan.precio) : 200;
     const team4Price = team4Plan && team4Plan.precio != null ? Number(team4Plan.precio) : 780;
 
     const options = [
       {
         key: 'fixed_desk',
-        tag: 'OPCIÓN A · POR ESCRITORIO',
+        tag: `1 a ${totalDesks} escritorios`,
         title: 'Escritorio Fijo en Oficina Privada',
-        price: `$${deskPrice}/escritorio/mes`,
-        note: 'Alquilas únicamente tu escritorio fijo; es posible compartir la oficina con otros miembros.',
+        priceAmount: `$${deskPrice}`,
+        priceSuffix: '/ escritorio / mes + IVA',
+        note: 'Alquilas tu escritorio fijo; el espacio puede compartirse con otros miembros.',
         benefits: ['Acceso L–S', 'Wi-Fi e hidratación ilimitados', '30 impresiones/mes', '8h de sala/mes (Beijing/Londres)', 'Huella biométrica'],
-        ctaLabel: `Consultar escritorios disponibles en ${unit.nombre} →`
+        ctaLabel: 'Elegir escritorios'
       },
       {
         key: 'team_4',
-        tag: 'OPCIÓN B · PLAN EQUIPO 4 PERSONAS',
+        tag: '4 personas',
         title: 'Plan Equipo Metro-Hub – 4 Personas',
-        price: `$${team4Price}/mes`,
-        note: `Reservas los ${totalDesks} escritorios fijos de la oficina a un precio preferencial.`,
+        priceAmount: `$${team4Price}`,
+        priceSuffix: '/ mes + IVA',
+        note: `Reserva los ${totalDesks} escritorios fijos de la oficina a tarifa preferencial.`,
         benefits: [`Los ${totalDesks} escritorios fijos`, 'Acceso 4 personas L–S', '7h de sala/mes (Beijing/Londres)', 'Branding de la marca', 'Prioridad de reservas', 'Wi-Fi, hidratación y biométrico'],
-        ctaLabel: `Reservar Plan Equipo 4p en ${unit.nombre} →`
+        ctaLabel: 'Elegir Plan Equipo'
       },
       {
         key: 'full',
-        tag: 'OPCIÓN C · EXCLUSIVIDAD TOTAL',
+        tag: 'Uso exclusivo',
         title: 'Oficina Completa',
-        price: `$${unitPrice.toLocaleString('en-US')}/mes`,
-        note: 'A diferencia del Plan Equipo (enfocado en 4 escritorios fijos), al alquilar la oficina completa a su tarifa oficial tienes libertad total y exclusividad absoluta sobre el espacio como tu propia oficina.',
+        priceAmount: `$${unitPrice.toLocaleString('en-US')}`,
+        priceSuffix: '/ mes + IVA',
+        note: 'Uso exclusivo y libertad total sobre toda la oficina a tu medida.',
         benefits: ['Uso exclusivo y libertad total', 'Acceso L–S', '50 impresiones/mes', '10h de sala/mes (Beijing/Londres)', 'Branding de la empresa', 'Wi-Fi, hidratación y biométrico'],
-        ctaLabel: `Reservar ${unit.nombre} completa →`
+        ctaLabel: 'Elegir oficina completa'
       }
     ];
-    const selectedOpt = options.find(o => o.key === activeMod) || options[2];
 
     return `
       <div class="detail-view-header">
@@ -3526,40 +3658,35 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
 
       <section class="office-mixed-options-section">
-        <header class="section-header" style="text-align:left; margin-bottom:1rem;">
+        <header class="section-header" style="text-align:left; margin-bottom:1.25rem;">
           <span class="section-tag">3 MODALIDADES TRANSPARENTES EN ${htmlEscape(unit.nombre.toUpperCase())}</span>
           <h2 class="section-title" style="font-size:1.35rem;">Elige cómo deseas alquilar ${htmlEscape(unit.nombre)}</h2>
         </header>
-        <div class="office-mixed-options-grid" role="radiogroup" aria-label="Opciones de alquiler en ${htmlEscape(unit.nombre)}">
+        <div class="area-social-plan-grid">
           ${options.map(opt => {
-            const active = opt.key === activeMod;
+            const isChosenOpt = Boolean(state.pendingPlanContext && state.pendingPlanContext.modality === opt.key);
             return `
-              <div class="office-mixed-option-card ${active ? 'is-selected' : ''}" role="radio" aria-checked="${active}" tabindex="0"
-                onclick="window.selectOfficeDetailModality('${htmlEscape(unit.id)}', '${opt.key}')"
+              <article class="area-social-plan-card is-clickable-card" role="link" tabindex="0"
+                onclick="window.startBookingOffice('${htmlEscape(unit.id)}', '${opt.key}')"
                 onkeydown="window.handleCatalogCardKeydown(event)">
-                <div class="office-mixed-option-head">
-                  <span class="office-mixed-tag">${htmlEscape(opt.tag)}</span>
-                  <span class="selection-radio" aria-hidden="true"></span>
+                <div class="area-social-plan-head">
+                  <h3>${htmlEscape(opt.title)}</h3>
+                  <div class="plan-head-badges">
+                    ${isChosenOpt ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
+                    <span class="area-social-plan-tag">${htmlEscape(opt.tag)}</span>
+                  </div>
                 </div>
-                <h3>${htmlEscape(opt.title)}</h3>
-                <p class="office-mixed-price">${htmlEscape(opt.price)} <span>+ IVA</span></p>
-                <p class="office-mixed-note">${htmlEscape(opt.note)}</p>
-                <ul class="office-mixed-benefits">
-                  ${opt.benefits.map(b => `<li>${getIcon('check', 15)} ${htmlEscape(b)}</li>`).join('')}
+                <p class="area-social-plan-price">${htmlEscape(opt.priceAmount)} <span>${htmlEscape(opt.priceSuffix)}</span></p>
+                <p class="area-social-plan-desc">${htmlEscape(opt.note)}</p>
+                <ul>
+                  ${opt.benefits.map(b => `<li>${getIcon('check', 16)} ${htmlEscape(b)}</li>`).join('')}
                 </ul>
-              </div>
+                <span class="area-social-plan-link">${htmlEscape(opt.ctaLabel)} <span class="modality-arrow" aria-hidden="true">→</span></span>
+              </article>
             `;
           }).join('')}
         </div>
-        <div class="office-mixed-cta-bar">
-          <div>
-            <strong>Modalidad seleccionada: ${htmlEscape(selectedOpt.title)}</strong>
-            <span>${htmlEscape(selectedOpt.price)} + IVA</span>
-          </div>
-          <button type="button" class="btn btn-primary btn-lg" onclick="window.startBookingOffice('${htmlEscape(unit.id)}', '${selectedOpt.key}')">
-            ${htmlEscape(selectedOpt.ctaLabel)}
-          </button>
-        </div>
+        ${renderDepositDetailNoteHtml()}
       </section>
     `;
   }
@@ -3614,7 +3741,10 @@ document.addEventListener('DOMContentLoaded', () => {
             onkeydown="window.handleCatalogCardKeydown(event)">
             <div class="area-social-plan-head">
               <h3>Escritorio Fijo – Espacio Compartido</h3>
-              <span class="area-social-plan-tag">1 a ${totalDesks} escritorios</span>
+              <div class="plan-head-badges">
+                ${state.pendingPlanContext && state.pendingPlanContext.planId === 'espacio-compartido-fijo' ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
+                <span class="area-social-plan-tag">1 a ${totalDesks} escritorios</span>
+              </div>
             </div>
             <p class="area-social-plan-price">$${deskPrice} <span>/ escritorio / mes + IVA</span></p>
             <ul>
@@ -3623,7 +3753,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <li>${getIcon('check', 16)} 4h de sala/mes por escritorio (Beijing/Londres)</li>
               <li>${getIcon('check', 16)} Elige de 1 hasta ${totalDesks} escritorios según disponibilidad</li>
             </ul>
-            <span class="area-social-plan-link">Elegir cantidad y fechas <span aria-hidden="true">→</span></span>
+            <span class="area-social-plan-link">Elegir cantidad y fechas <span class="modality-arrow" aria-hidden="true">→</span></span>
           </article>
 
           <article class="area-social-plan-card is-clickable-card" role="link" tabindex="0"
@@ -3631,7 +3761,10 @@ document.addEventListener('DOMContentLoaded', () => {
             onkeydown="window.handleCatalogCardKeydown(event)">
             <div class="area-social-plan-head">
               <h3>Plan Equipo Metro-Hub – Hasta 6 Personas</h3>
-              <span class="area-social-plan-tag">Ahorro para equipos</span>
+              <div class="plan-head-badges">
+                ${state.pendingPlanContext && state.pendingPlanContext.planId === 'equipo-metrohub-6' ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
+                <span class="area-social-plan-tag">Ahorro para equipos</span>
+              </div>
             </div>
             <p class="area-social-plan-price">$${team6Price} <span>/ mes + IVA</span></p>
             <ul>
@@ -3640,8 +3773,11 @@ document.addEventListener('DOMContentLoaded', () => {
               <li>${getIcon('check', 16)} 9h de sala/mes (Beijing/Londres) + prioridad de reservas</li>
               <li>${getIcon('check', 16)} Branding de la marca, Wi-Fi e hidratación ilimitada</li>
             </ul>
-            <span class="area-social-plan-link">Consultar cupos para tu equipo <span aria-hidden="true">→</span></span>
+            <span class="area-social-plan-link">Consultar cupos para tu equipo <span class="modality-arrow" aria-hidden="true">→</span></span>
           </article>
+        </div>
+        <div class="shared-zone-deposit-wrap">
+          ${renderDepositDetailNoteHtml()}
         </div>
       </section>
     `;
@@ -3665,9 +3801,42 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  window.openSpaceDetail = function(type, id = null) {
+  window.openPlanVisualPreview = function(planId) {
+    const plan = db.getPlan(planId);
+    if (!plan) return;
+    const modality = plan.id === 'equipo-metrohub-4'
+      ? 'team_4'
+      : (plan.id === 'escritorio-fijo-oficina-privada' ? 'fixed_desk' : 'full');
+    state.pendingPlanContext = {
+      planId: plan.id,
+      planName: plan.nombre,
+      modality,
+      from: 'home-plans'
+    };
+    state.detailReturnView = 'home-plans';
+
+    if (AREA_SOCIAL_PLAN_IDS.includes(plan.id)) {
+      state.booking.areaSocialTab = 'coworking';
+      window.openSpaceDetail('space', 'area-social', { preservePlanContext: true });
+      return;
+    }
+    if (plan.id === 'espacio-compartido-fijo' || plan.id === 'equipo-metrohub-6') {
+      window.openSpaceDetail('fixed-desks', null, { preservePlanContext: true });
+      return;
+    }
+    if (plan.id === 'oficinas-privadas' || plan.id === 'escritorio-fijo-oficina-privada' || plan.id === 'equipo-metrohub-4') {
+      state.booking.officeModality = modality;
+      window.openSpaceDetail('office-catalog', null, { preservePlanContext: true });
+      return;
+    }
+    window.startBookingPlan(plan.id, 'home-plans');
+  };
+
+  window.openSpaceDetail = function(type, id = null, opts = {}) {
     if (type === 'spaces') {
-      if (state.detailReturnView === 'gallery') {
+      const returnView = state.detailReturnView;
+      state.pendingPlanContext = null;
+      if (returnView === 'gallery') {
         state.detailReturnView = 'home';
         const savedY = state._gxReturnScrollY;
         navigateTo('gallery');
@@ -3675,16 +3844,31 @@ document.addEventListener('DOMContentLoaded', () => {
           setTimeout(() => window.scrollTo({ top: savedY, behavior: 'auto' }), 60);
           setTimeout(() => window.scrollTo({ top: savedY, behavior: 'auto' }), 260);
         }
+      } else if (returnView === 'home-plans') {
+        state.detailReturnView = 'home';
+        navigateTo('home', 'section-plans');
       } else {
         navigateTo('home', 'section-spaces');
       }
       return;
     }
-    if (state.currentView === 'gallery') {
-      state.detailReturnView = 'gallery';
-      state._gxReturnScrollY = window.scrollY;
-    } else if (state.currentView !== 'space-detail') {
-      state.detailReturnView = 'home';
+    const preserveContext = Boolean(opts && opts.preservePlanContext);
+    if (!preserveContext) {
+      state.pendingPlanContext = null;
+      if (state.currentView === 'gallery') {
+        state.detailReturnView = 'gallery';
+        state._gxReturnScrollY = window.scrollY;
+      } else if (state.currentView !== 'space-detail') {
+        state.detailReturnView = 'home';
+      }
+    }
+    if (type === 'office-detail' && state.pendingPlanContext && state.pendingPlanContext.modality) {
+      const targetUnit = db.getPhysicalUnit(id);
+      if (targetUnit && targetUnit.supports_fixed_desk && targetUnit.supports_team_4_plan) {
+        state.booking.officeModality = state.pendingPlanContext.modality;
+      } else {
+        state.booking.officeModality = 'full';
+      }
     }
     state.spaceDetailType = type;
     state.selectedDetailSpaceId = type === 'space' ? id : null;
@@ -3899,7 +4083,9 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.flexExtraDayPassEnabled = false;
     state.booking.flexExtraDayPassDates = [];
     state.booking.flexExtraCalendarMonth = addMonthsToMonthKey(state.booking.monthlyRangeEndMonth, 1);
-    state.booking.extraRoom = { enabled: false, spaceId: 'beijing', selectedDate: initDate, daysMap: {}, peopleCount: 2 };
+    state.booking.extraRoom = { enabled: false, spaceId: 'beijing', selectedDate: initDate, calendarMonth: initDate.slice(0, 7), calendarOpen: false, daysMap: {}, peopleCount: 2 };
+    state.booking.lastExtraRoomFetchKey = '';
+    state.booking.isFetchingExtraRoom = false;
     state.booking.daysMap = {};
     state.booking.lastMonthlyFetchKey = '';
     state.booking.isFetchingMonthlyAvailability = false;
@@ -4513,7 +4699,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const isMainRoomMatch = !state.booking.selectedPlanId &&
         state.booking.selectedSpaceId === spaceId &&
         state.booking.selectedDate === dateStr;
-      const isExtraRoomMatch = state.booking.selectedPlanId === 'daypass' &&
+      const isExtraRoomMatch = (state.booking.selectedPlanId === 'daypass' || state.booking.selectedPlanId === 'day-pass') &&
         state.booking.extraRoom &&
         state.booking.extraRoom.enabled &&
         state.booking.extraRoom.spaceId === spaceId &&
@@ -4605,6 +4791,145 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('No se pudo consultar disponibilidad de escritorios:', err);
     });
   }
+
+  function ensureUnitRangesLoaded(fromDateStr, toDateStr) {
+    if (!fromDateStr || !toDateStr || !db.isSupabaseConfigured()) return;
+    const fetchKey = `ranges|${fromDateStr}|${toDateStr}`;
+    if (db.hasLoadedUnitOccupiedRanges(fromDateStr, toDateStr)) {
+      state.booking.lastUnitRangesFetchKey = fetchKey;
+      return;
+    }
+    if (state.booking.isFetchingUnitRanges || state.booking.lastUnitRangesFetchKey === fetchKey) return;
+    state.booking.isFetchingUnitRanges = true;
+    state.booking.lastUnitRangesFetchKey = fetchKey;
+    db.loadUnitOccupiedRanges(fromDateStr, toDateStr).then(() => {
+      state.booking.isFetchingUnitRanges = false;
+      if (state.currentView === 'booking' && state.booking.currentStep === 2) {
+        renderBookingFlow();
+      }
+    }).catch(err => {
+      state.booking.isFetchingUnitRanges = false;
+      console.warn('No se pudo cargar rangos de oficinas:', err);
+    });
+  }
+
+  function addDaysToIso(isoDate, deltaDays) {
+    const [y, m, d] = String(isoDate).split('-').map(Number);
+    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + (deltaDays || 0)));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function formatIsoShort(isoDate) {
+    const p = String(isoDate || '').split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}` : isoDate;
+  }
+
+  function formatIsoSlash(isoDate) {
+    const p = String(isoDate || '').split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : isoDate;
+  }
+
+  function getMonthDateBounds(monthKey) {
+    const [y, m] = String(monthKey).split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return {
+      firstDay: `${monthKey}-01`,
+      lastDay: `${monthKey}-${String(daysInMonth).padStart(2, '0')}`,
+      daysInMonth
+    };
+  }
+
+  function getOverlappingUnitRanges(unitRanges, startDate, endDate) {
+    return (unitRanges || []).filter(r => r && r.start && r.end && r.start <= endDate && r.end >= startDate);
+  }
+
+  function evaluateOfficeMonthOccupancy(unitRanges, monthKey, todayIso) {
+    const bounds = getMonthDateBounds(monthKey);
+    const mStart = monthKey === todayIso.slice(0, 7) && todayIso > bounds.firstDay ? todayIso : bounds.firstDay;
+    const mEnd = bounds.lastDay;
+    const overlaps = getOverlappingUnitRanges(unitRanges, mStart, mEnd);
+    if (!overlaps.length) return { status: 'free', label: 'Disponible', tooltip: '' };
+
+    let freeDays = 0;
+    let firstFreeDay = null;
+    let firstDayBlocked = false;
+    for (let cursor = mStart; cursor <= mEnd; cursor = addDaysToIso(cursor, 1)) {
+      const blocked = overlaps.some(r => cursor >= r.start && cursor <= r.end);
+      if (cursor === mStart) firstDayBlocked = blocked;
+      if (!blocked) {
+        freeDays++;
+        if (!firstFreeDay) firstFreeDay = cursor;
+      }
+    }
+    const tooltip = overlaps.map(r => `Ocupada del ${formatIsoSlash(r.start)} al ${formatIsoSlash(r.end)}`).join(' · ');
+    if (freeDays === 0) {
+      return { status: 'full', label: 'Ocupada', tooltip };
+    }
+    if (firstDayBlocked && firstFreeDay) {
+      return { status: 'partial', label: `Libre desde ${formatIsoShort(firstFreeDay)}`, tooltip, firstFreeDay };
+    }
+    return { status: 'partial', label: 'Ocupada parcial', tooltip, firstFreeDay };
+  }
+
+  function findNextFreeStartDate(unitRanges, durationMonths, fromIso, maxWindowEndIso) {
+    if (!unitRanges || !unitRanges.length) return fromIso;
+    let candidate = fromIso;
+    let guard = 0;
+    while (candidate <= maxWindowEndIso && guard < 40) {
+      guard++;
+      const candEnd = db.computeMonthlyEndDate(candidate, durationMonths);
+      const overlaps = getOverlappingUnitRanges(unitRanges, candidate, candEnd);
+      if (!overlaps.length) return candidate;
+      const latestEnd = overlaps.reduce((acc, r) => (r.end > acc ? r.end : acc), overlaps[0].end);
+      const nextCand = addDaysToIso(latestEnd, 1);
+      if (nextCand <= candidate) break;
+      candidate = nextCand;
+    }
+    return null;
+  }
+
+  window.applyMonthlyQuickStartDate = function(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return;
+    const currentMonth = monthKeyFromDate(getCaracasDate());
+    const maxMonth = addMonthsToMonthKey(currentMonth, 11);
+    const targetMonth = isoDate.slice(0, 7);
+    if (targetMonth < currentMonth || targetMonth > maxMonth) return;
+    const targetDay = Number(isoDate.slice(8, 10)) || 1;
+    const desiredDur = Math.max(Number(state.booking.durationMonths || 1), 1);
+    let endMonth = addMonthsToMonthKey(targetMonth, desiredDur - 1);
+    if (endMonth > maxMonth) endMonth = maxMonth;
+
+    state.booking.monthlyRangeStartMonth = targetMonth;
+    state.booking.monthlyRangeEndMonth = endMonth;
+    state.booking.monthlyStartDay = targetDay;
+    state.booking.durationMonths = monthDistance(targetMonth, endMonth) + 1;
+    updateMonthlySelectedDate();
+    state.booking.lastMonthlyFetchKey = '';
+    state.booking.lastDeskFetchKey = '';
+    state.booking.lastSocialFetchKey = '';
+    renderBookingFlow();
+  };
+
+  window.openOfficePhotosLightbox = function(unitId) {
+    const unit = db.getPhysicalUnit(unitId);
+    if (!unit) return;
+    const photos = getOfficePhotoSet(unit);
+    if (!photos.length) return;
+    const cap = formatOfficeCapacityRange(unit);
+    const desc = getOfficeDynamicDescription(unit);
+    const items = photos.map((src, i) => ({
+      src,
+      title: photos.length > 1 ? `${unit.nombre} · Foto ${i + 1}` : unit.nombre,
+      spaceName: unit.nombre,
+      description: desc,
+      capacity: cap,
+      categoryLabel: 'Oficinas Privadas',
+      navType: null,
+      navId: null
+    }));
+    state.lightbox = { open: true, items, index: 0 };
+    renderLightboxModal();
+  };
 
   function collectSocialEventsList(socialStatus, filterDates = null) {
     const daysObj = (socialStatus && socialStatus.days) || {};
@@ -4713,36 +5038,30 @@ document.addEventListener('DOMContentLoaded', () => {
     ` : '';
 
     const extraHoursCount = Object.values(extra.daysMap || {}).reduce((s, h) => s + (h ? h.length : 0), 0);
+    const extraCalendarMonth = extra.calendarMonth || (extra.selectedDate ? extra.selectedDate.slice(0, 7) : activeMonthKey);
+    extra.calendarMonth = extraCalendarMonth;
 
-    const extraRoomSection = extra.enabled ? `
-      <div class="daypass-extra-room-box">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-          <strong style="font-size: 0.95rem;">Alquiler adicional de sala aparte (tarifa regular por hora)</strong>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleDayPassExtraRoom(false)">Quitar sala adicional</button>
+    // Ventana única para cargar ocupación real de las 4 salas (cubre días Day Pass + mes visible)
+    const extraBounds = getMonthBounds(extraCalendarMonth);
+    const allInterestingDates = [extraBounds.start, extraBounds.end, extra.selectedDate, ...(state.booking.dayPassDates || [])].filter(Boolean).sort();
+    const extraFetchFrom = allInterestingDates[0] || extraBounds.start;
+    const extraFetchTo = allInterestingDates[allInterestingDates.length - 1] || extraBounds.end;
+    const extraWindowKey = `extra|${extraFetchFrom}|${extraFetchTo}`;
+
+    const extraRoomSection = extra.enabled
+      ? renderDayPassExtraRoomBox(extra, eligibleExtraSpaces, extraSpace, extraWindowKey)
+      : `
+        <div>
+          <button type="button" class="btn btn-secondary" onclick="window.toggleDayPassExtraRoom(true)">
+            + Añadir alquiler de sala aparte (+$)
+          </button>
         </div>
-        <div class="form-grid two-cols">
-          <div class="form-group">
-            <label class="form-label" for="extra-room-select">Sala de reuniones</label>
-            <select class="form-control" id="extra-room-select" onchange="window.changeExtraRoomSpace(this.value)">
-              ${eligibleExtraSpaces.map(sp => `<option value="${htmlEscape(sp.id)}" ${sp.id === extra.spaceId ? 'selected' : ''}>${htmlEscape(sp.nombre)} (Máx. ${sp.cap_maxima} pers.)</option>`).join('')}
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="extra-room-date">Fecha de uso de la sala</label>
-            <input class="form-control" id="extra-room-date" type="date" min="${getCaracasDate()}" max="${addOneYear(getCaracasDate())}" value="${htmlEscape(extra.selectedDate)}" onchange="window.changeExtraRoomDate(this.value)" />
-          </div>
-        </div>
-        <div class="hours-blocks-grid">
-          ${renderExtraRoomHourBlocks(extra.spaceId, extra.selectedDate, extra.daysMap[extra.selectedDate] || [])}
-        </div>
-      </div>
-    ` : `
-      <div>
-        <button type="button" class="btn btn-secondary" onclick="window.toggleDayPassExtraRoom(true)">
-          + Añadir alquiler de sala aparte (+$)
-        </button>
-      </div>
-    `;
+      `;
+
+    const extraBreakdownDays = (extra.enabled && quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown))
+      ? quote.extraRoomQuote.daysBreakdown
+      : [];
+    const hasExtraRoomHours = extra.enabled && extraHoursCount > 0;
 
     const sidebarHtml = `
       <div class="selection-sidebar-header">
@@ -4750,18 +5069,21 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
       <div class="selection-detail-item">
         <span class="selection-detail-label">Modalidad:</span>
-        <span class="selection-detail-val">Day Pass · Área Social<small class="selection-capacity-summary">Puestos flexibles (sin sala incluida)</small></span>
+        <span class="selection-detail-val">Day Pass · Área Social<small class="selection-capacity-summary">${hasExtraRoomHours ? 'Puestos flexibles + sala adicional' : 'Puestos flexibles (sin sala incluida)'}</small></span>
       </div>
       <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
         <span class="selection-detail-label">Días seleccionados (${quote.daysCount}):</span>
         <div style="font-size: 0.78rem; color: var(--color-neutral-dark); margin-top: 2px;">
-          ${state.booking.dayPassDates.slice().sort().join(', ')}
+          ${state.booking.dayPassDates.slice().sort().join(', ') || 'Ninguno aún'}
         </div>
       </div>
-      ${extra.enabled && extraHoursCount > 0 ? `
-        <div class="selection-detail-item">
-          <span class="selection-detail-label">Sala aparte:</span>
-          <span class="selection-detail-val">${htmlEscape(extraSpace.nombre)} (${extraHoursCount} h)</span>
+      ${hasExtraRoomHours && extraSpace ? `
+        <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
+          <span class="selection-detail-label">Sala adicional:</span>
+          <span class="selection-detail-val" style="text-align:left;">
+            ${htmlEscape(extraSpace.nombre)} (${extraHoursCount} ${extraHoursCount === 1 ? 'hora' : 'horas'})
+            <small class="selection-capacity-summary">${extraBreakdownDays.map(d => `${formatIsoShort(d.date)} · ${d.hours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')}`).join(' · ')}</small>
+          </span>
         </div>
       ` : ''}
       ${showFlexComparison ? `
@@ -4777,15 +5099,24 @@ document.addEventListener('DOMContentLoaded', () => {
       ` : ''}
       <div class="selection-price-box">
         <div class="selection-price-line">
-          <span>Day Pass (${quote.daysCount} × $${quote.unitPrice}):</span>
+          <span>Day Pass (${quote.daysCount} × $${quote.unitPrice.toFixed(2)}):</span>
           <span>$${quote.dayPassSubtotal.toFixed(2)}</span>
         </div>
-        ${quote.extraRoomSubtotal > 0 ? `
-          <div class="selection-price-line">
-            <span>Alquiler sala aparte:</span>
-            <span>+$${quote.extraRoomSubtotal.toFixed(2)}</span>
-          </div>
-        ` : ''}
+        ${hasExtraRoomHours && quote.extraRoomSubtotal > 0 ? (
+          extraBreakdownDays.length
+            ? extraBreakdownDays.map(d => `
+                <div class="selection-price-line">
+                  <span>${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? ' · T. plana' : (d.offerApplied ? ' · Desc.' : '')}):</span>
+                  <span>$${Number(d.daySubtotal || 0).toFixed(2)}</span>
+                </div>
+              `).join('')
+            : `
+                <div class="selection-price-line">
+                  <span>${htmlEscape(extraSpace ? extraSpace.nombre : 'Sala adicional')} (${extraHoursCount}h):</span>
+                  <span>$${quote.extraRoomSubtotal.toFixed(2)}</span>
+                </div>
+              `
+        ) : ''}
         <div class="selection-price-line">
           <span>IVA (${quote.ivaAlicuota}%):</span>
           <span>+$${quote.ivaMonto.toFixed(2)}</span>
@@ -4857,6 +5188,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     ensureSocialAreaStatusLoaded(monthStart, monthEnd);
+    if (extra.enabled) {
+      ensureExtraRoomOccupancyLoaded(extraFetchFrom, extraFetchTo);
+    }
     if (extra.enabled && extraSpace && extra.selectedDate) {
       ensureRoomSlotsLoaded(extraSpace.id, extra.selectedDate, container);
     }
@@ -4908,13 +5242,18 @@ document.addEventListener('DOMContentLoaded', () => {
           </button>
         `;
       } else {
+        const subContent = isPastOrFuture
+          ? ''
+          : (isOpen
+            ? (isSelected ? '<small>Incluido</small>' : '<small>Agregar</small>')
+            : '<small>Cerrado</small>');
         calendarCells += `
           <button type="button"
             class="daypass-calendar-day ${isSelected ? 'is-selected' : ''} ${!isOpen ? 'is-closed' : ''}"
             ${isOpen ? `onclick="window.toggleFlexExtraDayPassDate('${dateKey}')"` : 'disabled'}
             aria-label="${dateKey}${isSelected ? ', día adicional incluido' : ''}${!isOpen ? ', cerrado' : ''}">
             <span>${day}</span>
-            <small>${isPastOrFuture ? 'Fuera de rango' : (isOpen ? (isSelected ? 'Incluido' : 'Agregar') : 'Cerrado')}</small>
+            ${subContent}
           </button>
         `;
       }
@@ -5079,10 +5418,21 @@ document.addEventListener('DOMContentLoaded', () => {
         : `Incluye ${totalCreditedHours} horas de sala acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses) para usar en Sala Beijing o Sala Londres durante todo el período (${formatDateRange(startDate, endDate)}).`)
       : null;
 
-    const currentMonth = monthKeyFromDate(getCaracasDate());
+    const todayIso = getCaracasDate();
+    const currentMonth = monthKeyFromDate(todayIso);
     const maxMonth = addMonthsToMonthKey(currentMonth, 11);
+    const windowFrom = `${currentMonth}-01`;
+    const windowTo = getMonthDateBounds(maxMonth).lastDay;
+    const allUnitRanges = isOfficePlan ? db.getCachedUnitOccupiedRanges(windowFrom, windowTo) : {};
+    const selectedOfficeRanges = (isOfficePlan && selectedOffice) ? (allUnitRanges[selectedOffice.id] || []) : [];
+    const overlappingRanges = (isOfficePlan && selectedOffice) ? getOverlappingUnitRanges(selectedOfficeRanges, startDate, endDate) : [];
+    const nextFreeDate = (isOfficePlan && selectedOffice && !isOfficeFixedDesk)
+      ? findNextFreeStartDate(selectedOfficeRanges, durationMonths, todayIso, windowTo)
+      : null;
+
     const monthOptions = Array.from({ length: 12 }, (_, index) => addMonthsToMonthKey(currentMonth, index));
     const startDayOptions = getMonthlyStartDayOptions(startMonth);
+    const showMonthOccupancy = Boolean(isOfficePlan && selectedOffice && !isOfficeFixedDesk);
     const monthlyCalendarHtml = `
       <div class="monthly-calendar">
         <div class="monthly-calendar-header">
@@ -5097,17 +5447,33 @@ document.addEventListener('DOMContentLoaded', () => {
             const inRange = monthKey >= startMonth && monthKey <= endMonth;
             const isStart = monthKey === startMonth;
             const isEnd = monthKey === endMonth;
-            const status = isStart || isEnd ? 'month-start-end' : (inRange ? 'month-intermediate' : 'month-available');
-            const label = isStart && isEnd ? 'Inicio y fin' : (isStart ? 'Inicio' : (isEnd ? 'Fin' : (inRange ? 'Incluido' : 'Disponible')));
+            const occ = showMonthOccupancy
+              ? evaluateOfficeMonthOccupancy(selectedOfficeRanges, monthKey, todayIso)
+              : { status: 'free', label: 'Disponible', tooltip: '' };
+            const selClass = isStart || isEnd ? 'month-start-end' : (inRange ? 'month-intermediate' : 'month-available');
+            const occClass = occ.status === 'full' ? 'month-occupied-full' : (occ.status === 'partial' ? 'month-occupied-partial' : '');
+            const baseLabel = isStart && isEnd ? 'Inicio y fin' : (isStart ? 'Inicio' : (isEnd ? 'Fin' : (inRange ? 'Incluido' : 'Disponible')));
+            const label = occ.status === 'full'
+              ? 'Ocupada'
+              : (occ.status === 'partial' ? occ.label : baseLabel);
+            const titleAttr = occ.tooltip ? ` title="${htmlEscape(occ.tooltip)}"` : '';
             return `
-              <button type="button" class="month-calendar-cell ${status}" onclick="window.selectMonthlyMonth('${monthKey}')"
-                aria-label="${formatMonthLabel(monthKey)}: ${label}" aria-pressed="${inRange}">
+              <button type="button" class="month-calendar-cell ${selClass} ${occClass}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
+                aria-label="${formatMonthLabel(monthKey)}: ${htmlEscape(label)}" aria-pressed="${inRange}">
                 <span class="month-calendar-name">${formatMonthLabel(monthKey)}</span>
-                <span class="month-calendar-status">${label}</span>
+                <span class="month-calendar-status">${htmlEscape(label)}</span>
               </button>
             `;
           }).join('')}
         </div>
+        ${showMonthOccupancy ? `
+          <div class="monthly-calendar-legend" aria-label="Leyenda de disponibilidad mensual">
+            <span><i class="leg-dot is-free"></i>Disponible</span>
+            <span><i class="leg-dot is-partial"></i>Parcialmente ocupada</span>
+            <span><i class="leg-dot is-full"></i>Ocupada</span>
+            <span><i class="leg-dot is-selected"></i>Seleccionado</span>
+          </div>
+        ` : ''}
         <div class="monthly-start-day-control">
           <label for="monthly-start-day">Día exacto de inicio</label>
           <select id="monthly-start-day" class="form-control" onchange="window.setMonthlyStartDay(this.value)">
@@ -5221,9 +5587,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- BLOQUE OFICINAS PRIVADAS (6 OFICINAS + MODALIDAD MIXTA EN OFICINAS 10 Y 11) ---
     let officeBlockHtml = '';
+    const unitIsBusyForRange = (u) => {
+      if (!u) return false;
+      if (selectedOffice && u.id === selectedOffice.id && deskAvail) {
+        return isOfficeFixedDesk ? Number(deskAvail.available_desks || 0) <= 0 : !deskAvail.full_office_available;
+      }
+      if (isOfficeFixedDesk) return false;
+      return getOverlappingUnitRanges(allUnitRanges[u.id] || [], startDate, endDate).length > 0;
+    };
+
     if (isOfficePlan) {
       const officeSelectorHtml = `
-        <div>
+        <div class="office-selector-block">
           <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
             <strong style="font-size: 0.95rem;">${isFullOfficePlan ? 'Selecciona tu Oficina Privada:' : 'Elige la oficina (válido únicamente en Oficina 10 y Oficina 11):'}</strong>
           </div>
@@ -5231,19 +5606,28 @@ document.addEventListener('DOMContentLoaded', () => {
             ${eligibleOffices.map(u => {
               const isSelected = selectedOffice && u.id === selectedOffice.id;
               const uPrice = Number(u.monthly_price || 550);
+              const uThumb = getOfficePhotoSet(u)[0];
+              const uBusy = unitIsBusyForRange(u);
               return `
-                <button type="button"
-                  class="unit-slot-card is-available ${isSelected ? 'is-selected' : ''}"
-                  onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
-                  <div class="unit-slot-header">
-                    <span class="unit-slot-name">${htmlEscape(u.nombre)}</span>
-                    <span class="selection-radio" aria-hidden="true"></span>
+                <div role="button" tabindex="0"
+                  class="unit-slot-card unit-visual-card ${uBusy ? 'is-busy-card' : 'is-available'} ${isSelected ? 'is-selected' : ''}"
+                  onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')"
+                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.selectMonthlyUnit('${htmlEscape(u.id)}');}">
+                  <img class="unit-card-thumb" src="${htmlEscape(uThumb)}" alt="${htmlEscape(u.nombre)}" loading="lazy" />
+                  <div class="unit-card-content">
+                    <div class="unit-card-top-row">
+                      <span class="unit-slot-name">${htmlEscape(u.nombre)}</span>
+                      <span class="unit-avail-pill ${uBusy ? 'is-busy' : 'is-free'}">${uBusy ? 'Ocupada' : 'Libre'}</span>
+                    </div>
+                    <span class="unit-card-price">
+                      ${isFullOfficePlan ? `$${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
+                    </span>
+                    <div class="unit-card-bottom-row">
+                      <span class="unit-slot-meta">${htmlEscape(formatOfficeCapacityRange(u))}</span>
+                      <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openOfficePhotosLightbox('${htmlEscape(u.id)}')">Ver fotos</button>
+                    </div>
                   </div>
-                  <span class="unit-slot-status available">
-                    ${isFullOfficePlan ? `$${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
-                  </span>
-                  <span class="unit-slot-meta">${htmlEscape(formatOfficeCapacityRange(u))}</span>
-                </button>
+                </div>
               `;
             }).join('')}
           </div>
@@ -5255,7 +5639,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalD = Number(deskAvail.total_desks || selectedOffice.total_desks || 1);
         const availD = Number(deskAvail.available_desks || 0);
         const fullAvail = Boolean(deskAvail.full_office_available);
-        const otherMixedOffice = eligibleOffices.find(u => u.id !== selectedOffice.id && u.supports_fixed_desk);
 
         if (isOfficeFixedDesk) {
           const deskUnitPrice = Number(plan.precio || 200);
@@ -5286,13 +5669,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   Disponibles: ${availD} de ${totalD} escritorios
                 </span>
               </div>
-              ${availD === 0 ? `
-                <div class="auth-denied-box" style="margin-top:0.75rem;">
-                  <strong>Sin escritorios libres en ${htmlEscape(selectedOffice.nombre)}</strong>
-                  <p style="margin:0.25rem 0 0;">Todos los escritorios están ocupados para esas fechas.${otherMixedOffice ? ` Puedes verificar disponibilidad en ${htmlEscape(otherMixedOffice.nombre)}.` : ''}</p>
-                  ${otherMixedOffice ? `<button type="button" class="btn btn-outline btn-sm" style="margin-top:0.5rem;" onclick="window.selectMonthlyUnit('${htmlEscape(otherMixedOffice.id)}')">Probar en ${htmlEscape(otherMixedOffice.nombre)}</button>` : ''}
-                </div>
-              ` : `
+              ${availD > 0 ? `
                 <div class="desk-stepper-row">
                   <div>
                     <strong>Cantidad de escritorios en ${htmlEscape(selectedOffice.nombre)}</strong>
@@ -5304,7 +5681,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${availD})" ${activeDesksCount >= availD ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
                   </div>
                 </div>
-              `}
+              ` : ''}
             </div>
           `;
         } else if (isOfficeTeam4) {
@@ -5319,16 +5696,6 @@ document.addEventListener('DOMContentLoaded', () => {
                   ${fullAvail ? `${totalD} de ${totalD} escritorios libres` : `Solo ${availD} de ${totalD} libres`}
                 </span>
               </div>
-              ${!fullAvail ? `
-                <div class="auth-denied-box" style="margin-top:0.75rem;">
-                  <strong>No están disponibles los ${totalD} escritorios completos en ${htmlEscape(selectedOffice.nombre)}</strong>
-                  <p style="margin:0.25rem 0 0;">Quedan ${availD} escritorio(s) libre(s) en estas fechas. Puedes reservar escritorios individuales o probar en la otra oficina.</p>
-                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.65rem;">
-                    ${availD > 0 ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'fixed_desk')">Alquilar Escritorio Fijo ($200/mes)</button>` : ''}
-                    ${otherMixedOffice ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.selectMonthlyUnit('${htmlEscape(otherMixedOffice.id)}')">Cambiar a ${htmlEscape(otherMixedOffice.nombre)}</button>` : ''}
-                  </div>
-                </div>
-              ` : ''}
             </div>
           `;
         } else {
@@ -5343,12 +5710,6 @@ document.addEventListener('DOMContentLoaded', () => {
                   ${fullAvail ? 'Disponible todo el período' : 'Ocupada en estas fechas'}
                 </span>
               </div>
-              ${!fullAvail ? `
-                <div class="auth-denied-box" style="margin-top:0.75rem;">
-                  <strong>${htmlEscape(selectedOffice.nombre)} no está libre completa en este rango</strong>
-                  <p style="margin:0.25rem 0 0;">${selectedOffice.supports_fixed_desk && availD > 0 ? `Actualmente quedan ${availD} de ${totalD} escritorios fijos libres. ` : ''}Selecciona otra oficina disponible o cambia las fechas.</p>
-                </div>
-              ` : ''}
             </div>
           `;
         }
@@ -5358,11 +5719,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let canProceed = true;
-    let disabledReason = 'Continuar a cotización →';
+    let disabledReason = 'Fechas no disponibles';
     if (isSharedZonePlan) {
       if (!deskAvail || deskAvail.available_desks <= 0 || state.booking.desksCount <= 0) {
         canProceed = false;
-        disabledReason = 'Sin escritorios disponibles';
+        disabledReason = 'Fechas no disponibles';
       }
     } else if (isOfficePlan) {
       if (!selectedOffice || !deskAvail) {
@@ -5370,12 +5731,86 @@ document.addEventListener('DOMContentLoaded', () => {
         disabledReason = 'Elige una oficina';
       } else if (isOfficeFixedDesk && (deskAvail.available_desks <= 0 || state.booking.desksCount <= 0)) {
         canProceed = false;
-        disabledReason = 'Sin escritorios disponibles';
+        disabledReason = 'Fechas no disponibles';
       } else if ((isOfficeTeam4 || isFullOfficePlan) && !deskAvail.full_office_available) {
         canProceed = false;
-        disabledReason = 'Oficina no disponible completa';
+        disabledReason = 'Fechas no disponibles';
       }
     }
+
+    // --- AVISO PROTAGONISTA DE INDISPONIBILIDAD (ARRIBA, SIN SCROLL) ---
+    let officeUnavailableBannerHtml = '';
+    if (isOfficePlan && selectedOffice && deskAvail && !canProceed) {
+      const availD = Number(deskAvail.available_desks || 0);
+      const totalD = Number(deskAvail.total_desks || selectedOffice.total_desks || 1);
+      const freeOtherOffices = eligibleOffices.filter(u => u.id !== selectedOffice.id && !unitIsBusyForRange(u));
+      const rangeDetailText = overlappingRanges.length
+        ? `Reservada ${overlappingRanges.map(r => `del ${formatIsoSlash(r.start)} al ${formatIsoSlash(r.end)}`).join(', ')}`
+        : (isOfficeFixedDesk
+          ? `Todos los escritorios de ${selectedOffice.nombre} están ocupados en estas fechas`
+          : `Esta oficina ya tiene una reserva activa en el período seleccionado`);
+      const nextFreeCopy = nextFreeDate
+        ? ` · Próxima fecha libre: ${formatDateLong(nextFreeDate)}.`
+        : '.';
+      const bannerTitle = isOfficeFixedDesk
+        ? `Sin escritorios libres en ${selectedOffice.nombre}`
+        : `${selectedOffice.nombre} está ocupada en este período`;
+
+      officeUnavailableBannerHtml = `
+        <div class="office-unavail-banner" role="alert">
+          <div class="office-unavail-head">
+            <span class="office-unavail-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <line x1="9.5" y1="14.5" x2="14.5" y2="19.5"></line>
+                <line x1="14.5" y1="14.5" x2="9.5" y2="19.5"></line>
+              </svg>
+            </span>
+            <div class="office-unavail-copy">
+              <strong>${htmlEscape(bannerTitle)}</strong>
+              <p>${htmlEscape(rangeDetailText + nextFreeCopy)}${isOfficeTeam4 && availD > 0 ? ` (Quedan ${availD} de ${totalD} escritorios individuales libres).` : ''}</p>
+            </div>
+          </div>
+          ${(nextFreeDate || freeOtherOffices.length || (isOfficeTeam4 && availD > 0)) ? `
+            <div class="office-unavail-actions">
+              ${nextFreeDate ? `
+                <button type="button" class="btn-unavail-quick" onclick="window.applyMonthlyQuickStartDate('${nextFreeDate}')">
+                  Iniciar el ${htmlEscape(formatDateLong(nextFreeDate))} →
+                </button>
+              ` : ''}
+              ${(isOfficeTeam4 && availD > 0) ? `
+                <button type="button" class="btn-unavail-quick is-secondary" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'fixed_desk')">
+                  Alquilar Escritorio Fijo ($200/mes)
+                </button>
+              ` : ''}
+              ${freeOtherOffices.length ? `
+                <div class="unavail-alt-offices">
+                  <span>También libres en estas fechas:</span>
+                  <div class="unavail-alt-chips">
+                    ${freeOtherOffices.map(u => `
+                      <button type="button" class="unavail-alt-chip" onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
+                        ${htmlEscape(u.nombre)}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    const sidebarUnavailableNote = !canProceed
+      ? (overlappingRanges.length
+        ? `Esta oficina está ocupada del ${formatIsoSlash(overlappingRanges[0].start)} al ${formatIsoSlash(overlappingRanges[0].end)}.`
+        : (isOfficePlan && selectedOffice
+          ? `${selectedOffice.nombre} no está disponible en estas fechas.`
+          : 'Sin disponibilidad en las fechas seleccionadas.'))
+      : '';
 
     const monthRangeText = startMonth === endMonth
       ? formatMonthLabel(startMonth)
@@ -5445,7 +5880,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
         </div>
       </div>
-      <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${canProceed ? '' : 'disabled'}>
+      ${sidebarUnavailableNote ? `<p class="selection-unavailable-note">${htmlEscape(sidebarUnavailableNote)}</p>` : ''}
+      <button type="button" class="btn btn-primary selection-cta-btn ${canProceed ? '' : 'is-blocked'}" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${canProceed ? '' : 'disabled'}>
         ${canProceed ? 'Continuar a cotización →' : htmlEscape(disabledReason)}
       </button>
     `;
@@ -5463,6 +5899,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div class="availability-grid-layout">
           <div class="availability-main-col">
+            ${officeUnavailableBannerHtml}
+
             ${hoursPerMonth > 0 ? `
               <div class="daypass-strict-notice">
                 🎟️ <strong>Bolsa de Horas de Sala:</strong> ${htmlEscape(hoursCopy)}
@@ -5498,6 +5936,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileVal) mobileVal.textContent = `$${quote.total.toFixed(2)}`;
     if (mobileBtn) {
       mobileBtn.disabled = !canProceed;
+      mobileBtn.classList.toggle('is-blocked', !canProceed);
       mobileBtn.textContent = canProceed ? 'Continuar a cotización →' : disabledReason;
       mobileBtn.onclick = () => window.advanceStep();
     }
@@ -5506,6 +5945,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ensureDeskAvailabilityLoaded('shared_zone', 'espacio-compartido', startDate, endDate);
     } else if (isOfficePlan && selectedOffice) {
       ensureDeskAvailabilityLoaded('office', selectedOffice.id, startDate, endDate);
+      ensureUnitRangesLoaded(windowFrom, windowTo);
     } else if (isFreelancerFlex || isFreelancerPro) {
       ensureSocialAreaStatusLoaded(startDate, endDate);
     }
@@ -5673,13 +6113,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const dayEvents = (dayInfo && Array.isArray(dayInfo.events)) ? dayInfo.events : [];
       const hasEvent = dayEvents.length > 0;
       const isOpen = !isPastOrFuture && isBusinessOpen && !isFullCapacity;
-      const subLabel = isPastOrFuture
-        ? 'Fuera de rango'
+      const subContent = isPastOrFuture
+        ? ''
         : (!isBusinessOpen
-          ? 'Cerrado'
+          ? '<small>Cerrado</small>'
           : (isFullCapacity
-            ? 'Sin cupo'
-            : (isSelected ? 'Incluido' : 'Disponible')));
+            ? '<small>Sin cupo</small>'
+            : (isSelected ? '<small>Incluido</small>' : '')));
       calendarCells += `
         <button type="button"
           class="daypass-calendar-day ${isSelected ? 'is-selected' : ''} ${!isOpen ? 'is-closed' : ''} ${isFullCapacity ? 'is-full-capacity' : ''} ${hasEvent ? 'has-social-event' : ''}"
@@ -5687,7 +6127,7 @@ document.addEventListener('DOMContentLoaded', () => {
           aria-label="${dateKey}${isSelected ? ', seleccionado' : ''}${isFullCapacity ? ', sin cupo disponible' : (!isBusinessOpen ? ', cerrado' : '')}${hasEvent ? ', con evento programado en Área Social' : ''}">
           <span>${day}</span>
           ${hasEvent ? '<span class="calendar-event-badge">Evento</span>' : ''}
-          <small>${subLabel}</small>
+          ${subContent}
         </button>
       `;
     }
@@ -5748,12 +6188,396 @@ document.addEventListener('DOMContentLoaded', () => {
     renderBookingFlow();
   };
 
+  function ensureExtraRoomOccupancyLoaded(fromDate, toDate) {
+    if (!fromDate || !toDate || !db.isSupabaseConfigured()) return;
+    const fetchKey = `extra|${fromDate}|${toDate}`;
+    if (Object.prototype.hasOwnProperty.call(state.booking.extraRoomOccupancyCache, fetchKey)) {
+      state.booking.lastExtraRoomFetchKey = fetchKey;
+      return;
+    }
+    if (state.booking.isFetchingExtraRoom || state.booking.lastExtraRoomFetchKey === fetchKey) return;
+    state.booking.isFetchingExtraRoom = true;
+    state.booking.lastExtraRoomFetchKey = fetchKey;
+
+    db.fetchOccupiedSlots(null, fromDate, toDate).then(rows => {
+      const map = { beijing: {}, londres: {}, tokio: {}, berlin: {} };
+      (rows || []).forEach(row => {
+        if (!row || !row.space_id || !map[row.space_id] || !row.slot_date) return;
+        const dateKey = String(row.slot_date).slice(0, 10);
+        if (!map[row.space_id][dateKey]) map[row.space_id][dateKey] = [];
+        if (Array.isArray(row.occupied_hours)) {
+          row.occupied_hours.forEach(h => {
+            const num = Number(h);
+            if (!Number.isNaN(num) && !map[row.space_id][dateKey].includes(num)) {
+              map[row.space_id][dateKey].push(num);
+            }
+          });
+        }
+      });
+      Object.keys(map).forEach(sid => {
+        Object.keys(map[sid]).forEach(dk => {
+          map[sid][dk].sort((a, b) => a - b);
+          db.remoteOccupancy[`${sid}:${dk}`] = map[sid][dk];
+        });
+      });
+      state.booking.extraRoomOccupancyCache[fetchKey] = map;
+      state.booking.isFetchingExtraRoom = false;
+      if (state.currentView === 'booking' && state.booking.currentStep === 2 && state.booking.extraRoom.enabled) {
+        renderBookingFlow();
+      }
+    }).catch(err => {
+      state.booking.isFetchingExtraRoom = false;
+      console.warn('No se pudo cargar ocupación mensual de salas adicionales:', err);
+    });
+  }
+
+  function getExtraRoomOccupiedHours(spaceId, dateStr, windowKey) {
+    if (!spaceId || !dateStr) return [];
+    const cached = windowKey && state.booking.extraRoomOccupancyCache[windowKey];
+    if (cached && cached[spaceId]) {
+      return cached[spaceId][dateStr] || [];
+    }
+    return db.getOccupiedSlots(spaceId, dateStr) || [];
+  }
+
+  function getExtraRoomDayStats(spaceId, dateStr, windowKey) {
+    if (!dateStr || !db.isBusinessDayOpen(dateStr)) {
+      return { open: false, total: 0, occupied: [], free: 0, status: 'closed' };
+    }
+    const dayOfWeek = new Date(`${dateStr}T12:00:00`).getDay();
+    const hoursForDay = db.getBusinessHours().find(h => h.day === dayOfWeek);
+    if (!hoursForDay || !hoursForDay.abierto) {
+      return { open: false, total: 0, occupied: [], free: 0, status: 'closed' };
+    }
+    const startH = Number(hoursForDay.open || 8);
+    const endH = Number(hoursForDay.close || 20);
+    const total = Math.max(endH - startH, 0);
+    const rawOcc = getExtraRoomOccupiedHours(spaceId, dateStr, windowKey);
+    const occupied = [...new Set(rawOcc.filter(h => h >= startH && h < endH))].sort((a, b) => a - b);
+    const free = Math.max(total - occupied.length, 0);
+    const status = occupied.length === 0 ? 'free' : (free === 0 ? 'full' : 'partial');
+    return { open: true, startH, endH, total, occupied, free, status };
+  }
+
+  function formatOccupiedHourRanges(hours) {
+    if (!hours || !hours.length) return '';
+    const sorted = [...new Set(hours)].sort((a, b) => a - b);
+    const ranges = [];
+    let s = sorted[0];
+    let p = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] === p + 1) {
+        p = sorted[i];
+      } else {
+        ranges.push([s, p + 1]);
+        s = sorted[i];
+        p = sorted[i];
+      }
+    }
+    ranges.push([s, p + 1]);
+    const labels = ranges.map(([a, b]) => `de ${String(a).padStart(2, '0')}:00 a ${String(b).padStart(2, '0')}:00`);
+    if (labels.length === 1) return labels[0];
+    return `${labels.slice(0, -1).join(', ')} y ${labels[labels.length - 1]}`;
+  }
+
+  function findNextOpenDayWithFreeRoomHours(spaceId, fromDate, windowKey) {
+    const maxDate = addOneYear(getCaracasDate());
+    let cursor = addDaysToIso(fromDate, 1);
+    for (let i = 0; i < 31 && cursor <= maxDate; i++) {
+      const st = getExtraRoomDayStats(spaceId, cursor, windowKey);
+      if (st.open && st.free > 0) return cursor;
+      cursor = addDaysToIso(cursor, 1);
+    }
+    return null;
+  }
+
+  function getExtraRoomMinHourlyRate(space) {
+    if (!space) return 10;
+    const rules = db.getPricingRules().filter(r => r.space_id === space.id && r.activo !== false && !r.requiere_asesor);
+    let min = Infinity;
+    rules.forEach(r => {
+      if (r.tarifa_desde_umbral != null && Number(r.tarifa_desde_umbral) > 0) min = Math.min(min, Number(r.tarifa_desde_umbral));
+      if (r.tarifa_1h != null && Number(r.tarifa_1h) > 0) min = Math.min(min, Number(r.tarifa_1h));
+    });
+    if (Number.isFinite(min)) return min;
+    return Number(space.tarifa_hora || space.precio_hora || 15);
+  }
+
+  function formatShortDayChipLabel(dateStr) {
+    const d = new Date(`${dateStr}T12:00:00`);
+    const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    return `${days[d.getDay()]} ${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]}`;
+  }
+
+  window.openExtraRoomPhotosLightbox = function(spaceId) {
+    const sp = db.getSpace(spaceId);
+    if (!sp) return;
+    const photos = getSpacePhotos(sp);
+    if (!photos.length) return;
+    const cap = `Máx. ${sp.capacidad_max || sp.cap_maxima || 15} pers.`;
+    const items = photos.map((src, i) => ({
+      src,
+      title: photos.length > 1 ? `${sp.nombre} · Foto ${i + 1}` : sp.nombre,
+      spaceName: sp.nombre,
+      description: sp.descripcion || '',
+      capacity: cap,
+      categoryLabel: 'Salas de Reuniones',
+      navType: null,
+      navId: null
+    }));
+    state.lightbox = { open: true, items, index: 0 };
+    renderLightboxModal();
+  };
+
+  window.toggleExtraRoomCalendar = function() {
+    state.booking.extraRoom.calendarOpen = !state.booking.extraRoom.calendarOpen;
+    renderBookingFlow();
+  };
+
+  window.stepExtraRoomCalendarMonth = function(delta) {
+    const todayMonth = getCaracasDate().slice(0, 7);
+    const maxMonth = addOneYear(getCaracasDate()).slice(0, 7);
+    const next = addMonthsToMonthKey(state.booking.extraRoom.calendarMonth || todayMonth, delta);
+    if (next < todayMonth || next > maxMonth) return;
+    state.booking.extraRoom.calendarMonth = next;
+    state.booking.lastExtraRoomFetchKey = '';
+    renderBookingFlow();
+  };
+
+  function renderExtraRoomMiniCalendar(spaceId, selectedDate, calendarMonth, windowKey) {
+    const minDate = getCaracasDate();
+    const maxDate = addOneYear(minDate);
+    const minMonth = minDate.slice(0, 7);
+    const maxMonth = maxDate.slice(0, 7);
+    const [year, month] = calendarMonth.split('-').map(Number);
+    const firstDay = new Date(year, month - 1, 1);
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const mondayOffset = (firstDay.getDay() + 6) % 7;
+    const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const daysMap = state.booking.extraRoom.daysMap || {};
+
+    let cells = '';
+    for (let i = 0; i < 42; i++) {
+      const dayNum = i - mondayOffset + 1;
+      if (dayNum < 1 || dayNum > daysInMonth) {
+        cells += '<div class="er-cal-cell is-empty" aria-hidden="true"></div>';
+        continue;
+      }
+      const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const isPast = dateStr < minDate || dateStr > maxDate;
+      const isOpen = db.isBusinessDayOpen(dateStr);
+      const isSel = dateStr === selectedDate;
+      const hasPickedHours = Array.isArray(daysMap[dateStr]) && daysMap[dateStr].length > 0;
+      const stats = (!isPast && isOpen) ? getExtraRoomDayStats(spaceId, dateStr, windowKey) : { status: 'closed', free: 0, occupied: [] };
+
+      let cls = 'er-cal-cell';
+      let micro = '';
+      if (isPast || !isOpen) {
+        cls += ' is-closed';
+        micro = !isOpen ? 'Cerrado' : '';
+      } else if (stats.status === 'full') {
+        cls += ' is-full';
+        micro = 'Llena';
+      } else if (stats.status === 'partial') {
+        cls += ' is-partial';
+        micro = 'Parcial';
+      } else {
+        cls += ' is-free';
+      }
+      if (isSel) cls += ' is-selected';
+      if (hasPickedHours) cls += ' has-hours';
+
+      const disabledAttr = (isPast || !isOpen) ? 'disabled' : '';
+      const tip = stats.occupied && stats.occupied.length
+        ? ` title="Ocupada ${formatOccupiedHourRanges(stats.occupied)}"`
+        : '';
+
+      cells += `
+        <button type="button" class="${cls}" ${disabledAttr}${tip}
+          onclick="window.changeExtraRoomDate('${dateStr}')"
+          aria-label="${dateStr}${micro ? ': ' + micro : ''}" aria-pressed="${isSel}">
+          <span class="er-cal-day">${dayNum}</span>
+          ${micro ? `<span class="er-cal-micro">${micro}</span>` : (hasPickedHours ? `<span class="er-cal-micro is-picked">${daysMap[dateStr].length}h</span>` : '')}
+        </button>
+      `;
+    }
+
+    return `
+      <div class="er-mini-calendar">
+        <div class="er-cal-head">
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.stepExtraRoomCalendarMonth(-1)" ${calendarMonth <= minMonth ? 'disabled' : ''} aria-label="Mes anterior">‹</button>
+          <strong>${monthNames[month - 1]} ${year}</strong>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.stepExtraRoomCalendarMonth(1)" ${calendarMonth >= maxMonth ? 'disabled' : ''} aria-label="Mes siguiente">›</button>
+        </div>
+        <div class="er-cal-weekdays">${weekDays.map(w => `<span>${w}</span>`).join('')}</div>
+        <div class="er-cal-grid">${cells}</div>
+        <div class="monthly-calendar-legend" aria-label="Leyenda de disponibilidad de sala">
+          <span><i class="leg-dot is-free"></i>Disponible</span>
+          <span><i class="leg-dot is-partial"></i>Parcialmente ocupada</span>
+          <span><i class="leg-dot is-full"></i>Ocupada</span>
+          <span><i class="leg-dot is-selected"></i>Seleccionada</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDayPassExtraRoomBox(extra, eligibleExtraSpaces, extraSpace, windowKey) {
+    const activeDate = extra.selectedDate;
+    const selectedStats = getExtraRoomDayStats(extra.spaceId, activeDate, windowKey);
+    const dayPassSorted = (state.booking.dayPassDates || []).slice().sort();
+    const quickDates = dayPassSorted.includes(activeDate)
+      ? dayPassSorted
+      : (activeDate ? [activeDate, ...dayPassSorted].sort() : dayPassSorted);
+    const showCal = Boolean(extra.calendarOpen || quickDates.length === 0);
+
+    // Tarjetas visuales de salas
+    const roomCardsHtml = `
+      <div class="physical-units-grid extra-room-cards-grid">
+        ${eligibleExtraSpaces.map(sp => {
+          const isSel = sp.id === extra.spaceId;
+          const thumb = getSpacePhotos(sp)[0];
+          const minRate = getExtraRoomMinHourlyRate(sp);
+          const maxCap = sp.capacidad_max || sp.cap_maxima || 15;
+          const st = getExtraRoomDayStats(sp.id, activeDate, windowKey);
+          const pillCls = st.status === 'full' ? 'is-busy' : (st.status === 'partial' ? 'is-partial' : 'is-free');
+          const pillText = st.status === 'full'
+            ? 'Ocupada'
+            : (st.status === 'partial' ? `Parcial · ${st.free}h libres` : 'Libre');
+          return `
+            <div role="button" tabindex="0"
+              class="unit-slot-card unit-visual-card ${st.status === 'full' ? 'is-busy-card' : 'is-available'} ${isSel ? 'is-selected' : ''}"
+              onclick="window.changeExtraRoomSpace('${htmlEscape(sp.id)}')"
+              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.changeExtraRoomSpace('${htmlEscape(sp.id)}');}">
+              <img class="unit-card-thumb" src="${htmlEscape(thumb)}" alt="${htmlEscape(sp.nombre)}" loading="lazy" />
+              <div class="unit-card-content">
+                <div class="unit-card-top-row">
+                  <span class="unit-slot-name">${htmlEscape(sp.nombre)}</span>
+                  <span class="unit-avail-pill ${pillCls}">${pillText}</span>
+                </div>
+                <span class="unit-card-price">Desde $${minRate}/h + IVA · Máx. ${maxCap} pers.</span>
+                <div class="unit-card-bottom-row">
+                  <span class="unit-slot-meta">${isSel ? 'Sala activa' : 'Tarifa regular por hora'}</span>
+                  <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openExtraRoomPhotosLightbox('${htmlEscape(sp.id)}')">Ver fotos</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    // Chips rápidos de fecha + botón calendario del mes
+    const dateChipsHtml = `
+      <div class="er-date-selector">
+        <div class="er-date-header">
+          <span class="form-label" style="margin:0;">Fecha de uso de ${htmlEscape(extraSpace ? extraSpace.nombre : 'la sala')}</span>
+          <button type="button" class="er-cal-toggle-btn" onclick="window.toggleExtraRoomCalendar()">
+            ${showCal && quickDates.length > 0 ? 'Ocultar calendario del mes' : 'Ver calendario del mes'}
+          </button>
+        </div>
+        ${quickDates.length ? `
+          <div class="er-date-chips" role="tablist" aria-label="Días disponibles para sala adicional">
+            ${quickDates.map(d => {
+              const st = getExtraRoomDayStats(extra.spaceId, d, windowKey);
+              const isAct = d === activeDate;
+              const pickedCount = (extra.daysMap[d] || []).length;
+              const dotCls = st.status === 'full' ? 'is-full' : (st.status === 'partial' ? 'is-partial' : 'is-free');
+              return `
+                <button type="button" class="er-date-chip ${isAct ? 'is-active' : ''}" role="tab" aria-selected="${isAct}"
+                  onclick="window.changeExtraRoomDate('${d}')">
+                  <i class="er-dot ${dotCls}" aria-hidden="true"></i>
+                  <span>${htmlEscape(formatShortDayChipLabel(d))}</span>
+                  ${pickedCount > 0 ? `<em class="er-chip-hrs">${pickedCount}h</em>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+        ${showCal ? renderExtraRoomMiniCalendar(extra.spaceId, activeDate, extra.calendarMonth, windowKey) : ''}
+      </div>
+    `;
+
+    // Aviso posicional de ocupación (parcial o total)
+    let occupancyNoticeHtml = '';
+    if (selectedStats.status === 'full' && extraSpace) {
+      const nextFreeDay = findNextOpenDayWithFreeRoomHours(extra.spaceId, activeDate, windowKey);
+      const otherFreeRooms = eligibleExtraSpaces.filter(sp => sp.id !== extra.spaceId && getExtraRoomDayStats(sp.id, activeDate, windowKey).free > 0);
+      occupancyNoticeHtml = `
+        <div class="office-unavail-banner" role="alert" style="margin-bottom:0.75rem;">
+          <div class="office-unavail-head">
+            <span class="office-unavail-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <line x1="9.5" y1="14.5" x2="14.5" y2="19.5"></line>
+                <line x1="14.5" y1="14.5" x2="9.5" y2="19.5"></line>
+              </svg>
+            </span>
+            <div class="office-unavail-copy">
+              <strong>${htmlEscape(extraSpace.nombre)} está completamente ocupada el ${formatIsoSlash(activeDate)}</strong>
+              <p>${nextFreeDay ? `Próximo día hábil con cupo: ${htmlEscape(formatDateLong(nextFreeDay))}.` : 'Elige otra fecha en el calendario o prueba con otra sala disponible.'}</p>
+            </div>
+          </div>
+          ${(nextFreeDay || otherFreeRooms.length) ? `
+            <div class="office-unavail-actions">
+              ${nextFreeDay ? `
+                <button type="button" class="btn-unavail-quick" onclick="window.changeExtraRoomDate('${nextFreeDay}')">
+                  Usar el ${htmlEscape(formatShortDayChipLabel(nextFreeDay))} →
+                </button>
+              ` : ''}
+              ${otherFreeRooms.length ? `
+                <div class="unavail-alt-offices">
+                  <span>Salas libres el ${formatIsoShort(activeDate)}:</span>
+                  <div class="unavail-alt-chips">
+                    ${otherFreeRooms.map(sp => `
+                      <button type="button" class="unavail-alt-chip" onclick="window.changeExtraRoomSpace('${htmlEscape(sp.id)}')">
+                        ${htmlEscape(sp.nombre)} · Desde $${getExtraRoomMinHourlyRate(sp)}/h
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (selectedStats.status === 'partial' && extraSpace) {
+      occupancyNoticeHtml = `
+        <div class="er-partial-notice" role="status">
+          <strong>Horario ocupado:</strong> ${htmlEscape(extraSpace.nombre)} ya está reservada ${htmlEscape(formatOccupiedHourRanges(selectedStats.occupied))} el ${formatIsoSlash(activeDate)}.
+        </div>
+      `;
+    }
+
+    return `
+      <div class="daypass-extra-room-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <strong style="font-size: 0.95rem;">Alquiler adicional de sala aparte (tarifa regular por hora)</strong>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleDayPassExtraRoom(false)">Quitar sala adicional</button>
+        </div>
+        ${roomCardsHtml}
+        ${dateChipsHtml}
+        ${occupancyNoticeHtml}
+        <div class="hours-blocks-grid">
+          ${renderExtraRoomHourBlocks(extra.spaceId, activeDate, extra.daysMap[activeDate] || [], windowKey)}
+        </div>
+      </div>
+    `;
+  }
+
   window.toggleDayPassExtraRoom = function(enabled) {
     state.booking.extraRoom.enabled = enabled;
     if (!enabled) {
       state.booking.extraRoom.daysMap = {};
+      state.booking.extraRoom.calendarOpen = false;
     } else {
-      state.booking.extraRoom.selectedDate = state.booking.dayPassDates[0] || state.booking.selectedDate;
+      const targetDate = state.booking.dayPassDates[0] || state.booking.selectedDate;
+      state.booking.extraRoom.selectedDate = targetDate;
+      state.booking.extraRoom.calendarMonth = (targetDate || getCaracasDate()).slice(0, 7);
     }
     renderBookingFlow();
   };
@@ -5766,16 +6590,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.changeExtraRoomDate = function(dateStr) {
     if (!dateStr || !db.isBusinessDayOpen(dateStr)) {
-      alert('METRO-HUB permanece cerrado los domingos. Elige un día de lunes a sábado.');
-      renderBookingFlow();
       return;
     }
     state.booking.extraRoom.selectedDate = dateStr;
+    state.booking.extraRoom.calendarMonth = dateStr.slice(0, 7);
     renderBookingFlow();
   };
 
-  function renderExtraRoomHourBlocks(spaceId, dateStr, selectedHours) {
-    const occupied = db.getOccupiedSlots(spaceId, dateStr);
+  function renderExtraRoomHourBlocks(spaceId, dateStr, selectedHours, windowKey = null) {
+    const occupied = getExtraRoomOccupiedHours(spaceId, dateStr, windowKey);
     if (!db.isBusinessDayOpen(dateStr)) {
       return `<div class="closed-day-message" role="status">Cerrado los domingos · Elige lunes a sábado.</div>`;
     }
@@ -5793,9 +6616,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!isWithin) {
         blocksHtml += `<button type="button" class="hour-block-btn status-closed" disabled><span class="hour-block-time">${s} - ${e}</span><span class="hour-block-label">Fuera de horario</span></button>`;
       } else if (isOcc) {
-        blocksHtml += `<button type="button" class="hour-block-btn status-occupied" disabled><span class="hour-block-time">${s} - ${e}</span><span class="hour-block-label">🔒 Ocupada</span></button>`;
+        blocksHtml += `<button type="button" class="hour-block-btn status-occupied er-hour-occupied" disabled><span class="hour-block-time">${s} - ${e}</span><span class="hour-block-label">Ocupada</span></button>`;
       } else if (isSel) {
-        blocksHtml += `<button type="button" class="hour-block-btn status-selected" onclick="window.toggleExtraRoomHour(${h})"><span class="hour-block-time">${s} - ${e}</span><span class="hour-block-label">✓ Seleccionada</span></button>`;
+        blocksHtml += `<button type="button" class="hour-block-btn status-selected er-hour-selected" onclick="window.toggleExtraRoomHour(${h})"><span class="hour-block-time">${s} - ${e}</span><span class="hour-block-label">Seleccionada</span></button>`;
       } else {
         blocksHtml += `<button type="button" class="hour-block-btn status-available" onclick="window.toggleExtraRoomHour(${h})"><span class="hour-block-time">${s} - ${e}</span><span class="hour-block-label">Disponible</span></button>`;
       }
@@ -5867,12 +6690,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const hasHours = selectedHours.length > 0;
 
       const subContent = isPastOrFuture
-        ? '<small>Fuera de rango</small>'
+        ? ''
         : (!isBusinessOpen
           ? '<small>Cerrado</small>'
           : (hasHours
             ? `<span class="calendar-hours-badge">${selectedHours.length}h</span>`
-            : `<small>${isActive ? 'Activo' : 'Disponible'}</small>`));
+            : (isActive ? '<small>Activo</small>' : '')));
 
       calendarCells += `
         <button type="button"
@@ -6374,12 +7197,19 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="quote-breakdown-card">
             <table class="quote-lines-table"><tbody>
-              <tr><td><strong>Modalidad</strong></td><td>Day Pass – Área Social (no incluye salas de reuniones)</td></tr>
+              <tr><td><strong>Modalidad</strong></td><td>${extra.enabled && extraHours > 0 ? 'Day Pass – Área Social + alquiler adicional de sala' : 'Day Pass – Área Social (no incluye salas de reuniones)'}</td></tr>
               <tr><td><strong>Días seleccionados</strong></td><td>${htmlEscape(state.booking.dayPassDates.slice().sort().join(', '))}</td></tr>
               <tr><td>Day Pass (${quote.daysCount} × $${quote.unitPrice.toFixed(2)})</td><td>$${quote.dayPassSubtotal.toFixed(2)} USD</td></tr>
-              ${extra.enabled && extraHours > 0 ? `
-                <tr><td>Alquiler adicional aparte: ${htmlEscape(extraSpace.nombre)} (${extraHours} h)</td><td>+$${quote.extraRoomSubtotal.toFixed(2)} USD</td></tr>
-              ` : ''}
+              ${extra.enabled && extraHours > 0 ? (
+                (quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown) && quote.extraRoomQuote.daysBreakdown.length)
+                  ? quote.extraRoomQuote.daysBreakdown.map(d => `
+                      <tr>
+                        <td>Alquiler adicional: ${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h: ${d.hours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')}${d.flatRateApplied ? ' · Tarifa plana' : (d.offerApplied ? ' · Tarifa reducida' : '')})</td>
+                        <td>+$${Number(d.daySubtotal || 0).toFixed(2)} USD</td>
+                      </tr>
+                    `).join('')
+                  : `<tr><td>Alquiler adicional aparte: ${htmlEscape(extraSpace.nombre)} (${extraHours} h)</td><td>+$${quote.extraRoomSubtotal.toFixed(2)} USD</td></tr>`
+              ) : ''}
               <tr><td><strong>Subtotal</strong></td><td><strong>$${quote.subtotal.toFixed(2)} USD</strong></td></tr>
               <tr><td>IVA (${quote.ivaAlicuota}%)</td><td>+$${quote.ivaMonto.toFixed(2)} USD</td></tr>
               <tr class="total-row"><td>Total USD</td><td><span class="total-amount-display">$${quote.total.toFixed(2)} USD</span></td></tr>
@@ -6424,6 +7254,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ? formatMonthLabel(startMonth)
       : `${formatMonthLabel(startMonth)} – ${formatMonthLabel(endMonth)}`;
     const extraMonthsLabel = formatExtraDayPassMonthsLabel(extraDayPassDates);
+    const depositAmount = getRefundableDepositAmount(state.booking);
+    const depositHtml = renderRefundableDepositBlock(depositAmount);
 
     container.innerHTML = `
       <div class="booking-main-card">
@@ -6432,22 +7264,25 @@ document.addEventListener('DOMContentLoaded', () => {
           <p class="section-subtitle">${htmlEscape(plan.nombre)} · ${formatDateRange(state.booking.selectedDate, endDate)}</p>
         </div>
         <div class="quote-breakdown-card">
-          <table class="quote-lines-table"><tbody>
-            <tr><td><strong>Frecuencia</strong></td><td>${htmlEscape(plan.frecuencia)}</td></tr>
-            <tr><td><strong>Espacio</strong></td><td>${htmlEscape(plan.espacio)}</td></tr>
-            ${unit ? `<tr><td><strong>Oficina asignada</strong></td><td>${htmlEscape(unit.nombre)}</td></tr>` : ''}
-            ${(isPerDesk || isSharedTeam6) ? `<tr><td><strong>Escritorios reservados</strong></td><td>${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}</td></tr>` : ''}
-            <tr><td><strong>Duración</strong></td><td>${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} (${formatDateRange(state.booking.selectedDate, endDate)})</td></tr>
-            ${quote.extraDayPassCount > 0 ? `<tr><td><strong>Días adicionales Day Pass (${quote.extraDayPassCount})</strong></td><td>${htmlEscape(extraDayPassDates.join(', '))}</td></tr>` : ''}
-            ${hoursPerMonth > 0 ? `<tr><td><strong>Bolsa de horas de sala incluidas</strong></td><td>${totalCredited} horas acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses · Sala Beijing y Sala Londres · válidas hasta ${formatDateLong(endDate)}) — Incluido ($0.00)</td></tr>` : ''}
-            <tr><td>${isPerDesk
-              ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(2)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
-              : (isFreelancerFlex ? `Freelancer Flex (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} · ${htmlEscape(monthRangeText)})` : `Mensualidad (${durationMonths} × $${quote.monthlyPrice.toFixed(2)})`)}</td><td>$${quote.monthlySubtotal.toFixed(2)} USD</td></tr>
-            ${quote.extraDayPassCount > 0 ? `<tr><td>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)})</td><td>$${quote.extraDayPassSubtotal.toFixed(2)} USD</td></tr>` : ''}
-            <tr style="border-top: 2px solid var(--color-neutral-border);"><td><strong>Subtotal</strong></td><td><strong>$${quote.subtotal.toFixed(2)} USD</strong></td></tr>
-            <tr><td>IVA (${quote.ivaAlicuota}%)</td><td>+$${quote.ivaMonto.toFixed(2)} USD</td></tr>
-            <tr class="total-row"><td>Total USD</td><td><span class="total-amount-display">$${quote.total.toFixed(2)} USD</span></td></tr>
-          </tbody></table>
+          <div class="quote-summary-group">
+            <table class="quote-lines-table"><tbody>
+              <tr><td><strong>Frecuencia</strong></td><td>${htmlEscape(plan.frecuencia)}</td></tr>
+              <tr><td><strong>Espacio</strong></td><td>${htmlEscape(plan.espacio)}</td></tr>
+              ${unit ? `<tr><td><strong>Oficina asignada</strong></td><td>${htmlEscape(unit.nombre)}</td></tr>` : ''}
+              ${(isPerDesk || isSharedTeam6) ? `<tr><td><strong>Escritorios reservados</strong></td><td>${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}</td></tr>` : ''}
+              <tr><td><strong>Duración</strong></td><td>${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} (${formatDateRange(state.booking.selectedDate, endDate)})</td></tr>
+              ${quote.extraDayPassCount > 0 ? `<tr><td><strong>Días adicionales Day Pass (${quote.extraDayPassCount})</strong></td><td>${htmlEscape(extraDayPassDates.join(', '))}</td></tr>` : ''}
+              ${hoursPerMonth > 0 ? `<tr><td><strong>Bolsa de horas de sala incluidas</strong></td><td>${totalCredited} horas acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses · Sala Beijing y Sala Londres · válidas hasta ${formatDateLong(endDate)}) — Incluido ($0.00)</td></tr>` : ''}
+              <tr><td>${isPerDesk
+                ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(2)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
+                : (isFreelancerFlex ? `Freelancer Flex (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} · ${htmlEscape(monthRangeText)})` : `Mensualidad (${durationMonths} × $${quote.monthlyPrice.toFixed(2)})`)}</td><td>$${quote.monthlySubtotal.toFixed(2)} USD</td></tr>
+              ${quote.extraDayPassCount > 0 ? `<tr><td>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)})</td><td>$${quote.extraDayPassSubtotal.toFixed(2)} USD</td></tr>` : ''}
+              <tr style="border-top: 2px solid var(--color-neutral-border);"><td><strong>Subtotal</strong></td><td><strong>$${quote.subtotal.toFixed(2)} USD</strong></td></tr>
+              <tr><td>IVA (${quote.ivaAlicuota}%)</td><td>+$${quote.ivaMonto.toFixed(2)} USD</td></tr>
+              <tr class="total-row"><td>Total USD</td><td><span class="total-amount-display">$${quote.total.toFixed(2)} USD</span></td></tr>
+            </tbody></table>
+            ${depositHtml}
+          </div>
           ${hoursCopy ? `<div class="quote-iva-badge">🎟️ ${htmlEscape(hoursCopy)}</div>` : ''}
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
             <button class="btn btn-outline" onclick="window.goToStep(2)">← Modificar fecha o modalidad</button>
@@ -6779,6 +7614,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const reservationHoursPerMonth = Number(res.horas_sala_mes || (reservedPlan && reservedPlan.horas_sala_mes) || 0);
     const reservationTotalHours = Number(res.horas_sala_totales || reservationHoursPerMonth * reservationMonths);
     const reservationAvailableHours = Number(res.horas_sala_disponibles ?? reservationTotalHours);
+    const depositAmount = getRefundableDepositAmount(res);
+    const depositHtml = renderRefundableDepositBlock(depositAmount, { confirmation: true });
 
     const phoneWhatsapp = '584242838757';
     const msg = encodeURIComponent(
@@ -6821,7 +7658,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         ` : ''}
 
-        <div style="background-color: var(--color-neutral-bg); border-radius: var(--radius-lg); padding: 1.5rem; max-width: 540px; margin: 0 auto 2rem; text-align: left; border: 1px solid var(--color-neutral-border);">
+        <div style="background-color: var(--color-neutral-bg); border-radius: var(--radius-lg); padding: 1.5rem; max-width: 540px; margin: ${depositAmount > 0 ? '0 auto' : '0 auto 2rem'}; text-align: left; border: 1px solid var(--color-neutral-border);">
           <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--color-neutral-border-subtle); padding-bottom: 0.5rem; margin-bottom: 0.75rem;">
             <strong>Espacio / Plan:</strong>
             <span>${htmlEscape(res.space_name)}${res.unit_name ? ` · ${htmlEscape(res.unit_name)}` : ''} (${res.personas} pers.)${reservedSpace ? `<br><small>${formatSpaceCapacity(reservedSpace)}</small>` : ''}</span>
@@ -6851,6 +7688,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           ` : ''}
         </div>
+        ${depositHtml}
 
         <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem;">
           <a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-lg">
@@ -7426,12 +8264,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const dayHours = Array.isArray(wr.selectionsByDate[dateKey]) ? wr.selectionsByDate[dateKey] : [];
       const hasHours = dayHours.length > 0;
       const subContent = !inRange
-        ? '<small>Fuera</small>'
+        ? ''
         : (!isBusinessOpen
           ? '<small>Cerrado</small>'
           : (hasHours
             ? `<span class="calendar-hours-badge">${dayHours.length}h</span>`
-            : `<small>${active ? 'Activo' : 'Disponible'}</small>`));
+            : (active ? '<small>Activo</small>' : '')));
 
       cellsHtml += `
         <button type="button"
@@ -8824,6 +9662,8 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>Los precios publicados se cotizan en dólares de los Estados Unidos de América (USD) con desglose de Impuesto al Valor Agregado (IVA) a la alícuota vigente del 16%.</p>
             <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">3. Horario y capacidad</h4>
             <p>Lun–Vie: 8:00 am – 9:00 pm · Sábados: 9:00 am – 8:00 pm · Domingos: Cerrado. Capacidades máximas estrictas por espacio.</p>
+            <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">4. Depósito en Garantía (Oficinas Privadas y Escritorios Fijos)</h4>
+            <p>Para el alquiler de Oficinas Privadas (en cualquiera de sus modalidades) y Escritorios Fijos en Zona Compartida, el cliente deberá entregar al momento de formalizar el alquiler un depósito en garantía equivalente a un (1) mes del canon base del espacio contratado (monto no sujeto a IVA). Este depósito resguarda el buen uso de las instalaciones, mobiliario y equipamiento asignado, y será reembolsado íntegramente al finalizar el período de alquiler previa inspección que confirme que el espacio se entrega en condiciones óptimas y sin deterioros atribuibles a mal uso.</p>
           </div>
           <div class="modal-footer">
             <button class="btn btn-primary" onclick="window.closeTermsModal()">Entendido y Acepto</button>

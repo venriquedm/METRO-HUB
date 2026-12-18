@@ -844,11 +844,14 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   font-size: var(--font-size-xs);
   color: var(--color-neutral-muted);
 }
 
 .selection-price-line.total-line {
+  justify-content: space-between;
+  gap: 12px;
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-black);
   color: var(--color-neutral-dark);
@@ -985,6 +988,50 @@
   border-radius: var(--radius-md);
   font-size: var(--font-size-xs);
   color: var(--color-neutral-muted);
+}
+
+.quote-summary-group {
+  width: 100%;
+}
+
+.refundable-deposit-box {
+  background: #FAF6F1;
+  border: 1px solid #E9E2D8;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.refundable-deposit-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.88rem;
+  color: var(--color-neutral-dark);
+}
+
+.refundable-deposit-label {
+  font-weight: 500;
+}
+
+.refundable-deposit-amount {
+  font-weight: 600;
+  color: #1A1A1A;
+  white-space: nowrap;
+}
+
+.refundable-deposit-note {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #6B6B6B;
+}
+
+.refundable-deposit-box.is-confirmation {
+  max-width: 540px;
+  margin: 12px auto 2rem;
 }
 
 /* --- PASO 4: FORMULARIO Y VALIDACIONES ESTRICTAS (SIN CONTRASEÑA) --- */
@@ -1622,6 +1669,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   padding: 0.45rem 0.2rem;
   border: 1px solid var(--color-neutral-border);
   border-radius: var(--radius-sm);
@@ -1629,12 +1677,13 @@
   color: var(--color-neutral-dark);
   font-size: 0.85rem;
   font-weight: 700;
+  line-height: 1.15;
   transition: all var(--transition-fast);
 }
 
 .daypass-calendar-day small {
   display: block;
-  margin-top: 0.2rem;
+  margin-top: 0;
   font-size: 0.55rem;
   font-weight: 500;
   line-height: 1.1;
@@ -3426,4 +3475,563 @@
   border: 1px solid #E9E2D8;
   font-size: 0.78rem;
   color: #6B6B6B;
+}
+
+/* ==========================================================================
+   V10: PLAN CONTEXT BANNER, VISUAL OFFICE SELECTOR, MONTH OCCUPANCY & BANNER
+   ========================================================================== */
+.plan-context-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 1.25rem;
+  border-radius: 14px;
+  background: #FFF8F0;
+  border: 1px solid #F3D5B3;
+  border-left: 4px solid #E8861A;
+  font-family: 'Poppins', sans-serif;
+}
+.plan-context-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #E8861A;
+  flex-shrink: 0;
+}
+.plan-context-banner strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+.plan-context-banner span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.82rem;
+  color: #5E5A55;
+}
+.plan-head-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.plan-chosen-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #E8861A;
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.office-card.is-plan-compatible {
+  border-color: #E8861A !important;
+  box-shadow: 0 10px 26px rgba(232, 134, 26, 0.14);
+}
+.office-card.is-plan-other {
+  opacity: 0.72;
+}
+.office-card.is-plan-other:hover {
+  opacity: 1;
+}
+
+/* Selector visual de oficinas en Paso 1 */
+.unit-slot-card.unit-visual-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.unit-slot-card.unit-visual-card.is-busy-card:not(.is-selected) {
+  border-color: #EAD8D4;
+  background: #FCF9F8;
+}
+.unit-slot-card.unit-visual-card.is-busy-card:not(.is-selected):hover {
+  border-color: #DDBAB2;
+}
+.unit-card-thumb {
+  width: 68px;
+  height: 54px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #EDE6DC;
+}
+.unit-card-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.unit-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.booking-header-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.unit-card-top-row .unit-slot-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unit-avail-pill {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.unit-avail-pill.is-free {
+  background: #ECF7F0;
+  color: #1E6F43;
+}
+.unit-avail-pill.is-busy {
+  background: #FDF2F0;
+  color: #B43B27;
+}
+.unit-card-price {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #3D3935;
+}
+.unit-card-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+}
+.unit-card-photos-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #E8861A;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.unit-card-photos-link:hover {
+  color: #B8650A;
+}
+
+/* Indicadores de meses ocupados en el calendario mensual */
+.month-calendar-cell.month-occupied-full:not(.month-start-end):not(.month-intermediate) {
+  background: #FAF4F3;
+  border-color: #EAC6C0;
+  color: #7D5E59;
+}
+.month-calendar-cell.month-occupied-full:not(.month-start-end):not(.month-intermediate) .month-calendar-status {
+  color: #B43B27;
+  font-weight: 600;
+}
+.month-calendar-cell.month-occupied-partial:not(.month-start-end):not(.month-intermediate) {
+  background: #FFFBF7;
+  border-color: #EED1BD;
+}
+.month-calendar-cell.month-occupied-partial:not(.month-start-end):not(.month-intermediate) .month-calendar-status {
+  color: #B55D13;
+  font-weight: 600;
+}
+.month-calendar-cell.month-start-end.month-occupied-full,
+.month-calendar-cell.month-start-end.month-occupied-partial {
+  border-color: #C84B31;
+}
+
+.monthly-calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #F2ECE4;
+  font-size: 0.72rem;
+  color: #6B6660;
+}
+.monthly-calendar-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.leg-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.leg-dot.is-free { background: #FFFFFF; border: 1px solid #D9CFC2; }
+.leg-dot.is-partial { background: #FFFBF7; border: 1px solid #E5A572; }
+.leg-dot.is-full { background: #FAF4F3; border: 1px solid #DFABA2; }
+.leg-dot.is-selected { background: #E8861A; border: 1px solid #E8861A; }
+
+/* Aviso protagonista de indisponibilidad (arriba, sin scroll) */
+.office-unavail-banner {
+  background: #FDF5F3;
+  border: 1px solid #F0C7BE;
+  border-left: 4px solid #C84B31;
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 1rem;
+  font-family: 'Poppins', sans-serif;
+}
+.office-unavail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.office-unavail-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #FAE4DF;
+  color: #C84B31;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.office-unavail-copy {
+  min-width: 0;
+}
+.office-unavail-copy strong {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #7D2615;
+  line-height: 1.3;
+}
+.office-unavail-copy p {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #6A3E35;
+}
+.office-unavail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(200, 75, 49, 0.14);
+}
+.btn-unavail-quick {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 15px;
+  background: #E8861A;
+  color: #FFFFFF;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.btn-unavail-quick:hover {
+  background: #CF7410;
+  transform: translateY(-1px);
+}
+.btn-unavail-quick.is-secondary {
+  background: #FFFFFF;
+  color: #1A1A1A;
+  border: 1px solid #DFD5C8;
+}
+.btn-unavail-quick.is-secondary:hover {
+  background: #FAF6F1;
+}
+.unavail-alt-offices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.unavail-alt-offices > span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #6A3E35;
+}
+.unavail-alt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.unavail-alt-chip {
+  border: 1px solid #E5D5C5;
+  background: #FFFFFF;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.unavail-alt-chip:hover {
+  border-color: #E8861A;
+  background: #FFF8F0;
+  color: #B8650A;
+}
+
+/* Sidebar TU SELECCIÓN — aviso y botón bloqueado neutro */
+.selection-unavailable-note {
+  margin: 0.65rem 0 0.25rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: #B43B27;
+  font-weight: 500;
+}
+.btn.btn-primary.selection-cta-btn.is-blocked,
+.btn.btn-primary.selection-cta-btn:disabled,
+#mobile-bottom-action-btn.is-blocked,
+#mobile-bottom-action-btn:disabled {
+  background: #E7E2DA !important;
+  color: #8A847C !important;
+  border: 1px solid #DDD6CC !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+  pointer-events: none !important;
+  opacity: 1 !important;
+}
+
+@media (max-width: 640px) {
+  .office-unavail-banner {
+    padding: 14px 15px;
+  }
+  .unit-card-thumb {
+    width: 60px;
+    height: 48px;
+  }
+}
+/* ==========================================================================
+   V11: SALA ADICIONAL EN DAY PASS (VISUAL CARDS, DATE CHIPS, 7x6 CALENDAR)
+   ========================================================================== */
+.unit-avail-pill.is-partial {
+  background: #FFF6E8;
+  color: #A65E00;
+}
+.extra-room-cards-grid {
+  margin-top: 0.75rem;
+}
+.er-date-selector {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.er-date-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.er-cal-toggle-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #E8861A;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.er-cal-toggle-btn:hover {
+  color: #B8650A;
+}
+.er-date-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.er-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #E5DDD2;
+  background: #FFFFFF;
+  color: #2B2825;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.er-date-chip:hover {
+  border-color: #E8861A;
+}
+.er-date-chip.is-active {
+  background: #FFF8F0;
+  border-color: #E8861A;
+  color: #B8650A;
+  box-shadow: 0 2px 10px rgba(232, 134, 26, 0.14);
+}
+.er-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.er-dot.is-free { background: #1E824C; }
+.er-dot.is-partial { background: #E8861A; }
+.er-dot.is-full { background: #C84B31; }
+.er-chip-hrs {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #E8861A;
+  color: #FFFFFF;
+}
+
+/* Mini-calendario mensual 7x6 para sala adicional */
+.er-mini-calendar {
+  padding: 14px;
+  border: 1px solid #EAE2D7;
+  border-radius: 14px;
+  background: #FFFFFF;
+}
+.er-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.er-cal-head strong {
+  font-size: 0.88rem;
+  color: #1A1A1A;
+}
+.er-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #8A847C;
+}
+.er-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.er-cal-cell {
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 8px;
+  border: 1px solid #EFEAE2;
+  background: #FFFFFF;
+  color: #1A1A1A;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  font-family: 'Poppins', sans-serif;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.er-cal-cell.is-empty {
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.er-cal-cell.is-closed {
+  background: #F6F3EE;
+  border-color: #EFEAE2;
+  color: #B4ADA4;
+  cursor: not-allowed;
+}
+.er-cal-cell.is-partial {
+  background: #FFF9F0;
+  border-color: #F0CFA3;
+}
+.er-cal-cell.is-full {
+  background: #FAF4F3;
+  border-color: #EAC6C0;
+  color: #8C635B;
+}
+.er-cal-cell.is-selected {
+  background: #E8861A !important;
+  border-color: #E8861A !important;
+  color: #FFFFFF !important;
+}
+.er-cal-cell.is-selected .er-cal-micro {
+  color: #FFFFFF !important;
+}
+.er-cal-cell:not(:disabled):not(.is-selected):hover {
+  border-color: #E8861A;
+}
+.er-cal-day {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.er-cal-micro {
+  font-size: 0.56rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #8A847C;
+}
+.er-cal-cell.is-partial .er-cal-micro { color: #A65E00; }
+.er-cal-cell.is-full .er-cal-micro { color: #B43B27; }
+.er-cal-micro.is-picked { color: #E8861A; font-weight: 700; }
+
+/* Aviso parcial discreto y estados de hora */
+.er-partial-notice {
+  margin: 0.75rem 0 0.5rem;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #FFF9F0;
+  border: 1px solid #F1D3A7;
+  border-left: 3px solid #E8861A;
+  font-size: 0.8rem;
+  color: #6B4716;
+  line-height: 1.45;
+}
+.hour-block-btn.er-hour-selected {
+  background: #FFF3E6;
+  border: 2px solid #E8861A;
+  color: #C86A08;
+}
+.hour-block-btn.er-hour-selected .hour-block-label {
+  color: #C86A08;
+  font-weight: 700;
+}
+.hour-block-btn.er-hour-occupied {
+  background: #FAF4F3;
+  border: 1px solid #EAC6C0;
+  color: #8C635B;
+  cursor: not-allowed;
+}
+.hour-block-btn.er-hour-occupied .hour-block-label {
+  color: #B43B27;
 }
