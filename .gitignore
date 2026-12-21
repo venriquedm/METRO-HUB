@@ -1,0 +1,7 @@
+# Referencias temporales de diseño (Google Stitch)
+referencia-stitch/
+_referencia-stitch/
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
