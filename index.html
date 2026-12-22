@@ -333,95 +333,147 @@
       </div>
     </section>
 
-    <!-- GALERÍA EDITORIAL CINEMATOGRÁFICA DE ESPACIOS REALES -->
+    <!-- ========================================== -->
+    <!-- PESTAÑA: GALERÍA EDITORIAL (STITCH V1)     -->
+    <!-- ========================================== -->
     <section class="section-gallery tab-view" id="view-gallery">
-      <!-- Escenario interactivo (fotos-mejoradas) -->
-      <div class="gx-stage-host" id="gx-stage-host"></div>
+      <!-- 1. Cabecera fotográfica compacta full-bleed (~260px) -->
+      <div class="gx-stage-host" id="gx-stage-host">
+        <header class="page-hero-compact" id="galeria-top">
+          <img src="assets/img/oficinas%20Metro-Hub/fotos-mejoradas/2f775883-cb66-4940-8c01-9f8071504fb9.webp" alt="Vista panorámica luminosa de METRO-HUB en Paseo Las Mercedes, Caracas" class="page-hero-compact-img" />
+          <div class="page-hero-compact-scrim" aria-hidden="true"></div>
+          <div class="container page-hero-compact-inner">
+            <span class="page-hero-compact-eyebrow">RECORRIDO VISUAL · PASEO LAS MERCEDES</span>
+            <h1 class="page-hero-compact-title">CADA ESPACIO, PENSADO PARA TU MEJOR JORNADA</h1>
+            <p class="page-hero-compact-sub">Luz natural, arquitectura contemporánea y rincones diseñados para enfocarte.</p>
+          </div>
+        </header>
+      </div>
 
-      <!-- Barra sticky de fichas por área -->
+      <!-- 2. Barra sticky clara de filtros subrayados (SIN contadores numéricos) -->
       <div class="gx-sticky" id="gallery-sticky-nav">
-        <div class="gx-sticky-inner">
-          <div class="gx-tabs" id="gallery-filter-bar" role="tablist" aria-label="Recorrer la galería por área"></div>
+        <div class="container gx-sticky-inner">
+          <div class="gx-tabs" id="gallery-filter-bar" role="tablist" aria-label="Categorías de la galería"></div>
         </div>
       </div>
 
-      <!-- Exhibiciones: filmstrip · split · paneles · spotlight -->
+      <!-- 3. Capítulos asimétricos Bento editoriales sobre #FAF6F1 -->
       <div class="gx-body" id="gallery-showcase-grid" aria-label="Showroom fotográfico de METRO-HUB"></div>
+
+      <!-- 4. Cierre suave en #F4EFE8 -->
+      <div class="gx-closing-band">
+        <div class="container gx-closing-inner">
+          <div class="gx-closing-copy">
+            <h2 class="editorial-section-title">¿Listo para elegir tu espacio?</h2>
+            <p class="gx-closing-sub">Agenda una visita o reserva tu jornada hoy mismo en Paseo Las Mercedes.</p>
+          </div>
+          <button type="button" class="btn-hero-pill" data-nav="booking">
+            Reserva tu espacio
+          </button>
+        </div>
+      </div>
     </section>
-    <!-- SECCIÓN: UBICACIÓN Y HORARIOS -->
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA: UBICACIÓN (STITCH V1)             -->
+    <!-- ========================================== -->
     <section class="section-visit tab-view" id="view-location">
-      <div class="container">
-        <header class="section-header">
-          <span class="section-tag">ENCUÉNTRANOS EN LAS MERCEDES</span>
-          <h2 class="section-title">VISÍTANOS EN CARACAS</h2>
-          <p class="section-subtitle">
-            Ubicación estratégica con acceso privilegiado, estacionamiento comercial y seguridad integral.
-          </p>
-        </header>
+      <!-- 1. Cabecera fotográfica compacta full-bleed (~260px) -->
+      <header class="page-hero-compact" id="ubicacion-top">
+        <img src="assets/img/espacios/lobbys-y-recepcion/img-4226.jpg" alt="Recepción de METRO-HUB en el C.C. Paseo Las Mercedes, Piso 2" class="page-hero-compact-img" />
+        <div class="page-hero-compact-scrim" aria-hidden="true"></div>
+        <div class="container page-hero-compact-inner">
+          <span class="page-hero-compact-eyebrow">LAS MERCEDES · CARACAS</span>
+          <h1 class="page-hero-compact-title">PASEO LAS MERCEDES · PISO 2</h1>
+        </div>
+      </header>
 
-        <div class="visit-grid">
-          <!-- Tarjeta de información y horarios -->
-          <div class="visit-info-card">
-            <div class="visit-location-block">
-              <div class="visit-icon-circle">📍</div>
-              <div>
-                <h3 class="visit-address-title">CC Paseo Las Mercedes, Piso 2, Local 154</h3>
-                <p class="visit-address-text">
-                  Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela
-                </p>
-              </div>
+      <!-- 2. Bloque principal 60% / 40% sobre #FAF6F1 -->
+      <div class="location-main-section">
+        <div class="container location-split-grid">
+          <!-- Izquierda (60%): Mapa interactivo limpio con esquinas 16px -->
+          <div class="location-map-shell">
+            <iframe
+              class="location-map-embed"
+              title="Mapa de C.C. Paseo Las Mercedes, Caracas"
+              src="https://maps.google.com/maps?q=CC%20Paseo%20Las%20Mercedes%2C%20Caracas&t=&z=16&ie=UTF8&iwloc=&output=embed"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade">
+            </iframe>
+            <div class="location-map-badge" aria-hidden="true">
+              <span class="location-map-badge-dot"></span>
+              <span>METRO-HUB · Piso 2, Local 154</span>
             </div>
-
-            <!-- Horarios detallados de funcionamiento -->
-            <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--color-neutral-dark); margin-bottom: 0.75rem;">
-              Horarios de Servicio y Acceso:
-            </h4>
-            <p class="visit-hours-list" style="margin-bottom: 1.25rem;">
-              Lun–Vie: 8:00 am – 9:00 pm · Sábados: 9:00 am – 8:00 pm · Domingos: Cerrado (Feriados sujetos a confirmación)
-            </p>
-
-            <div class="visit-contacts-flex">
-              <a class="visit-contact-btn" href="tel:+582129944327">📞 +58 212 994 4327</a>
-              <a class="visit-contact-btn" href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer">💬 +58 424 283 8757</a>
-              <a class="visit-contact-btn" href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer">📷 @metrohub.ccs</a>
-            </div>
-
           </div>
 
-          <!-- Mapa / Indicador visual de Paseo Las Mercedes -->
-          <div class="visit-map-card">
-            <div class="map-placeholder-view">
-              <iframe class="location-map-embed" title="Mapa de CC Paseo Las Mercedes" src="https://maps.google.com/maps?q=CC%20Paseo%20Las%20Mercedes%2C%20Caracas&t=&z=15&ie=UTF8&iwloc=&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-              <div class="map-pin-box">
-                <div class="map-pin-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
-                </div>
-                <div>
-                  <div class="map-pin-name">METRO-HUB Coworking</div>
-                  <div class="map-pin-detail">CC Paseo Las Mercedes · Piso 2, Local 154</div>
-                </div>
+          <!-- Derecha (40%): Tarjeta arquitectónica blanca #FFFFFF (único CTA Google Maps) -->
+          <aside class="location-info-card">
+            <div class="location-info-top">
+              <div class="location-info-block">
+                <span class="location-kicker">DIRECCIÓN</span>
+                <h2 class="location-address-title">C.C. Paseo Las Mercedes, Piso 2, Local 154</h2>
+                <p class="location-address-text">
+                  Av. Pedro Eraso, Las Mercedes, Caracas, Venezuela.
+                </p>
               </div>
-            </div>
-            <div class="map-details-body">
-              <div class="map-hints-grid">
-                <div class="map-hint-item">
-                  <span>🚗</span>
-                  <span>Estacionamiento techado y vigilado en CC Paseo</span>
-                </div>
-                <div class="map-hint-item">
-                  <span>🛡️</span>
-                  <span>Control de acceso y vigilancia 24 horas</span>
-                </div>
-                <div class="map-hint-item">
-                  <span>🍽️</span>
-                  <span>Feria gastronómica y cafeterías a pasos</span>
-                </div>
-                <div class="map-hint-item">
-                  <span>🚌</span>
-                  <span>Conexión directa vía autopista y transporte</span>
-                </div>
+
+              <div class="location-info-block">
+                <span class="location-kicker">HORARIO OPERATIVO</span>
+                <dl class="location-hours-dl">
+                  <div class="location-hours-row">
+                    <dt>Lunes a Viernes</dt>
+                    <dd id="loc-hours-weekdays">8:00 am – 9:00 pm</dd>
+                  </div>
+                  <div class="location-hours-row">
+                    <dt>Sábados</dt>
+                    <dd id="loc-hours-saturday">9:00 am – 8:00 pm</dd>
+                  </div>
+                  <div class="location-hours-row is-last">
+                    <dt>Domingos</dt>
+                    <dd id="loc-hours-sunday">Cerrado (Feriados sujetos a confirmación)</dd>
+                  </div>
+                </dl>
               </div>
+
+              <ul class="location-attrs-list">
+                <li>
+                  <svg class="location-attr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M9 17V7h4a3 3 0 0 1 0 6H9"></path></svg>
+                  <span>Estacionamiento vigilado</span>
+                </li>
+                <li>
+                  <svg class="location-attr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>
+                  <span>Seguridad 24 horas</span>
+                </li>
+                <li>
+                  <svg class="location-attr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path><path d="M7 2v20"></path><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"></path></svg>
+                  <span>Zona gastronómica y comercial</span>
+                </li>
+              </ul>
             </div>
+
+            <div class="location-info-footer">
+              <a href="https://maps.google.com/?q=Centro+Comercial+Paseo+Las+Mercedes+Caracas" target="_blank" rel="noopener noreferrer" class="btn-location-maps">
+                <span>Abrir en Google Maps ↗</span>
+              </a>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- 3. Franja inferior compacta de 3 referencias de acceso -->
+      <div class="location-access-band" aria-label="Referencias de acceso">
+        <div class="container location-access-grid">
+          <div class="location-access-item">
+            <svg class="location-attr-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2"></path><circle cx="6.5" cy="16.5" r="2.5"></circle><circle cx="16.5" cy="16.5" r="2.5"></circle></svg>
+            <p>Acceso vehicular directo al estacionamiento del C.C.</p>
+          </div>
+          <div class="location-access-item">
+            <svg class="location-attr-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M9 12l3-3 3 3"></path><path d="M9 16l3 3 3-3"></path></svg>
+            <p>Subida rápida al Piso 2 (Local 154)</p>
+          </div>
+          <div class="location-access-item">
+            <svg class="location-attr-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
+            <p>A minutos de El Rosal, Chacaíto y autopista Prados del Este</p>
           </div>
         </div>
       </div>
@@ -432,40 +484,93 @@
     <div class="booking-container" id="space-detail-content"></div>
   </section>
 
+  <!-- ========================================== -->
+  <!-- PESTAÑA: CONTACTO EDITORIAL 50/50 (STITCH) -->
+  <!-- ========================================== -->
   <section class="tab-view contact-view" id="view-contact">
     <div class="container">
-      <header class="section-header">
-        <span class="section-tag">ESTAMOS PARA AYUDARTE</span>
-        <h2 class="section-title">CONTACTO</h2>
-      </header>
-      <div class="contact-layout">
-        <form id="contact-form" class="booking-main-card">
-          <p class="contact-recipient-note">Tu mensaje será enviado directamente a nuestro equipo en <strong>info@metrohubs.net</strong>.</p>
-          <div class="form-group">
-            <label class="form-label" for="contact-name">Nombre</label>
-            <input class="form-control" id="contact-name" name="name" required />
+      <div class="contact-split-grid">
+        <!-- Columna izquierda (50%): Fotografía arquitectónica vertical real de METRO-HUB -->
+        <div class="contact-photo-panel">
+          <img
+            src="assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp"
+            alt="Interior arquitectónico cálido de METRO-HUB en Paseo Las Mercedes, Caracas"
+            class="contact-photo-img" />
+          <div class="contact-photo-scrim" aria-hidden="true"></div>
+          <div class="contact-photo-caption">
+            <p>Visítanos en Paseo Las Mercedes o escríbenos directo para coordinar tu jornada.</p>
           </div>
-          <div class="form-group">
-            <label class="form-label" for="contact-email">Correo electrónico</label>
-            <input class="form-control" id="contact-email" name="email" type="email" required />
+        </div>
+
+        <!-- Columna derecha (50%): Atención directa sin formulario -->
+        <div class="contact-direct-panel">
+          <div class="contact-direct-top">
+            <header class="contact-direct-head">
+              <span class="contact-eyebrow">ATENCIÓN DIRECTA</span>
+              <h1 class="contact-headline">CONECTA CON METRO-HUB</h1>
+              <p class="contact-lead">
+                Nuestro equipo responde al instante para consultas de espacios, eventos o membresías.
+              </p>
+            </header>
+
+            <div class="contact-cards-stack">
+              <!-- 1) WhatsApp & Teléfono -->
+              <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="contact-channel-card">
+                <div class="contact-channel-left">
+                  <span class="contact-channel-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+                  </span>
+                  <div class="contact-channel-copy">
+                    <strong class="contact-channel-title">WhatsApp &amp; Teléfono: +58 424 283 8757 · +58 212 994 4327</strong>
+                    <span class="contact-channel-sub">Respuesta inmediata en horario operativo</span>
+                  </div>
+                </div>
+                <span class="contact-channel-arrow" aria-hidden="true">↗</span>
+              </a>
+
+              <!-- 2) Correo electrónico -->
+              <a href="mailto:info@metrohubs.net" class="contact-channel-card">
+                <div class="contact-channel-left">
+                  <span class="contact-channel-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+                  </span>
+                  <div class="contact-channel-copy">
+                    <strong class="contact-channel-title">Correo electrónico: info@metrohubs.net</strong>
+                    <span class="contact-channel-sub">Cotizaciones corporativas y eventos</span>
+                  </div>
+                </div>
+                <span class="contact-channel-arrow" aria-hidden="true">↗</span>
+              </a>
+
+              <!-- 3) Instagram -->
+              <a href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer" class="contact-channel-card">
+                <div class="contact-channel-left">
+                  <span class="contact-channel-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                  </span>
+                  <div class="contact-channel-copy">
+                    <strong class="contact-channel-title">Instagram: @metrohub.ccs</strong>
+                    <span class="contact-channel-sub">Novedades y comunidad</span>
+                  </div>
+                </div>
+                <span class="contact-channel-arrow" aria-hidden="true">↗</span>
+              </a>
+            </div>
           </div>
-          <div class="form-group">
-            <label class="form-label" for="contact-message">Mensaje</label>
-            <textarea class="form-control" id="contact-message" name="message" rows="5" required></textarea>
+
+          <div class="contact-direct-footer">
+            <p class="contact-hours-line" id="contact-live-hours">
+              Lun–Vie 8:00 am – 9:00 pm · Sáb 9:00 am – 8:00 pm
+            </p>
+            <div class="contact-cta-row">
+              <button type="button" class="btn-hero-pill" data-nav="booking">
+                Reserva tu espacio
+              </button>
+              <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="btn-contact-secondary">
+                Escribir por WhatsApp
+              </a>
+            </div>
           </div>
-          <button class="btn btn-primary" type="submit">Enviar mensaje</button>
-          <p id="contact-form-status" class="contact-form-status" aria-live="polite"></p>
-          <button type="button" id="copy-contact-email" class="btn btn-outline btn-sm" hidden>Copiar correo (info@metrohubs.net)</button>
-        </form>
-        <div class="visit-info-card contact-channels">
-          <h3 class="visit-address-title">Canales directos</h3>
-          <p class="visit-address-text" style="font-size: 0.85rem; margin-bottom: 0.25rem;">
-            Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela
-          </p>
-          <a class="visit-contact-btn" href="tel:+582129944327">+58 212 994 4327</a>
-          <a class="visit-contact-btn" href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer">+58 424 283 8757 (WhatsApp)</a>
-          <a class="visit-contact-btn" href="mailto:info@metrohubs.net">info@metrohubs.net</a>
-          <a class="visit-contact-btn" href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer">@metrohub.ccs</a>
         </div>
       </div>
     </div>

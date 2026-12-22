@@ -336,7 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
       window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname);
     }
     document.body.dataset.view = route;
-    document.body.classList.toggle('has-hero-header', route === 'home' || route === 'gallery');
+    document.body.classList.toggle('has-hero-header', route === 'home' || route === 'gallery' || route === 'location');
     if (typeof window.__syncHeaderScroll === 'function') {
       window.__syncHeaderScroll();
     }
@@ -760,6 +760,9 @@ document.addEventListener('DOMContentLoaded', () => {
         navigateTo('home', 'section-spaces');
         return;
       }
+      if (target === 'gallery') {
+        state.galleryFilter = 'all';
+      }
       navigateTo(target, section);
     }
   });
@@ -885,6 +888,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const satLine = sat && sat.abierto ? `Sábados: ${formatRange(sat)}` : 'Sábados: Cerrado';
       const sunLine = sun && sun.abierto ? `<br />Domingos: ${formatRange(sun)}` : '';
       footerHoursEl.innerHTML = `${htmlEscape(weekdayLine)}<br />${htmlEscape(satLine)}${sunLine}`;
+    }
+
+    const weekdayRangeStr = mon ? formatRange(mon) : '8:00 am – 9:00 pm';
+    const satRangeStr = sat && sat.abierto ? formatRange(sat) : 'Cerrado';
+    const sunRangeStr = sun && sun.abierto ? formatRange(sun) : 'Cerrado (Feriados sujetos a confirmación)';
+
+    const locWeekEl = document.getElementById('loc-hours-weekdays');
+    const locSatEl = document.getElementById('loc-hours-saturday');
+    const locSunEl = document.getElementById('loc-hours-sunday');
+    if (locWeekEl) locWeekEl.textContent = weekdayRangeStr;
+    if (locSatEl) locSatEl.textContent = satRangeStr;
+    if (locSunEl) locSunEl.textContent = sunRangeStr;
+
+    const contactHoursEl = document.getElementById('contact-live-hours');
+    if (contactHoursEl) {
+      const contactSun = sun && sun.abierto ? ` · Dom ${formatRange(sun)}` : '';
+      contactHoursEl.textContent = `Lun–Vie ${weekdayRangeStr} · Sáb ${satRangeStr}${contactSun}`;
     }
   }
 
@@ -1857,16 +1877,8 @@ document.addEventListener('DOMContentLoaded', () => {
       eventos: 'salas'
     };
     state.galleryFilter = chapterAliases[String(chapterKey || 'all').toLowerCase()] || 'all';
-    const targetKey = state.galleryFilter;
     state._gxStageIndex = 0;
     navigateTo('gallery');
-    if (targetKey !== 'all') {
-      setTimeout(() => {
-        if (state.currentView === 'gallery' && typeof window.gxScrollToChapter === 'function') {
-          window.gxScrollToChapter(targetKey, 'smooth');
-        }
-      }, 90);
-    }
   };
 
   function setActiveExperiencePillar(index) {
@@ -2362,510 +2374,202 @@ document.addEventListener('DOMContentLoaded', () => {
     renderLightboxModal();
   };
 
-  function gxFilmHtml(items) {
+  // ---------- Helpers de Bento Editorial Stitch V1 (Galería) ----------
+  function gxChapterHeadHtml(chapterNum, title, actionsHtml = '') {
     return `
-      <div class="gx-film-wrap">
-        <button type="button" class="gx-circle gx-circle-prev" aria-label="Anterior">←</button>
-        <div class="gx-film" tabindex="0" aria-label="Pasarela de fotos de bienvenida y café">
-          ${items.map((it, i) => {
-            const orient = getGalleryPhotoOrientation(it.src);
-            const ar = orient === 'vertical' ? 0.75 : (orient === 'square' ? 1 : 1.3333);
-            return `
-            <figure class="gx-film-card" style="--ar:${ar}" role="button" tabindex="0"
-              aria-label="Ampliar ${htmlEscape(it.displayTitle)}"
-              onclick="window.gxOpenLightbox('bienvenida', ${i})"
-              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gxOpenLightbox('bienvenida', ${i});}">
-              <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} onload="window.gxSyncAr(this)" />
-              <figcaption class="gx-hover-cap">
-                <strong>${htmlEscape(it.displayTitle)}</strong>
-                <span class="gx-zoom-cue">Ampliar ⤢</span>
-              </figcaption>
-            </figure>`;
-          }).join('')}
+      <header class="gx-bento-head">
+        <div class="gx-bento-head-copy">
+          <span class="gx-bento-kicker">Capítulo ${htmlEscape(chapterNum)}</span>
+          <h2 class="editorial-section-title">${htmlEscape(title)}</h2>
         </div>
-        <button type="button" class="gx-circle gx-circle-next" aria-label="Siguiente">→</button>
-      </div>`;
+        ${actionsHtml ? `<div class="gx-bento-head-actions">${actionsHtml}</div>` : ''}
+      </header>`;
   }
 
-  function gxSplitHtml(items) {
+  function gxBentoTileHtml(item, setKey, idx, extraClass = '', opts = {}) {
+    if (!item || !item.src) return '';
+    const isReservable = Boolean(item.navType) && opts.hideSpaceLink !== true;
+    const pillLabel = opts.pillLabel != null ? opts.pillLabel : (item.displayTitle || item.title);
+    const pillPosClass = isReservable ? 'is-top' : 'is-bottom';
     return `
-      <div class="gx-split" data-set="trabajo">
-        <div class="gx-split-stage">
-          ${items.map((it, i) => `
-            <div class="gx-fade ${i === 0 ? 'is-active' : ''}" data-i="${i}">
-              <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="${i === 0 ? 'eager' : 'lazy'}" decoding="async"${gxPosStyle(it)} />
-            </div>`).join('')}
-          <div class="gx-split-scrim" aria-hidden="true"></div>
-          <div class="gx-split-info">
-            <div class="gx-split-copy">
-              <span class="gx-kicker" data-role="area"></span>
-              <h4 class="gx-split-title" data-role="title"></h4>
-              <span class="gx-split-detail" data-role="detail"></span>
-            </div>
-            <div class="gx-split-actions">
-              <button type="button" class="gx-cta" data-role="explore">Explorar espacio →</button>
-              <button type="button" class="gx-glass-btn gx-icon-btn" data-role="zoom" aria-label="Ampliar foto">⤢</button>
-            </div>
+      <figure class="gx-bento-tile ${extraClass}"
+        role="button"
+        tabindex="0"
+        aria-label="Ampliar ${htmlEscape(item.title || pillLabel)}"
+        onclick="window.gxOpenLightbox('${htmlEscape(setKey)}', ${idx})"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gxOpenLightbox('${htmlEscape(setKey)}', ${idx});}">
+        <img src="${htmlEscape(item.src)}" alt="${htmlEscape(item.title || pillLabel)}" class="gx-bento-img" draggable="false" loading="lazy" decoding="async"${gxPosStyle(item)} />
+        ${pillLabel ? `<figcaption class="gx-tile-pill ${pillPosClass}">${htmlEscape(pillLabel)}</figcaption>` : ''}
+        ${isReservable ? `<button type="button" class="gx-tile-space-btn" onclick="event.stopPropagation(); ${gxNavCall(item)}">Ver espacio →</button>` : ''}
+      </figure>`;
+  }
+
+  function gxAsymmetricPairsHtml(entries, setKey) {
+    if (!entries.length) return '';
+    const chunks = [];
+    for (let i = 0; i < entries.length; i += 2) {
+      const a = entries[i];
+      const b = entries[i + 1];
+      const rowIndex = Math.floor(i / 2);
+      const firstWide = rowIndex % 2 === 0;
+      if (b) {
+        chunks.push(
+          gxBentoTileHtml(a.item, setKey, a.lightboxIdx, firstWide ? 'gx-span-7 gx-h-med' : 'gx-span-5 gx-h-med', { pillLabel: a.pillLabel }) +
+          gxBentoTileHtml(b.item, setKey, b.lightboxIdx, firstWide ? 'gx-span-5 gx-h-med' : 'gx-span-7 gx-h-med', { pillLabel: b.pillLabel })
+        );
+      } else {
+        chunks.push(
+          gxBentoTileHtml(a.item, setKey, a.lightboxIdx, 'gx-span-12 gx-h-med', { pillLabel: a.pillLabel })
+        );
+      }
+    }
+    return `<div class="gx-bento-grid">${chunks.join('')}</div>`;
+  }
+
+  function gxWelcomeBentoHtml(items) {
+    if (!items.length) return '';
+    const lead = items[0];
+    const sideTop = items[1];
+    const sideBottom = items[2];
+    const featureRight = items[3] || items[items.length - 1];
+    const rest = items.slice(4);
+
+    return `
+      <div class="gx-bento-grid">
+        ${lead ? gxBentoTileHtml(lead, 'bienvenida', 0, 'gx-span-7 gx-h-tall', { hideSpaceLink: true }) : ''}
+        ${(sideTop || sideBottom) ? `
+          <div class="gx-span-5 gx-bento-stack">
+            ${sideTop ? gxBentoTileHtml(sideTop, 'bienvenida', 1, 'gx-h-half', { hideSpaceLink: true }) : ''}
+            ${sideBottom ? gxBentoTileHtml(sideBottom, 'bienvenida', 2, 'gx-h-half', { hideSpaceLink: true }) : ''}
           </div>
+        ` : ''}
+        <div class="gx-span-5 gx-h-med gx-editorial-note-card">
+          <span class="gx-bento-kicker">Atmósfera METRO-HUB</span>
+          <p class="gx-editorial-note-quote">
+            Luz natural, aroma a café recién molido y mesas pensadas para conversar o avanzar sin prisa.
+          </p>
+          <button type="button" class="editorial-inline-link" onclick="window.navigateTo('home', 'section-spaces')">
+            <span>Explorar áreas</span>
+            <span aria-hidden="true">→</span>
+          </button>
         </div>
-        <div class="gx-split-list" role="listbox" aria-label="Más tomas de Trabajo y Comunidad">
-          ${items.map((it, i) => `
-            <button type="button" class="gx-mini ${i === 0 ? 'is-active' : ''}" data-i="${i}" role="option" aria-selected="${i === 0}" aria-label="${htmlEscape(it.title)}">
-              <img src="${htmlEscape(it.src)}" alt="" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} />
-              <span class="gx-mini-label"><b>${htmlEscape(it.displayTitle)}</b><small>${htmlEscape(it.area)}</small></span>
-            </button>`).join('')}
-        </div>
+        ${featureRight ? gxBentoTileHtml(featureRight, 'bienvenida', items[3] ? 3 : items.length - 1, 'gx-span-7 gx-h-med', { hideSpaceLink: true }) : ''}
+        ${rest.map((it, rIdx) => gxBentoTileHtml(it, 'bienvenida', 4 + rIdx, rest.length === 1 ? 'gx-span-12 gx-h-sm' : 'gx-span-6 gx-h-sm', { hideSpaceLink: true })).join('')}
       </div>`;
   }
 
-  function gxOfficesHtml(data) {
-    return `
-      <div class="gx-offices" data-count="${data.length}">
-        <div class="gx-office-tabs" role="tablist" aria-label="Oficinas privadas">
-          ${data.map((o, i) => `<button type="button" class="gx-office-tab ${i === 0 ? 'is-active' : ''}" role="tab" aria-selected="${i === 0}" data-i="${i}">${htmlEscape(o.unit.nombre)}</button>`).join('')}
-        </div>
-        <div class="gx-acc">
-          ${data.map((o, i) => `
-            <article class="gx-panel ${i === 0 ? 'is-active' : ''}" data-i="${i}" tabindex="0" aria-label="${htmlEscape(o.unit.nombre)}">
-              <div class="gx-panel-imgs">
-                ${o.items.map((it, p) => `<img class="${p === 0 ? 'is-on' : ''}" src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} />`).join('')}
-              </div>
-              <div class="gx-panel-scrim" aria-hidden="true"></div>
-              <div class="gx-panel-body">
-                <h4 class="gx-panel-name">${htmlEscape(o.unit.nombre)}</h4>
-                <div class="gx-panel-extra">
-                  <span class="gx-capsule">${getIcon('users', 14)} ${htmlEscape(o.cap)}</span>
-                  <div class="gx-panel-row">
-                    <button type="button" class="gx-cta" data-act="detail">Ver disponibilidad →</button>
-                    ${o.items.length > 1 ? `<div class="gx-dots" role="group" aria-label="Ángulos de ${htmlEscape(o.unit.nombre)}">
-                      ${o.items.map((_, p) => `<button type="button" class="gx-dot ${p === 0 ? 'is-on' : ''}" data-p="${p}" aria-label="Foto ${p + 1}"></button>`).join('')}
-                    </div>` : ''}
-                  </div>
-                </div>
-              </div>
-            </article>`).join('')}
-        </div>
-      </div>`;
+  function gxWorkBentoHtml(items) {
+    const visible = items.slice(0, 6).map((item, idx) => ({
+      item,
+      lightboxIdx: idx,
+      pillLabel: item.area === item.displayTitle ? item.displayTitle : `${item.area} · ${item.displayTitle}`
+    }));
+    return gxAsymmetricPairsHtml(visible, 'trabajo');
   }
 
-  function gxBentoHtml(items) {
-    const cls = ['gx-b1', 'gx-b2', 'gx-b3', 'gx-b4', 'gx-b5', 'gx-b6'];
-    return `
-      <div class="gx-bento">
-        ${items.map((it, i) => `
-          <figure class="gx-spot-card ${cls[i] || 'gx-b-extra'}" role="button" tabindex="0"
-            aria-label="Ampliar ${htmlEscape(it.title)}"
-            onclick="window.gxOpenLightbox('salas', ${i})"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gxOpenLightbox('salas', ${i});}">
-            <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="lazy" decoding="async"${gxPosStyle(it)} />
-            <span class="gx-capsule gx-capsule-float">${getIcon('users', 14)} ${htmlEscape(it.capacity)}</span>
-            <figcaption class="gx-hover-cap">
-              <strong>${htmlEscape(it.displayTitle)}</strong>
-              <button type="button" class="gx-cta gx-cta-sm" onclick="event.stopPropagation(); ${gxNavCall(it)}">Ver sala →</button>
-            </figcaption>
-          </figure>`).join('')}
-      </div>`;
+  function gxOfficesBentoHtml(officeData) {
+    let cursor = 0;
+    const entries = officeData.map(o => {
+      const startIdx = cursor;
+      cursor += o.items.length;
+      const lead = o.items[0];
+      return {
+        item: lead,
+        lightboxIdx: startIdx,
+        pillLabel: o.cap ? `${o.unit.nombre} · ${o.cap}` : o.unit.nombre
+      };
+    });
+    return gxAsymmetricPairsHtml(entries, 'oficinas');
   }
 
-  // ---------- Escenario principal ----------
-  function gxBuildStage(host, items) {
-    if (state._gxStage && typeof state._gxStage.destroy === 'function') state._gxStage.destroy();
-    const n = items.length;
-    if (!host || !n) return;
-    let idx = Math.max(0, Math.min(Number(state._gxStageIndex) || 0, n - 1));
-    const pad = v => String(v).padStart(2, '0');
-    host.innerHTML = `
-      <div class="gx-stage" id="gx-stage" tabindex="0" role="region" aria-roledescription="carrusel" aria-label="Escenario fotográfico de METRO-HUB">
-        <div class="gx-stage-slides">
-          ${items.map((it, i) => `
-            <div class="gx-slide ${i === idx ? 'is-active' : ''}" data-i="${i}">
-              <img src="${htmlEscape(it.src)}" alt="${htmlEscape(it.title)}" draggable="false" loading="${i === idx ? 'eager' : 'lazy'}" decoding="async"${gxPosStyle(it)} />
-            </div>`).join('')}
-        </div>
-        <div class="gx-stage-scrim" aria-hidden="true"></div>
-        <button type="button" class="gx-arrow gx-arrow-prev" aria-label="Foto anterior">←</button>
-        <button type="button" class="gx-arrow gx-arrow-next" aria-label="Foto siguiente">→</button>
-        <div class="gx-stage-caption" aria-live="polite">
-          <span class="gx-stage-area"></span>
-          <h2 class="gx-stage-title"></h2>
-          <div class="gx-stage-meta">
-            <span class="gx-stage-counter"></span>
-            <button type="button" class="gx-glass-btn" data-act="zoom">Ampliar ⤢</button>
-            <button type="button" class="gx-glass-btn" data-act="space">Ver espacio →</button>
-          </div>
-        </div>
-      </div>`;
-
-    const root = host.querySelector('.gx-stage');
-    const slides = Array.from(root.querySelectorAll('.gx-slide'));
-    const areaEl = root.querySelector('.gx-stage-area');
-    const titleEl = root.querySelector('.gx-stage-title');
-    const counterEl = root.querySelector('.gx-stage-counter');
-    const spaceBtn = root.querySelector('[data-act="space"]');
-    const zoomBtn = root.querySelector('[data-act="zoom"]');
-    const DURATION = 6000;
-    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let elapsed = 0;
-    let last = performance.now();
-    let raf = 0;
-    let hovering = false;
-    let dragging = false;
-    let holdUntil = 0;
-    let prevTimer = 0;
-    let destroyed = false;
-
-    function paint(animate) {
-      const it = items[idx];
-      areaEl.textContent = it.area;
-      titleEl.textContent = it.displayTitle;
-      counterEl.textContent = `${pad(idx + 1)} / ${pad(n)}`;
-      spaceBtn.style.display = it.navType ? '' : 'none';
-      if (animate) {
-        const cap = root.querySelector('.gx-stage-caption');
-        cap.classList.remove('is-swap');
-        void cap.offsetWidth;
-        cap.classList.add('is-swap');
-      }
-      [1, 2].forEach(k => {
-        const nx = items[(idx + k) % n];
-        if (nx) { const im = new Image(); im.src = nx.src; }
-      });
-    }
-
-    function go(target, manual) {
-      const next = ((target % n) + n) % n;
-      if (next === idx) { elapsed = 0; return; }
-      const prevEl = slides[idx];
-      slides.forEach(s => s.classList.remove('is-prev'));
-      prevEl.classList.remove('is-active');
-      prevEl.classList.add('is-prev');
-      idx = next;
-      slides[idx].classList.add('is-active');
-      clearTimeout(prevTimer);
-      prevTimer = setTimeout(() => slides.forEach(s => s.classList.remove('is-prev')), 1100);
-      state._gxStageIndex = idx;
-      elapsed = 0;
-      if (manual) holdUntil = performance.now() + 9000;
-      paint(true);
-    }
-
-    function inView() {
-      const r = root.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-      return r.bottom > vh * 0.25 && r.top < vh * 0.75;
-    }
-
-    function tick(now) {
-      if (destroyed) return;
-      if (!root.isConnected) { api.destroy(); return; }
-      const dt = Math.min(now - last, 200);
-      last = now;
-      const active = state.currentView === 'gallery' && !document.hidden && !state.lightbox.open && inView();
-      const paused = hovering || dragging || now < holdUntil || !active || reduceMotion;
-      if (!paused) {
-        elapsed += dt;
-        if (elapsed >= DURATION) go(idx + 1, false);
-      }
-      raf = requestAnimationFrame(tick);
-    }
-
-    // Controles
-    root.querySelector('.gx-arrow-prev').addEventListener('click', () => go(idx - 1, true));
-    root.querySelector('.gx-arrow-next').addEventListener('click', () => go(idx + 1, true));
-    zoomBtn.addEventListener('click', () => window.gxOpenLightbox('stage', idx));
-    spaceBtn.addEventListener('click', () => {
-      const it = items[idx];
-      if (it.navType) window.openSpaceDetail(it.navType, it.navId);
-    });
-    root.addEventListener('mouseenter', () => { hovering = true; });
-    root.addEventListener('mouseleave', () => { hovering = false; });
-    root.addEventListener('focusin', () => { holdUntil = performance.now() + 9000; });
-
-    // Arrastre (mouse) y swipe (táctil) con retroalimentación suave
-    let startX = 0, startY = 0, dx = 0, tracking = false, moved = false, pid = null;
-    const slidesWrap = root.querySelector('.gx-stage-slides');
-    root.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button > 0) return;
-      if (e.target.closest('button, a')) return;
-      tracking = true; moved = false; dx = 0; pid = e.pointerId;
-      startX = e.clientX; startY = e.clientY;
-    });
-    root.addEventListener('pointermove', (e) => {
-      if (!tracking || e.pointerId !== pid) return;
-      dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      if (!moved && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
-        moved = true; dragging = true;
-        root.classList.add('is-dragging');
-        if (e.pointerType === 'mouse') { try { root.setPointerCapture(pid); } catch (_) {} }
-      }
-      if (moved) slidesWrap.style.setProperty('--gx-drag', `${(dx * 0.22).toFixed(1)}px`);
-    });
-    function endDrag(e, cancelled) {
-      if (!tracking || (e && e.pointerId !== pid)) return;
-      tracking = false;
-      const wasMoved = moved;
-      dragging = false;
-      root.classList.remove('is-dragging');
-      slidesWrap.style.setProperty('--gx-drag', '0px');
-      if (wasMoved && !cancelled && Math.abs(dx) > 50) {
-        go(dx < 0 ? idx + 1 : idx - 1, true);
-      } else if (!wasMoved && !cancelled && e && !e.target.closest('button, a')) {
-        window.gxOpenLightbox('stage', idx);
-      }
-      if (wasMoved) holdUntil = performance.now() + 9000;
-      moved = false;
-    }
-    root.addEventListener('pointerup', (e) => endDrag(e, false));
-    root.addEventListener('pointercancel', (e) => endDrag(e, true));
-
-    const api = {
-      step: (d, manual) => go(idx + d, manual),
-      inView,
-      destroy() {
-        destroyed = true;
-        cancelAnimationFrame(raf);
-        clearTimeout(prevTimer);
-        if (state._gxStage === api) state._gxStage = null;
-      }
-    };
-    state._gxStage = api;
-    paint(false);
-    raf = requestAnimationFrame((t) => { last = t; tick(t); });
+  function gxRoomsBentoHtml(items) {
+    const entries = items.map((item, idx) => ({
+      item,
+      lightboxIdx: idx,
+      pillLabel: item.capacity ? `${item.displayTitle} · ${item.capacity}` : item.displayTitle
+    }));
+    return gxAsymmetricPairsHtml(entries, 'salas');
   }
 
-  // ---------- Interacciones de las exhibiciones ----------
-  function gxInitFilm(wrap) {
-    const film = wrap.querySelector('.gx-film');
-    const prev = wrap.querySelector('.gx-circle-prev');
-    const next = wrap.querySelector('.gx-circle-next');
-    if (!film) return;
-    const step = () => Math.max(280, Math.round(film.clientWidth * 0.8));
-    const sync = () => {
-      const max = film.scrollWidth - film.clientWidth - 2;
-      prev.disabled = film.scrollLeft <= 2;
-      next.disabled = film.scrollLeft >= max;
-    };
-    prev.addEventListener('click', () => film.scrollBy({ left: -step(), behavior: 'smooth' }));
-    next.addEventListener('click', () => film.scrollBy({ left: step(), behavior: 'smooth' }));
-    film.addEventListener('scroll', sync, { passive: true });
-    film.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { film.scrollBy({ left: step() / 2, behavior: 'smooth' }); }
-      if (e.key === 'ArrowLeft') { film.scrollBy({ left: -step() / 2, behavior: 'smooth' }); }
-    });
-    window.addEventListener('resize', sync);
-    setTimeout(sync, 120);
-
-    let down = false, startX = 0, startLeft = 0, dragged = false;
-    film.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      down = true; dragged = false; startX = e.clientX; startLeft = film.scrollLeft;
-    });
-    const onMove = (e) => {
-      if (!down) return;
-      const d = e.clientX - startX;
-      if (!dragged && Math.abs(d) > 5) { dragged = true; film.classList.add('is-dragging'); }
-      if (dragged) film.scrollLeft = startLeft - d;
-    };
-    const onUp = () => {
-      if (!down) return;
-      down = false;
-      film.classList.remove('is-dragging');
-      if (dragged) setTimeout(() => { dragged = false; }, 0);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    film.addEventListener('click', (e) => {
-      if (dragged) { e.preventDefault(); e.stopPropagation(); }
-    }, true);
-  }
-
-  function gxInitSplit(el, items) {
-    const fades = Array.from(el.querySelectorAll('.gx-fade'));
-    const minis = Array.from(el.querySelectorAll('.gx-mini'));
-    const area = el.querySelector('[data-role="area"]');
-    const title = el.querySelector('[data-role="title"]');
-    const detail = el.querySelector('[data-role="detail"]');
-    const explore = el.querySelector('[data-role="explore"]');
-    const zoom = el.querySelector('[data-role="zoom"]');
-    const list = el.querySelector('.gx-split-list');
-    let cur = -1;
-    function set(i, fromHover) {
-      if (i === cur || !items[i]) return;
-      const prevIdx = cur;
-      cur = i;
-      fades.forEach((f, k) => {
-        f.classList.toggle('is-active', k === i);
-        f.classList.toggle('is-prev', k === prevIdx && k !== i);
-      });
-      setTimeout(() => fades.forEach(f => { if (f !== fades[cur]) f.classList.remove('is-prev'); }), 700);
-      minis.forEach((m, k) => { m.classList.toggle('is-active', k === i); m.setAttribute('aria-selected', String(k === i)); });
-      const it = items[i];
-      area.textContent = it.area;
-      title.textContent = it.displayTitle;
-      detail.textContent = [it.capacity, it.description].filter(Boolean).join(' · ');
-      explore.textContent = it.navType === 'fixed-desks' ? 'Explorar Escritorios Fijos →' : 'Explorar espacio →';
-      explore.style.display = it.navType ? '' : 'none';
-      if (!fromHover && list) {
-        const m = minis[i];
-        if (list.scrollWidth > list.clientWidth + 4 && list.clientHeight < 200) {
-          list.scrollTo({ left: m.offsetLeft - list.clientWidth / 2 + m.clientWidth / 2, behavior: 'smooth' });
-        }
-      }
-    }
-    const canHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    minis.forEach((m, k) => {
-      m.addEventListener('click', () => set(k, false));
-      if (canHover) m.addEventListener('mouseenter', () => set(k, true));
-      m.addEventListener('focus', () => set(k, true));
-    });
-    explore.addEventListener('click', () => { const it = items[cur]; if (it && it.navType) window.openSpaceDetail(it.navType, it.navId); });
-    zoom.addEventListener('click', () => window.gxOpenLightbox('trabajo', cur));
-    el.querySelector('.gx-split-stage').addEventListener('click', (e) => {
-      if (e.target.closest('button')) return;
-      window.gxOpenLightbox('trabajo', cur);
-    });
-    set(0, true);
-  }
-
-  function gxInitOffices(el, data) {
-    const panels = Array.from(el.querySelectorAll('.gx-panel'));
-    const tabs = Array.from(el.querySelectorAll('.gx-office-tab'));
-    const canHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches;
-    function activate(i) {
-      panels.forEach((p, k) => p.classList.toggle('is-active', k === i));
-      tabs.forEach((t, k) => { t.classList.toggle('is-active', k === i); t.setAttribute('aria-selected', String(k === i)); });
-    }
-    function showPhoto(panel, p) {
-      panel.querySelectorAll('.gx-panel-imgs img').forEach((im, k) => im.classList.toggle('is-on', k === p));
-      panel.querySelectorAll('.gx-dot').forEach((d, k) => d.classList.toggle('is-on', k === p));
-      panel.dataset.photo = String(p);
-    }
-    panels.forEach((panel, i) => {
-      const o = data[i];
-      panel.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        if (!panel.classList.contains('is-active')) { activate(i); return; }
-        window.gxOpenLightbox(`off-${i}`, Number(panel.dataset.photo) || 0);
-      });
-      if (canHover) panel.addEventListener('mouseenter', () => activate(i));
-      panel.addEventListener('focus', () => activate(i));
-      panel.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.target.closest('button')) {
-          if (panel.classList.contains('is-active')) window.gxOpenLightbox(`off-${i}`, Number(panel.dataset.photo) || 0);
-          else activate(i);
-        }
-      });
-      panel.querySelector('[data-act="detail"]').addEventListener('click', (e) => {
-        e.stopPropagation();
-        window.openSpaceDetail('office-detail', o.unit.id);
-      });
-      panel.querySelectorAll('.gx-dot').forEach(d => d.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showPhoto(panel, Number(d.dataset.p) || 0);
-      }));
-    });
-    tabs.forEach((t, k) => t.addEventListener('click', () => activate(k)));
-  }
-
-  // ---------- Barra sticky / navegación por capítulos ----------
   function gxHeaderOffset() {
     const header = document.querySelector('.site-header');
-    const hh = header ? header.offsetHeight : 76;
-    return hh;
+    return header ? header.offsetHeight : 76;
   }
 
-  function gxSetActiveTab(key) {
-    state.galleryFilter = key;
+  function gxApplyGalleryFilter(key, shouldScroll = false) {
+    const safeKey = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'].includes(key) ? key : 'all';
+    state.galleryFilter = safeKey;
+
     document.querySelectorAll('#gallery-filter-bar .gx-tab').forEach(btn => {
-      const on = btn.dataset.key === key;
+      const on = btn.dataset.key === safeKey;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
-      if (on && btn.scrollIntoView && !btn._gxNoScroll) {
+      if (on && btn.parentElement && btn.parentElement.scrollWidth > btn.parentElement.clientWidth) {
         const bar = btn.parentElement;
-        if (bar && bar.scrollWidth > bar.clientWidth) {
-          bar.scrollTo({ left: btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2, behavior: 'smooth' });
-        }
+        bar.scrollTo({ left: btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2, behavior: 'smooth' });
       }
     });
+
+    document.querySelectorAll('#gallery-showcase-grid .gx-chapter-section').forEach(sec => {
+      const ch = sec.dataset.chapter;
+      const visible = safeKey === 'all' || ch === safeKey;
+      sec.hidden = !visible;
+    });
+
+    if (shouldScroll) {
+      const sticky = document.getElementById('gallery-sticky-nav');
+      const bodyEl = document.getElementById('gallery-showcase-grid');
+      if (bodyEl) {
+        const targetTop = bodyEl.getBoundingClientRect().top + window.scrollY - gxHeaderOffset() - (sticky ? sticky.offsetHeight : 56);
+        if (window.scrollY > targetTop + 20 || safeKey !== 'all') {
+          window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+        }
+      }
+    }
   }
 
   function gxScrollToChapter(key, behavior = 'smooth') {
-    const nav = document.getElementById('gallery-sticky-nav');
-    if (key === 'all' || !key) {
-      window.scrollTo({ top: 0, behavior });
-      return;
-    }
-    const el = document.getElementById(`gx-sec-${key}`);
-    if (!el) return;
-    const y = el.getBoundingClientRect().top + window.scrollY - gxHeaderOffset() - (nav ? nav.offsetHeight : 54) - 14;
-    window.scrollTo({ top: Math.max(0, y), behavior });
+    gxApplyGalleryFilter(key || 'all', behavior === 'smooth');
   }
 
-  function gxInstallScrollSpy() {
-    if (window.__gxSpy) return;
-    window.__gxSpy = true;
-    let ticking = false;
-    const run = () => {
-      ticking = false;
-      if (state.currentView !== 'gallery') return;
-      const nav = document.getElementById('gallery-sticky-nav');
-      const line = gxHeaderOffset() + (nav ? nav.offsetHeight : 54) + 90;
-      let current = 'all';
-      GX_CHAPTERS.forEach(ch => {
-        const el = document.getElementById(`gx-sec-${ch.key}`);
-        if (el && el.getBoundingClientRect().top <= line) current = ch.key;
-      });
-      if (current !== state.galleryFilter) gxSetActiveTab(current);
-    };
-    window.addEventListener('scroll', () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(run);
-    }, { passive: true });
-    document.addEventListener('keydown', (e) => {
-      const st = state._gxStage;
-      if (!st || state.currentView !== 'gallery' || (state.lightbox && state.lightbox.open)) return;
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
-      if (e.target && e.target.closest && e.target.closest('.gx-film')) return;
-      if (!st.inView()) return;
-      st.step(e.key === 'ArrowRight' ? 1 : -1, true);
-    });
-  }
-
-  // ---------- Render principal ----------
+  // ---------- Render principal de Galería (Stitch V1 Bento Editorial) ----------
   function renderGalleryView() {
     const filterBar = document.getElementById('gallery-filter-bar');
     const container = document.getElementById('gallery-showcase-grid');
-    const stageHost = document.getElementById('gx-stage-host');
-    if (!filterBar || !container || !stageHost) return;
+    if (!filterBar || !container) return;
+
+    if (state._gxStage && typeof state._gxStage.destroy === 'function') {
+      state._gxStage.destroy();
+    }
 
     const validKeys = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'];
     if (!validKeys.includes(state.galleryFilter)) state.galleryFilter = 'all';
     document.documentElement.style.setProperty('--header-height', `${gxHeaderOffset()}px`);
 
-    const stageItems = gxBuildStageItems();
     const welcome = gxBuildWelcomeItems();
     const work = gxBuildWorkItems();
     const offices = gxBuildOfficeData();
     const rooms = gxBuildRoomItems();
-    const officePhotoCount = offices.reduce((s, o) => s + o.items.length, 0);
+    const allOfficeItems = offices.flatMap(o => o.items);
+    const allItems = gxUniqueBySrc([...welcome, ...work, ...allOfficeItems, ...rooms]);
 
-    state._gxSets = { stage: stageItems, bienvenida: welcome, trabajo: work, salas: rooms };
+    state._gxSets = {
+      all: allItems,
+      bienvenida: welcome,
+      trabajo: work,
+      oficinas: allOfficeItems,
+      salas: rooms
+    };
     offices.forEach((o, i) => { state._gxSets[`off-${i}`] = o.items; });
-    state._gxSets.oficinas = offices.flatMap(o => o.items);
-    state._visibleGalleryItems = stageItems;
+    state._visibleGalleryItems = allItems;
 
-    gxBuildStage(stageHost, stageItems);
-
-    const total = welcome.length + work.length + officePhotoCount + rooms.length;
+    // 5 pestañas limpias SIN contadores numéricos
     const tabs = [
-      { key: 'all', label: 'Recorrido completo', count: total },
-      { key: 'bienvenida', label: 'Bienvenida & Café', count: welcome.length },
-      { key: 'trabajo', label: 'Trabajo & Comunidad', count: work.length },
-      { key: 'oficinas', label: 'Oficinas Privadas', count: officePhotoCount },
-      { key: 'salas', label: 'Salas & Eventos', count: rooms.length }
+      { key: 'all', label: 'Todo' },
+      { key: 'bienvenida', label: 'Bienvenida & Café' },
+      { key: 'trabajo', label: 'Trabajo & Comunidad' },
+      { key: 'oficinas', label: 'Oficinas Privadas' },
+      { key: 'salas', label: 'Salas & Eventos' }
     ];
     filterBar.innerHTML = tabs.map(tab => `
       <button type="button" class="gx-tab ${state.galleryFilter === tab.key ? 'active' : ''}" data-key="${tab.key}"
@@ -2874,45 +2578,41 @@ document.addEventListener('DOMContentLoaded', () => {
       </button>`).join('');
 
     container.innerHTML = `
-      <section class="gx-section" id="gx-sec-bienvenida" data-chapter="bienvenida">
+      <section class="gx-chapter-section" id="gx-sec-bienvenida" data-chapter="bienvenida">
         <div class="container">
-          ${gxHead('01', 'Bienvenida & Café', `<button type="button" class="gx-link" onclick="window.openSpaceDetail('space', 'area-social')">Reservar Day Pass →</button>`)}
-          ${gxFilmHtml(welcome)}
+          ${gxChapterHeadHtml('01', 'Bienvenida, Café & Lounge', `<button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('space', 'area-social')"><span>Reservar Day Pass</span><span aria-hidden="true">→</span></button>`)}
+          ${gxWelcomeBentoHtml(welcome)}
         </div>
       </section>
-      <section class="gx-section" id="gx-sec-trabajo" data-chapter="trabajo">
+
+      <section class="gx-chapter-section" id="gx-sec-trabajo" data-chapter="trabajo">
         <div class="container">
-          ${gxHead('02', 'Trabajo & Comunidad', `
-            <button type="button" class="gx-link" onclick="window.openSpaceDetail('space', 'area-social')">Área Social →</button>
-            <button type="button" class="gx-link" onclick="window.openSpaceDetail('fixed-desks')">Escritorios Fijos →</button>`)}
-          ${work.length ? gxSplitHtml(work) : ''}
+          ${gxChapterHeadHtml('02', 'Trabajo & Comunidad', `
+            <button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('space', 'area-social')"><span>Área Social</span><span aria-hidden="true">→</span></button>
+            <button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('fixed-desks')"><span>Escritorios Fijos</span><span aria-hidden="true">→</span></button>`)}
+          ${work.length ? gxWorkBentoHtml(work) : ''}
         </div>
       </section>
-      <section class="gx-section" id="gx-sec-oficinas" data-chapter="oficinas">
+
+      <section class="gx-chapter-section" id="gx-sec-oficinas" data-chapter="oficinas">
         <div class="container">
-          ${gxHead('03', 'Oficinas Privadas', `<button type="button" class="gx-link" onclick="window.openSpaceDetail('office-catalog')">Ver todas →</button>`)}
-          ${offices.length ? gxOfficesHtml(offices) : ''}
+          ${gxChapterHeadHtml('03', 'Oficinas Privadas', `<button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('office-catalog')"><span>Ver todas las oficinas</span><span aria-hidden="true">→</span></button>`)}
+          ${offices.length ? gxOfficesBentoHtml(offices) : ''}
         </div>
       </section>
-      <section class="gx-section" id="gx-sec-salas" data-chapter="salas">
+
+      <section class="gx-chapter-section" id="gx-sec-salas" data-chapter="salas">
         <div class="container">
-          ${gxHead('04', 'Salas de Reunión & Metrópolis', `<button type="button" class="gx-link" onclick="window.navigateTo('home', 'section-spaces')">Ver todos los espacios →</button>`)}
-          ${rooms.length ? gxBentoHtml(rooms) : ''}
+          ${gxChapterHeadHtml('04', 'Salas de Reunión & Eventos', `<button type="button" class="editorial-inline-link" onclick="window.navigateTo('home', 'section-editorial-rooms')"><span>Ver salas en Inicio</span><span aria-hidden="true">→</span></button>`)}
+          ${rooms.length ? gxRoomsBentoHtml(rooms) : ''}
         </div>
       </section>`;
 
-    container.querySelectorAll('.gx-film-wrap').forEach(gxInitFilm);
-    const split = container.querySelector('.gx-split');
-    if (split) gxInitSplit(split, work);
-    const acc = container.querySelector('.gx-offices');
-    if (acc) gxInitOffices(acc, offices);
-    gxInstallScrollSpy();
+    gxApplyGalleryFilter(state.galleryFilter, false);
   }
 
   window.setGalleryFilter = function(catKey) {
-    const key = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'].includes(catKey) ? catKey : 'all';
-    gxSetActiveTab(key);
-    gxScrollToChapter(key, 'smooth');
+    gxApplyGalleryFilter(catKey, true);
   };
   window.gxScrollToChapter = gxScrollToChapter;
 
