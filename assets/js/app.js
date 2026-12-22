@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     adminTab: 'reservations',
     adminCreateKind: null,
     adminUploadingKey: '',
+    adminExpanded: { oficinas: null, salas: null, compartidas: null, plans: null, rates: '' },
     homeSpaceFilter: 'all',
     editorialRoomsFilter: 'all',
     officeCatalogFilter: 'all',
@@ -43,7 +44,9 @@ document.addEventListener('DOMContentLoaded', () => {
     authEmail: '',
     authSuccessMsg: '',
     adminFilterStatus: 'all',
+    adminFilterSpace: 'all',
     adminSearchQuery: '',
+    _sessionRestored: false,
     walletRedeem: {
       wallet: null,
       spaceId: 'beijing',
@@ -336,7 +339,17 @@ document.addEventListener('DOMContentLoaded', () => {
       window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname);
     }
     document.body.dataset.view = route;
-    document.body.classList.toggle('has-hero-header', route === 'home' || route === 'gallery' || route === 'location');
+    const isStitchSpaceHero = route === 'space-detail' && (
+      state.spaceDetailType === 'office-catalog' ||
+      state.spaceDetailType === 'fixed-desks' ||
+      (state.spaceDetailType === 'space' && state.selectedDetailSpaceId === 'area-social')
+    );
+    const spaceDetailSection = document.getElementById('view-space-detail');
+    if (spaceDetailSection) {
+      spaceDetailSection.classList.toggle('is-stitch-hero-view', isStitchSpaceHero);
+    }
+    document.body.classList.toggle('has-hero-header', route === 'home' || route === 'gallery' || route === 'location' || route === 'booking' || route === 'reservations' || isStitchSpaceHero);
+    document.body.classList.toggle('is-admin-mode', route === 'admin' && isStaffUser());
     if (typeof window.__syncHeaderScroll === 'function') {
       window.__syncHeaderScroll();
     }
@@ -382,24 +395,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const initialsEl = document.getElementById('header-profile-initials');
     const fullnameEl = document.getElementById('header-profile-fullname');
     const emailEl = document.getElementById('header-profile-email');
+    const adminBtnEl = document.getElementById('header-profile-admin');
+    const staff = isStaffUser();
     if (profileMenu) profileMenu.hidden = !isSignedIn;
     if (initialsEl) initialsEl.textContent = getUserInitials(fullName, email);
     if (fullnameEl) fullnameEl.textContent = fullName || 'Mi Cuenta METRO-HUB';
     if (emailEl) emailEl.textContent = email;
+    if (adminBtnEl) adminBtnEl.hidden = !staff;
     if (!isSignedIn) closeProfileDropdown();
 
     const mobileUserWrap = document.getElementById('mobile-drawer-user');
     const mobileUserName = document.getElementById('mobile-drawer-user-name');
+    const mobileAdminLink = document.getElementById('mobile-drawer-admin');
     if (mobileUserWrap) {
       mobileUserWrap.hidden = !isSignedIn;
       mobileUserWrap.style.display = isSignedIn ? 'flex' : 'none';
     }
     if (mobileUserName) mobileUserName.textContent = displayName;
+    if (mobileAdminLink) mobileAdminLink.hidden = !staff;
+    document.body.classList.toggle('is-admin-mode', state.currentView === 'admin' && staff);
   }
 
   const profileTrigger = document.getElementById('header-profile-trigger');
   const profileDropdown = document.getElementById('header-profile-dropdown');
   const profileReservationsBtn = document.getElementById('header-profile-reservations');
+  const profileAdminBtn = document.getElementById('header-profile-admin');
   if (profileTrigger && profileDropdown) {
     profileTrigger.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -424,6 +444,12 @@ document.addEventListener('DOMContentLoaded', () => {
       navigateTo('reservations');
     });
   }
+  if (profileAdminBtn) {
+    profileAdminBtn.addEventListener('click', () => {
+      closeProfileDropdown();
+      navigateTo('admin');
+    });
+  }
 
   function prefillCustomerFromProfile() {
     if (!state.profile && !state.session) return;
@@ -441,13 +467,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const old = document.getElementById('user-auth-modal');
     if (old) old.remove();
     document.body.insertAdjacentHTML('beforeend', `
-      <div class="modal-overlay active" id="user-auth-modal" role="dialog" aria-modal="true" aria-labelledby="user-auth-title">
-        <div class="modal-box auth-modal-box">
-          <div class="modal-header">
-            <h2 class="modal-title" id="user-auth-title">Tu cuenta METRO-HUB</h2>
-            <button type="button" class="btn-outline btn-sm" onclick="window.closeAuthModal()" aria-label="Cerrar">✕</button>
+      <div class="modal-overlay active auth-stitch-overlay" id="user-auth-modal" role="dialog" aria-modal="true" aria-labelledby="user-auth-title" onclick="if(event.target===this) window.closeAuthModal()">
+        <div class="modal-box auth-modal-box auth-stitch-dialog">
+          <button type="button" class="auth-stitch-close" onclick="window.closeAuthModal()" aria-label="Cerrar">×</button>
+          <div class="auth-stitch-brand">
+            <span id="user-auth-title" class="auth-stitch-wordmark">METRO-HUB</span>
           </div>
-          <div class="modal-body" id="user-auth-content"></div>
+          <div class="modal-body auth-stitch-body" id="user-auth-content"></div>
         </div>
       </div>
     `);
@@ -459,6 +485,16 @@ document.addEventListener('DOMContentLoaded', () => {
   window.closeAuthModal = function() {
     const modal = document.getElementById('user-auth-modal');
     if (modal) modal.remove();
+  };
+
+  window.toggleAuthPasswordVisibility = function() {
+    const input = document.getElementById('auth-password');
+    const btn = document.getElementById('auth-pw-toggle');
+    if (!input || !btn) return;
+    const isPassword = input.type === 'password';
+    input.type = isPassword ? 'text' : 'password';
+    btn.setAttribute('aria-label', isPassword ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    btn.classList.toggle('is-visible', isPassword);
   };
 
   function bindAuthRegisterValidation() {
@@ -500,11 +536,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const digits = docDigits.value;
         const valid = isValidDocumentId(docPrefix.value, digits);
         if (digits && !valid) {
-          setError(docDigits, docError, docPrefix.value === 'J'
-            ? 'El RIF jurídico debe tener entre 8 y 9 dígitos.'
+          setError(docDigits, docError, (docPrefix.value === 'J' || docPrefix.value === 'G')
+            ? 'El RIF jurídico/gubernamental debe tener entre 8 y 9 dígitos.'
             : 'V- y E- deben tener entre 6 y 9 dígitos.');
         } else {
           clearError(docDigits, docError);
+          docDigits.classList.remove('is-valid');
         }
       };
       docDigits.addEventListener('input', normalizeDoc);
@@ -523,20 +560,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const successHtml = state.authSuccessMsg
       ? `<div class="credit-booking-banner" style="margin-bottom:0.85rem;">${htmlEscape(state.authSuccessMsg)}</div>`
       : '';
+    const eyeIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
 
     container.innerHTML = `
-      <div class="auth-mode-tabs" role="tablist">
-        <button type="button" class="${registering ? '' : 'active'}" onclick="window.setAuthMode('login')">Iniciar sesión</button>
-        <button type="button" class="${registering ? 'active' : ''}" onclick="window.setAuthMode('register')">Crear cuenta</button>
+      <div class="auth-stitch-tabs" role="tablist" aria-label="Modo de acceso">
+        <button type="button" role="tab" aria-selected="${!registering}" class="auth-stitch-tab ${registering ? '' : 'active'}" onclick="window.setAuthMode('login')">Iniciar sesión</button>
+        <button type="button" role="tab" aria-selected="${registering}" class="auth-stitch-tab ${registering ? 'active' : ''}" onclick="window.setAuthMode('register')">Crear cuenta</button>
       </div>
       ${configNotice}
       ${successHtml}
-      <p class="auth-description">
-        ${registering
-          ? 'Crea tu cuenta METRO-HUB para gestionar tus solicitudes y canjear tu Bolsa de Horas de Sala.'
-          : 'Ingresa con tu correo electrónico y contraseña para ver tus reservas y tu Bolsa de Horas.'}
-      </p>
-      <form onsubmit="window.handleAuthSubmit(event)" novalidate>
+      <form class="auth-stitch-form" onsubmit="window.handleAuthSubmit(event)" novalidate>
         ${registering ? `
           <div class="form-group">
             <label class="form-label" for="auth-name">Nombre completo</label>
@@ -547,9 +580,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <input class="form-control" id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required value="${htmlEscape(state.authEmail)}" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="auth-phone">Teléfono (WhatsApp)</label>
+            <div class="form-label-row">
+              <label class="form-label" for="auth-phone">Teléfono WhatsApp</label>
+              <span class="field-counter" id="auth-phone-counter">0/13</span>
+            </div>
             <input class="form-control" id="auth-phone" type="tel" inputmode="tel" maxlength="13" placeholder="+584242838757" required />
-            <span class="field-counter" id="auth-phone-counter">0/13</span>
             <span class="field-error-msg" id="auth-err-phone"></span>
           </div>
           <div class="form-group">
@@ -559,14 +594,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 <option value="V" selected>V-</option>
                 <option value="E">E-</option>
                 <option value="J">J-</option>
+                <option value="G">G-</option>
               </select>
               <input id="auth-doc-digits" type="text" inputmode="numeric" maxlength="9" placeholder="12345678" required />
             </div>
             <span class="field-error-msg" id="auth-err-doc"></span>
           </div>
           <div class="form-group">
-            <label class="form-label" for="auth-password">Contraseña (mínimo 6 caracteres)</label>
-            <input class="form-control" id="auth-password" type="password" autocomplete="new-password" minlength="6" placeholder="••••••" required />
+            <div class="form-label-row">
+              <label class="form-label" for="auth-password">Contraseña</label>
+              <span class="field-counter">Mínimo 6 caracteres</span>
+            </div>
+            <div class="auth-pw-wrap">
+              <input class="form-control" id="auth-password" type="password" autocomplete="new-password" minlength="6" placeholder="••••••" required />
+              <button type="button" id="auth-pw-toggle" class="auth-pw-toggle" onclick="window.toggleAuthPasswordVisibility()" aria-label="Mostrar contraseña">${eyeIcon}</button>
+            </div>
           </div>
         ` : `
           <div class="form-group">
@@ -575,14 +617,22 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="form-group">
             <label class="form-label" for="auth-password">Contraseña</label>
-            <input class="form-control" id="auth-password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••" required />
+            <div class="auth-pw-wrap">
+              <input class="form-control" id="auth-password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••" required />
+              <button type="button" id="auth-pw-toggle" class="auth-pw-toggle" onclick="window.toggleAuthPasswordVisibility()" aria-label="Mostrar contraseña">${eyeIcon}</button>
+            </div>
           </div>
         `}
         <p class="auth-error" id="auth-error" aria-live="polite"></p>
-        <button class="btn btn-primary btn-lg" type="submit" id="auth-submit" style="width:100%;">
-          ${registering ? 'Crear cuenta' : 'Iniciar sesión'}
+        <button class="btn btn-primary btn-lg auth-stitch-submit" type="submit" id="auth-submit">
+          ${registering ? 'Crear cuenta y continuar' : 'Iniciar sesión'}
         </button>
       </form>
+      <p class="auth-stitch-switch">
+        ${registering
+          ? '¿Ya tienes cuenta? <button type="button" onclick="window.setAuthMode(\'login\')">Inicia sesión aquí</button>'
+          : '¿Aún no tienes cuenta? <button type="button" onclick="window.setAuthMode(\'register\')">Crea una cuenta aquí</button>'}
+      </p>
     `;
 
     if (registering) bindAuthRegisterValidation();
@@ -631,8 +681,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       if (!isValidDocumentId(docPrefix, docDigits)) {
-        errorEl.textContent = docPrefix === 'J'
-          ? 'El RIF jurídico debe tener entre 8 y 9 dígitos.'
+        errorEl.textContent = (docPrefix === 'J' || docPrefix === 'G')
+          ? 'El RIF jurídico/gubernamental debe tener entre 8 y 9 dígitos.'
           : 'La cédula V-/E- debe tener entre 6 y 9 dígitos.';
         return;
       }
@@ -659,14 +709,24 @@ document.addEventListener('DOMContentLoaded', () => {
         state.profile = res.profile;
       }
 
+      if (isStaffUser()) {
+        await db.hydrateCatalogFromSupabase().catch(() => {});
+      }
+
       prefillCustomerFromProfile();
       syncUserHeader();
       window.closeAuthModal();
 
       const next = state.pendingAfterAuth;
       state.pendingAfterAuth = null;
-      if (next) {
+      if (next === 'admin') {
+        if (isStaffUser()) navigateTo('admin');
+        else navigateTo('home');
+      } else if (next) {
         navigateTo(next);
+      } else if (state.currentView === 'admin') {
+        if (isStaffUser()) renderAdminPanel();
+        else navigateTo('home');
       } else if (state.currentView === 'booking' && state.booking.currentStep === 4) {
         renderBookingFlow();
       } else if (state.currentView === 'reservations') {
@@ -675,7 +735,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       errorEl.textContent = translateAuthError(error);
       button.disabled = false;
-      button.textContent = registering ? 'Crear cuenta' : 'Iniciar sesión';
+      button.textContent = registering ? 'Crear cuenta y continuar' : 'Iniciar sesión';
     }
   };
 
@@ -2685,7 +2745,10 @@ document.addEventListener('DOMContentLoaded', () => {
       lineEl.textContent = line;
       lineEl.style.display = line ? '' : 'none';
     }
-    if (ctaEl) ctaEl.textContent = ctaLabel;
+    if (ctaEl) {
+      ctaEl.textContent = ctaLabel;
+      ctaEl.style.display = current.hideCta ? 'none' : '';
+    }
 
     const thumbs = modal.querySelectorAll('.lbx-thumb');
     let activeThumb = null;
@@ -2766,7 +2829,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <strong>${htmlEscape(current.title || current.spaceName || '')}</strong>
             <span ${line ? '' : 'style="display:none"'}>${htmlEscape(line)}</span>
           </div>
-          <button type="button" class="lbx-cta" onclick="window.lightboxGoToSpace()">${ctaLabel}</button>
+          <button type="button" class="lbx-cta" ${current.hideCta ? 'style="display:none"' : ''} onclick="window.lightboxGoToSpace()">${ctaLabel}</button>
         </div>
         ${filmstripHtml}
       </div>
@@ -2855,6 +2918,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.getElementById('mh-office-modality-modal')) {
+      window.closeOfficeModalityModal();
+      return;
+    }
     if (!state.lightbox || !state.lightbox.open) return;
     if (event.key === 'Escape') window.closeLightbox();
     else if (event.key === 'ArrowLeft') window.stepLightbox(-1);
@@ -3073,111 +3140,267 @@ document.addEventListener('DOMContentLoaded', () => {
       const prevPhotoIdx = state._activeDetailPhotoIndex || 0;
       renderSpaceDetailView();
       if (prevPhotoIdx > 0) {
-        const thumbBtns = document.querySelectorAll('.space-detail-thumbnails button');
-        if (thumbBtns[prevPhotoIdx]) thumbBtns[prevPhotoIdx].click();
+        window.selectDetailPhotoByIndex(prevPhotoIdx);
       }
     }
   };
 
+  function renderStitchSpaceHero(title, bgPhoto, extraBottomHtml = '') {
+    return `
+      <header class="space-hero-banner ${extraBottomHtml ? 'has-included-strip' : ''}">
+        <img src="${htmlEscape(bgPhoto)}" alt="" class="space-hero-bg" aria-hidden="true" />
+        <div class="space-hero-scrim" aria-hidden="true"></div>
+        <div class="space-hero-inner container">
+          <div class="space-hero-head">
+            <button type="button" class="space-hero-back" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button>
+            <h1 class="space-hero-title">${htmlEscape(title)}</h1>
+          </div>
+          ${extraBottomHtml}
+        </div>
+      </header>
+    `;
+  }
+
+  function renderStitchSpaceShowcaseGallery(photos, title, lightboxMeta = null) {
+    const safePhotos = (photos || []).filter(Boolean);
+    state._activeDetailLightboxItems = safePhotos.map((src, i) => ({
+      src,
+      title: safePhotos.length > 1 ? `${title} · Toma ${i + 1}` : title,
+      spaceName: title,
+      description: (lightboxMeta && lightboxMeta.description) || '',
+      capacity: (lightboxMeta && lightboxMeta.capacity) || '',
+      category: (lightboxMeta && lightboxMeta.category) || '',
+      hideCta: true
+    }));
+    state._activeDetailPhotoIndex = 0;
+    state._activeDetailThumbStart = 0;
+
+    const visibleMax = 5;
+    const total = safePhotos.length;
+    const showThumbs = total > 1;
+    const displayCount = Math.min(total, visibleMax);
+
+    return `
+      <div class="space-showcase-gallery" aria-label="Galería de ${htmlEscape(title)}">
+        <div class="space-showcase-main-photo" onclick="window.openDetailLightbox()" role="button" tabindex="0"
+          aria-label="Ampliar fotografía de ${htmlEscape(title)}"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openDetailLightbox();}">
+          <img id="space-detail-main-image" src="${htmlEscape(safePhotos[0] || '')}" alt="${htmlEscape(title)}" />
+          <span class="space-showcase-zoom-pill">Ampliar foto ↗</span>
+        </div>
+        ${showThumbs ? `
+          <div class="space-showcase-thumbs-bar">
+            <div class="space-showcase-thumbs-grid" id="space-showcase-thumbs-grid" style="--thumb-cols: ${displayCount};" role="list" aria-label="Miniaturas disponibles">
+              ${safePhotos.map((photo, index) => `
+                <button type="button" role="listitem"
+                  class="space-showcase-thumb ${index === 0 ? 'active' : ''}"
+                  data-photo-index="${index}"
+                  data-photo-src="${htmlEscape(photo)}"
+                  ${index >= visibleMax ? 'hidden' : ''}
+                  onclick="window.selectDetailPhotoByIndex(${index})"
+                  aria-label="Ver foto ${index + 1} de ${total}">
+                  <img src="${htmlEscape(photo)}" alt="" loading="lazy" />
+                </button>
+              `).join('')}
+            </div>
+            <button type="button" class="space-showcase-thumb-next" id="space-showcase-thumb-next"
+              onclick="window.stepDetailPhoto(1)" aria-label="Ver siguiente foto">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  window.selectDetailPhotoByIndex = function(index) {
+    const items = state._activeDetailLightboxItems || [];
+    if (!items.length) return;
+    const total = items.length;
+    const idx = ((Number(index) || 0) % total + total) % total;
+    state._activeDetailPhotoIndex = idx;
+
+    const image = document.getElementById('space-detail-main-image');
+    if (image && items[idx] && items[idx].src) {
+      image.src = items[idx].src;
+    }
+
+    const visibleMax = 5;
+    let start = Number(state._activeDetailThumbStart || 0);
+    if (total > visibleMax) {
+      if (idx < start) start = idx;
+      else if (idx >= start + visibleMax) start = idx - visibleMax + 1;
+      start = Math.max(0, Math.min(start, total - visibleMax));
+    } else {
+      start = 0;
+    }
+    state._activeDetailThumbStart = start;
+
+    document.querySelectorAll('#space-showcase-thumbs-grid .space-showcase-thumb').forEach((btn) => {
+      const btnIdx = Number(btn.dataset.photoIndex);
+      btn.classList.toggle('active', btnIdx === idx);
+      if (total > visibleMax) {
+        btn.hidden = btnIdx < start || btnIdx >= start + visibleMax;
+      }
+    });
+  };
+
+  window.stepDetailPhoto = function(delta) {
+    const current = Number(state._activeDetailPhotoIndex || 0);
+    window.selectDetailPhotoByIndex(current + Number(delta || 1));
+  };
+
   function renderAreaSocialDetail(space) {
-    const ivaPct = db.getSettings().iva_alicuota;
+    const ivaPct = db.getSettings().iva_alicuota || 16;
     const plans = db.getPlans(true).filter(p => AREA_SOCIAL_PLAN_IDS.includes(p.id));
-    const amenities = (space.equipamiento || space.incluye || []);
     const activeTab = state.booking.areaSocialTab === 'events' ? 'events' : 'coworking';
+    const photos = getSpacePhotos(space);
+    const maxCap = space.capacidad_max || space.cap_maxima || 25;
+    const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial || photos[0] || 'assets/img/espacios/area-social/img-4241.jpg';
 
     const eventRules = db.getPricingRules().filter(r => r.space_id === 'area-social' && r.activo !== false);
     const evWeekday = eventRules.find(r => r.tipo_dia === 'lun_vie') || { tarifa_1h: 55, horas_umbral: 3, tarifa_desde_umbral: 40 };
     const evSaturday = eventRules.find(r => r.tipo_dia === 'sabado') || { tarifa_1h: 65, horas_umbral: 3, tarifa_desde_umbral: 55 };
 
+    const specs = [
+      {
+        label: 'Aforo eventos',
+        value: `Hasta ${maxCap} personas`,
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>'
+      },
+      {
+        label: 'Mesas',
+        value: space.capacidad_mesa || space.cap_mesa || '~10 mesas',
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="10" y1="10" x2="10" y2="19"></line></svg>'
+      },
+      {
+        label: 'Sillas y muebles',
+        value: space.capacidad_sillas || space.cap_sillas || '28 sillas y 6 muebles',
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4"></path><path d="M3 12a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4H3v-4z"></path><path d="M5 16v4"></path><path d="M19 16v4"></path></svg>'
+      },
+      {
+        label: 'Cabina telefónica',
+        value: 'Privada para llamadas',
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>'
+      }
+    ];
+
     return `
-      <div class="space-detail-layout">
-        ${renderSpaceGallery(getSpacePhotos(space), space.nombre, { capacity: `Hasta ${space.capacidad_max || space.cap_maxima || 25} pers.`, category: 'Área Social' })}
-        <div class="space-detail-copy">
-          <span class="section-tag">COWORKING FLEXIBLE Y EVENTOS PRIVADOS</span>
-          <h1 class="space-detail-title">${htmlEscape(space.nombre)}</h1>
-          <p class="space-detail-description">${htmlEscape(space.descripcion)}</p>
-          <div class="space-detail-spec-grid">
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>Aforo eventos</span><strong>Hasta ${htmlEscape(space.capacidad_max || space.cap_maxima || 25)} personas</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>Mesas</span><strong>${htmlEscape(space.capacidad_mesa || space.cap_mesa || '~10 mesas')}</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>Sillas y muebles</span><strong>${htmlEscape(space.capacidad_sillas || space.cap_sillas || '28 sillas y 6 muebles')}</strong></div>
-          </div>
-          <div class="space-detail-section">
-            <h2>Servicios incluidos</h2>
-            <div class="space-detail-amenities">${amenities.map(item => `<span>${getIcon('check', 16)} ${htmlEscape(item)}</span>`).join('')}</div>
-          </div>
-        </div>
-      </div>
+      ${renderStitchSpaceHero('ÁREA SOCIAL', heroPhoto)}
 
-      <section class="area-social-plans">
-        <header class="section-header">
-          <span class="section-tag">DOS FORMAS DE USAR EL ÁREA SOCIAL</span>
-          <h2 class="section-title">¿Cómo deseas reservar el ${htmlEscape(space.nombre)}?</h2>
-          <p class="section-subtitle">*Nuestros precios no incluyen IVA (${ivaPct}%)*</p>
-        </header>
-
-        <div class="area-social-mode-tabs" role="tablist" aria-label="Concepto de uso de Área Social">
-          <button type="button" role="tab" aria-selected="${activeTab === 'coworking'}"
-            class="area-social-mode-tab ${activeTab === 'coworking' ? 'active' : ''}"
-            onclick="window.setAreaSocialTab('coworking')">
-            Trabajo Individual (Coworking)
-          </button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'events'}"
-            class="area-social-mode-tab ${activeTab === 'events' ? 'active' : ''}"
-            onclick="window.setAreaSocialTab('events')">
-            Eventos Privados (Por horas)
-          </button>
-        </div>
-
-        ${activeTab === 'coworking' ? `
-          <div class="area-social-plan-grid">
-            ${plans.map(plan => {
-              const listItems = (plan.beneficios || plan.benefits || []).length
-                ? (plan.beneficios || plan.benefits)
-                : [plan.frecuencia, plan.espacio, plan.horas_sala].filter(Boolean);
-              const isChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === plan.id);
-              return `
-                <article class="area-social-plan-card is-clickable-card" role="link" tabindex="0"
-                  onclick="window.startBookingPlan('${htmlEscape(plan.id)}', 'area-social')"
-                  onkeydown="window.handleCatalogCardKeydown(event)">
-                  <div class="area-social-plan-head">
-                    <h3>${htmlEscape(plan.nombre)}</h3>
-                    <div class="plan-head-badges">
-                      ${isChosen ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
-                      <span class="area-social-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
+      <section class="space-showcase-section">
+        <div class="container">
+          <div class="space-showcase-grid">
+            <div class="space-showcase-media-col">
+              ${renderStitchSpaceShowcaseGallery(photos, space.nombre || 'Área Social', {
+                capacity: `Hasta ${maxCap} personas`,
+                category: 'Área Social'
+              })}
+            </div>
+            <div class="space-showcase-copy-col">
+              <span class="space-showcase-eyebrow">COWORKING FLEXIBLE Y EVENTOS PRIVADOS</span>
+              <h2 class="space-showcase-heading">Un espacio versátil para tu jornada o tu evento</h2>
+              <p class="space-showcase-lead">
+                Trabaja a tu ritmo en nuestras mesas abiertas, atiende videollamadas en privacidad desde la cabina telefónica o reserva el ambiente completo para talleres, conversatorios, networking y lanzamientos corporativos de hasta ${htmlEscape(maxCap)} personas.
+              </p>
+              <div class="space-specs-2x2" aria-label="Especificaciones del Área Social">
+                ${specs.map(spec => `
+                  <div class="space-spec-cell">
+                    <span class="space-spec-icon">${spec.icon}</span>
+                    <div class="space-spec-text">
+                      <span class="space-spec-label">${htmlEscape(spec.label)}</span>
+                      <strong class="space-spec-value">${htmlEscape(spec.value)}</strong>
                     </div>
                   </div>
-                  <p class="area-social-plan-price">$${Number(plan.precio || 0).toFixed(0)} <span>/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'} + IVA</span></p>
-                  <ul>${listItems.map(item => `<li>${getIcon('check', 16)} ${htmlEscape(item)}</li>`).join('')}</ul>
-                  <span class="area-social-plan-link">${isChosen ? 'Consultar disponibilidad' : 'Elegir modalidad'} <span class="modality-arrow" aria-hidden="true">→</span></span>
-                </article>
-              `;
-            }).join('')}
+                `).join('')}
+              </div>
+            </div>
           </div>
-        ` : `
-          <div class="area-social-events-panel">
-            <div class="area-social-events-copy">
-              <span class="section-tag">ALQUILER COMPLETO PARA EVENTOS</span>
-              <h3>Reserva el Área Social por horas (hasta 25 personas)</h3>
-              <p>Ideal para talleres, networking, lanzamientos íntimos, conversatorios y encuentros corporativos. Incluye mobiliario completo (~10 mesas, 28 sillas y 6 muebles), Wi-Fi de alta velocidad e hidratación.</p>
-              <div class="space-detail-rate-grid">
-                <div>
-                  <span>Lunes a Viernes</span>
-                  <strong>$${Number(evWeekday.tarifa_1h || 55).toFixed(0)} / hora (1h)</strong>
+        </div>
+      </section>
+
+      <section class="space-modes-section">
+        <div class="container">
+          <header class="space-modes-header">
+            <span class="space-showcase-eyebrow">DOS FORMAS DE USAR EL ÁREA SOCIAL</span>
+            <h2 class="space-modes-title">¿Cómo deseas reservar el ${htmlEscape(space.nombre || 'Área Social')}?</h2>
+          </header>
+
+          <div class="space-segmented-toggle" role="tablist" aria-label="Concepto de uso de Área Social">
+            <button type="button" role="tab" aria-selected="${activeTab === 'coworking'}"
+              class="space-segmented-btn ${activeTab === 'coworking' ? 'active' : ''}"
+              onclick="window.setAreaSocialTab('coworking')">
+              Trabajo Individual (Coworking)
+            </button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'events'}"
+              class="space-segmented-btn ${activeTab === 'events' ? 'active' : ''}"
+              onclick="window.setAreaSocialTab('events')">
+              Eventos Privados (Por horas)
+            </button>
+          </div>
+
+          ${activeTab === 'coworking' ? `
+            <div class="space-plan-cards-3">
+              ${plans.map(plan => {
+                const listItems = (plan.beneficios || plan.benefits || []).length
+                  ? (plan.beneficios || plan.benefits)
+                  : [plan.frecuencia, plan.espacio, plan.horas_sala].filter(Boolean);
+                const isChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === plan.id);
+                return `
+                  <article class="space-plan-card" role="link" tabindex="0"
+                    onclick="window.startBookingPlan('${htmlEscape(plan.id)}', 'area-social')"
+                    onkeydown="window.handleCatalogCardKeydown(event)">
+                    <div class="space-plan-card-top">
+                      <div class="space-plan-card-badges">
+                        <span class="space-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
+                        ${isChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                      </div>
+                      <h3 class="space-plan-card-name">${htmlEscape(plan.nombre)}</h3>
+                      <p class="space-plan-card-price">
+                        <strong>$${Number(plan.precio || 0).toFixed(0)}</strong>
+                        <span>/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'} + IVA</span>
+                      </p>
+                      <ul class="space-plan-card-list">
+                        ${listItems.map(item => `<li>${getIcon('check', 15)}<span>${htmlEscape(item)}</span></li>`).join('')}
+                      </ul>
+                    </div>
+                    <div class="space-plan-card-footer">
+                      <span class="space-plan-card-cta">${isChosen ? 'Consultar disponibilidad' : 'Elegir modalidad'} <span aria-hidden="true">→</span></span>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="space-events-card">
+              <div class="space-events-card-head">
+                <span class="space-showcase-eyebrow">ALQUILER COMPLETO PARA EVENTOS</span>
+                <h3>Reserva el Área Social por horas (hasta ${htmlEscape(maxCap)} personas)</h3>
+                <p>Ideal para talleres, networking, lanzamientos íntimos, conversatorios y encuentros corporativos. Incluye mobiliario completo (${htmlEscape(space.capacidad_mesa || '~10 mesas')}, ${htmlEscape(space.capacidad_sillas || '28 sillas y 6 muebles')}), Wi-Fi de alta velocidad e hidratación.</p>
+              </div>
+              <div class="space-events-rates">
+                <div class="space-events-rate-box">
+                  <span class="space-events-rate-day">Lunes a Viernes</span>
+                  <strong class="space-events-rate-price">$${Number(evWeekday.tarifa_1h || 55).toFixed(0)} / hora (1h)</strong>
                   <small>Desde ${evWeekday.horas_umbral || 3}h: $${Number(evWeekday.tarifa_desde_umbral || 40).toFixed(0)}/h + IVA · Sin tarifa plana</small>
                 </div>
-                <div>
-                  <span>Sábados</span>
-                  <strong>$${Number(evSaturday.tarifa_1h || 65).toFixed(0)} / hora (1h)</strong>
+                <div class="space-events-rate-box">
+                  <span class="space-events-rate-day">Sábados</span>
+                  <strong class="space-events-rate-price">$${Number(evSaturday.tarifa_1h || 65).toFixed(0)} / hora (1h)</strong>
                   <small>Desde ${evSaturday.horas_umbral || 3}h: $${Number(evSaturday.tarifa_desde_umbral || 55).toFixed(0)}/h + IVA · Domingos cerrado</small>
                 </div>
               </div>
-              <p class="wallet-restriction-note">ℹ️ ${htmlEscape(HOUR_WALLET_NOTE)}</p>
-              <button type="button" class="btn btn-primary btn-lg" onclick="window.startBookingAreaSocialEvent()">
-                Reservar Área Social para evento →
-              </button>
+              <p class="space-events-wallet-note">${htmlEscape(HOUR_WALLET_NOTE)}</p>
+              <div class="space-events-actions">
+                <button type="button" class="btn-hero-pill" onclick="window.startBookingAreaSocialEvent()">
+                  Reservar Área Social para evento →
+                </button>
+              </div>
             </div>
-          </div>
-        `}
+          `}
+
+          <p class="space-iva-footnote">Precios expresados en USD · No incluyen IVA (${ivaPct}%).</p>
+        </div>
       </section>
     `;
   }
@@ -3297,13 +3520,199 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!syncOfficeCatalogCarouselUI()) renderSpaceDetailView();
   };
 
+  window.setOfficeCardPhoto = function(unitId, index) {
+    const unit = db.getPhysicalUnit(unitId);
+    if (!unit) return;
+    const photos = getOfficePhotoSet(unit);
+    if (!photos.length) return;
+    const safeIdx = ((Number(index) || 0) % photos.length + photos.length) % photos.length;
+    if (!state._officeCardSlides) state._officeCardSlides = {};
+    state._officeCardSlides[unitId] = safeIdx;
+
+    const card = document.querySelector(`.office-boutique-card[data-unit-id="${unitId}"]`);
+    if (!card) return;
+    const img = card.querySelector('.office-card-img');
+    if (img) img.src = photos[safeIdx];
+    card.querySelectorAll('.office-card-dot').forEach((dot, i) => {
+      dot.classList.toggle('active', i === safeIdx);
+      dot.setAttribute('aria-current', i === safeIdx ? 'true' : 'false');
+    });
+  };
+
+  window.stepOfficeCardPhoto = function(unitId, delta) {
+    const current = (state._officeCardSlides && Number(state._officeCardSlides[unitId])) || 0;
+    window.setOfficeCardPhoto(unitId, current + Number(delta || 1));
+  };
+
+  window.openOfficeCardLightbox = function(unitId) {
+    const unit = db.getPhysicalUnit(unitId);
+    if (!unit) return;
+    const photos = getOfficePhotoSet(unit);
+    if (!photos.length) return;
+    const currentIdx = (state._officeCardSlides && Number(state._officeCardSlides[unitId])) || 0;
+    const capLabel = formatOfficeCapacityRange(unit);
+    const items = photos.map((src, i) => ({
+      src,
+      title: photos.length > 1 ? `${unit.nombre} · Foto ${i + 1}` : unit.nombre,
+      spaceName: unit.nombre,
+      description: `${capLabel} · $${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes + IVA`,
+      capacity: capLabel,
+      category: 'Oficinas Privadas',
+      hideCta: true
+    }));
+    state.lightbox = {
+      open: true,
+      items,
+      index: Math.max(0, Math.min(currentIdx, items.length - 1))
+    };
+    renderLightboxModal();
+  };
+
+  window.closeOfficeModalityModal = function() {
+    const existing = document.getElementById('mh-office-modality-modal');
+    if (existing) existing.remove();
+  };
+
+  window.selectOfficeModalModality = function(unitId, modality) {
+    window.closeOfficeModalityModal();
+    window.startBookingOffice(unitId, modality, 'office-catalog');
+  };
+
+  window.openOfficeModalityModal = function(unitId) {
+    const unit = db.getPhysicalUnit(unitId);
+    if (!unit) return;
+    window.closeOfficeModalityModal();
+
+    const deskPlan = db.getPlan('escritorio-fijo-oficina-privada');
+    const team4Plan = db.getPlan('equipo-metrohub-4');
+    const ivaPct = db.getSettings().iva_alicuota || 16;
+    const deskPrice = deskPlan && deskPlan.precio != null ? Number(deskPlan.precio) : 200;
+    const team4Price = team4Plan && team4Plan.precio != null ? Number(team4Plan.precio) : 780;
+    const unitPrice = Number(unit.monthly_price || 850);
+    const totalDesks = Number(unit.total_desks || 4);
+    const maxCap = Math.max(Number(unit.capacidad_max || unit.capacidad_min || totalDesks), 1);
+    const coverPhoto = getOfficePhotoSet(unit)[0] || '';
+
+    const modalities = [
+      {
+        key: 'fixed_desk',
+        tag: `1 a ${totalDesks} escritorios`,
+        title: 'Escritorio Fijo',
+        price: `$${deskPrice.toLocaleString('en-US')}`,
+        suffix: '/ escritorio / mes',
+        desc: 'Tu estación fija en oficina privada; el espacio puede compartirse.',
+        bullets: [
+          'Acceso L–S · Huella biométrica',
+          '8h de sala/mes (Beijing o Londres)',
+          '30 impresiones/mes · Wi-Fi ilimitado'
+        ],
+        cta: 'Elegir escritorio →'
+      },
+      {
+        key: 'team_4',
+        tag: `${totalDesks} personas`,
+        title: 'Plan Equipo 4p',
+        price: `$${team4Price.toLocaleString('en-US')}`,
+        suffix: '/ mes',
+        desc: `Los ${totalDesks} escritorios fijos reservados juntos a tarifa preferencial.`,
+        bullets: [
+          `Los ${totalDesks} escritorios fijos incluidos`,
+          '7h de sala/mes · Prioridad de reservas',
+          'Branding de marca · Acceso L–S'
+        ],
+        cta: 'Elegir Plan Equipo →'
+      },
+      {
+        key: 'full',
+        tag: 'Uso exclusivo',
+        title: 'Oficina Completa',
+        price: `$${unitPrice.toLocaleString('en-US')}`,
+        suffix: '/ mes',
+        desc: 'Privacidad total y libertad completa sobre toda la oficina.',
+        bullets: [
+          'Uso privado exclusivo L–S',
+          '10h de sala/mes · 50 impresiones/mes',
+          'Branding corporativo · Biométrico'
+        ],
+        cta: 'Elegir completa →'
+      }
+    ];
+
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="office-modality-backdrop" id="mh-office-modality-modal" role="dialog" aria-modal="true"
+        aria-labelledby="office-modality-modal-title"
+        onclick="if(event.target===this) window.closeOfficeModalityModal()">
+        <div class="office-modality-dialog">
+          <div class="office-modality-header">
+            <div class="office-modality-title-wrap">
+              ${coverPhoto ? `<img src="${htmlEscape(coverPhoto)}" alt="${htmlEscape(unit.nombre)}" class="office-modality-thumb" />` : ''}
+              <div>
+                <span class="office-modality-eyebrow">SELECCIÓN EN 1 CLIC · HASTA ${maxCap} PERSONAS</span>
+                <h2 id="office-modality-modal-title" class="office-modality-title">${htmlEscape(unit.nombre)} · Elige tu modalidad</h2>
+              </div>
+            </div>
+            <button type="button" class="office-modality-close" onclick="window.closeOfficeModalityModal()" aria-label="Cerrar selector de modalidades">×</button>
+          </div>
+          <div class="office-modality-grid">
+            ${modalities.map(mod => `
+              <article class="office-modality-card" role="button" tabindex="0"
+                onclick="window.selectOfficeModalModality('${htmlEscape(unit.id)}', '${mod.key}')"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.selectOfficeModalModality('${htmlEscape(unit.id)}', '${mod.key}');}">
+                <div class="office-modality-card-top">
+                  <span class="office-modality-tag">${htmlEscape(mod.tag)}</span>
+                  <h3 class="office-modality-name">${htmlEscape(mod.title)}</h3>
+                  <p class="office-modality-price"><strong>${htmlEscape(mod.price)}</strong> <span>${htmlEscape(mod.suffix)}</span></p>
+                  <p class="office-modality-desc">${htmlEscape(mod.desc)}</p>
+                  <ul class="office-modality-bullets">
+                    ${mod.bullets.map(b => `<li>${getIcon('check', 14)}<span>${htmlEscape(b)}</span></li>`).join('')}
+                  </ul>
+                </div>
+                <span class="office-modality-cta">${htmlEscape(mod.cta)}</span>
+              </article>
+            `).join('')}
+          </div>
+          <p class="office-modality-footnote">
+            Aplica depósito en garantía reembolsable equivalente a 1 mes · Precios expresados en USD, no incluyen IVA (${ivaPct}%).
+          </p>
+        </div>
+      </div>
+    `);
+  };
+
+  function getOfficeBoutiqueBullets(unit, isMixed, deskPrice, team4Price) {
+    const unitPrice = Number(unit.monthly_price || 550);
+    const totalDesks = Number(unit.total_desks || 4);
+    const capLabel = formatOfficeCapacityRange(unit);
+    const maxCap = Math.max(Number(unit.capacidad_max || unit.capacidad_min || 1), 1);
+
+    if (isMixed) {
+      return [
+        `Hasta ${maxCap} personas · ${totalDesks} escritorios fijos`,
+        `Escritorio $${deskPrice.toLocaleString('en-US')} · Equipo 4p $${team4Price.toLocaleString('en-US')} · Completa $${unitPrice.toLocaleString('en-US')}`,
+        'Hasta 10h de sala/mes · Acceso biométrico L–S'
+      ];
+    }
+
+    const specificLineByUnit = {
+      'oficina-privada-1': 'Formato ejecutivo compacto listo para operar',
+      'oficina-4': 'Distribución privada ideal para equipos en crecimiento',
+      'oficina-privada-2': 'Amplitud ejecutiva con luz natural y privacidad total',
+      'oficina-1': 'Oficina corporativa principal de mayor formato'
+    };
+
+    return [
+      `Capacidad ${capLabel} · Alquiler exclusivo`,
+      specificLineByUnit[unit.id] || 'Oficina privada equipada lista para operar L–S',
+      '10h de sala/mes · 50 impresiones · Branding incluido'
+    ];
+  }
+
   function renderOfficeCatalog() {
     const rawUnits = getOfficialOfficeUnits(true);
     const pending = state.pendingPlanContext;
     const isMixedPlanFilter = Boolean(pending && (pending.planId === 'escritorio-fijo-oficina-privada' || pending.planId === 'equipo-metrohub-4'));
     const isFlexibleUnit = (u) => Boolean(u && (u.supports_fixed_desk || u.supports_team_4_plan));
 
-    // Siempre priorizar oficinas flexibles (Oficina 10 y 11) al inicio
     const orderedUnits = [...rawUnits].sort((a, b) => {
       const ac = isFlexibleUnit(a);
       const bc = isFlexibleUnit(b);
@@ -3320,159 +3729,142 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     });
 
-    const perPage = getEditorialPerPage();
-    const pages = chunkArray(units, perPage);
-    const totalPages = Math.max(pages.length, 1);
-    const pageIndex = Math.max(0, Math.min(Number(state.officeCatalogPage || 0), totalPages - 1));
-    state.officeCatalogPage = pageIndex;
-    const hasMultiplePages = totalPages > 1;
-
     const ivaPct = db.getSettings().iva_alicuota || 16;
     const deskPlan = db.getPlan('escritorio-fijo-oficina-privada');
     const team4Plan = db.getPlan('equipo-metrohub-4');
     const deskPrice = deskPlan && deskPlan.precio != null ? Number(deskPlan.precio) : 200;
     const team4Price = team4Plan && team4Plan.precio != null ? Number(team4Plan.precio) : 780;
+    const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch03OficinaEjecutiva || 'assets/img/espacios/oficina-5/img-4228.jpg';
 
-    const catalogBenefits = [
-      {
-        label: 'Acceso L–S',
-        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>'
-      },
-      {
-        label: 'Huella biométrica',
-        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>'
-      },
-      {
-        label: 'Hasta 50 impresiones',
-        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>'
-      },
-      {
-        label: 'Hasta 10h de sala',
-        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
-      },
-      {
-        label: 'Branding incluido',
-        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 4.8 5.3.8-3.85 3.75.9 5.3L12 15.15 7.25 17.65l.9-5.3L4.3 8.6l5.3-.8L12 3z"/></svg>'
-      }
+    const includedItems = [
+      { label: 'Acceso L–S', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' },
+      { label: 'Huella biométrica', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>' },
+      { label: 'Hasta 50 impresiones', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>' },
+      { label: 'Hasta 10h de sala', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
+      { label: 'Branding incluido', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 4.8 5.3.8-3.85 3.75.9 5.3L12 15.15 7.25 17.65l.9-5.3L4.3 8.6l5.3-.8L12 3z"/></svg>' }
     ];
 
-    const planContextBannerHtml = pending && (isMixedPlanFilter || pending.planId === 'oficinas-privadas') ? `
-      <div class="plan-context-banner" role="status">
-        <span class="plan-context-dot" aria-hidden="true"></span>
-        <div>
-          <strong>Plan seleccionado: ${htmlEscape(pending.planName)}</strong>
-          <span>${isMixedPlanFilter
-            ? 'Elige la oficina compatible donde deseas aplicar este plan para ver fotos y disponibilidad.'
-            : 'Explora las fotos reales y elige la oficina privada que prefieras para consultar disponibilidad.'}</span>
+    const includedStripHtml = `
+      <div class="space-hero-included-strip" aria-label="Incluido en las oficinas privadas">
+        <span class="space-hero-included-label">INCLUIDO:</span>
+        <div class="space-hero-included-list">
+          ${includedItems.map(item => `
+            <span class="space-hero-included-item">${item.icon}<span>${htmlEscape(item.label)}</span></span>
+          `).join('')}
         </div>
+      </div>
+    `;
+
+    const planContextBannerHtml = pending && (isMixedPlanFilter || pending.planId === 'oficinas-privadas') ? `
+      <div class="office-plan-context-note" role="status">
+        <strong>Plan seleccionado: ${htmlEscape(pending.planName)}</strong>
+        <span>${isMixedPlanFilter
+          ? 'Elige Oficina 10 u Oficina 11 para seleccionar tu modalidad y ver disponibilidad.'
+          : 'Explora las fotos reales y reserva directamente la oficina privada que prefieras.'}</span>
       </div>
     ` : '';
 
-    const renderOfficeItem = (unit) => {
+    const renderOfficeCard = (unit) => {
       const unitPrice = Number(unit.monthly_price || 550);
       const isMixed = isFlexibleUnit(unit);
-      const maxCap = Math.max(Number(unit.capacidad_max || unit.capacidad_min || 1), 1);
+      const photos = getOfficePhotoSet(unit);
+      const activeSlide = (state._officeCardSlides && Number(state._officeCardSlides[unit.id])) || 0;
+      const safeSlide = Math.max(0, Math.min(activeSlide, Math.max(photos.length - 1, 0)));
+      const currentPhoto = photos[safeSlide] || '';
+      const hasCarousel = photos.length > 1;
+      const capLabel = formatOfficeCapacityRange(unit);
+      const totalDesks = Number(unit.total_desks || 4);
+      const priceBadge = isMixed
+        ? `DESDE $${deskPrice.toLocaleString('en-US')} / MES`
+        : `$${unitPrice.toLocaleString('en-US')} / MES`;
+      const microLabel = isMixed
+        ? `POR ESCRITORIO O COMPLETA · ${totalDesks} ESCRITORIOS`
+        : `ALQUILER EXCLUSIVO · ${capLabel.toUpperCase()}`;
+      const bullets = getOfficeBoutiqueBullets(unit, isMixed, deskPrice, team4Price);
       const isOtherOffice = isMixedPlanFilter && !isMixed;
-      const coverPhoto = getOfficePhotoSet(unit)[0] || '';
-      const pillLabel = `${unit.nombre} · Hasta ${maxCap} pers.`;
-      const priceLineHtml = isMixed
-        ? `Desde <strong>$${deskPrice.toLocaleString('en-US')}/escritorio</strong> · Equipo $${team4Price.toLocaleString('en-US')} · Completa $${unitPrice.toLocaleString('en-US')}/mes + IVA`
-        : `Uso exclusivo · <strong>$${unitPrice.toLocaleString('en-US')}/mes</strong> + IVA`;
+
+      const footerActionHtml = isMixed
+        ? `<button type="button" class="office-card-action-btn" onclick="window.openOfficeModalityModal('${htmlEscape(unit.id)}')">
+             <span>ELEGIR MODALIDAD</span><span class="office-card-action-arrow" aria-hidden="true">→</span>
+           </button>`
+        : `<button type="button" class="office-card-action-btn" onclick="window.startBookingOffice('${htmlEscape(unit.id)}', 'full', 'office-catalog')">
+             <span>RESERVAR</span><span class="office-card-action-arrow" aria-hidden="true">→</span>
+           </button>`;
+
       return `
-        <article class="office-editorial-item ${isOtherOffice ? 'is-plan-other' : ''}" role="link" tabindex="0"
-          onclick="window.openSpaceDetail('office-detail','${htmlEscape(unit.id)}', { preservePlanContext: true })"
-          onkeydown="window.handleCatalogCardKeydown(event)">
-          <div class="office-editorial-media">
-            ${coverPhoto ? `<img src="${htmlEscape(coverPhoto)}" alt="${htmlEscape(unit.nombre)}" class="office-editorial-img" loading="lazy" />` : ''}
-            ${isMixed ? '<span class="office-editorial-flex-tag">Por escritorio o completa</span>' : ''}
-            <span class="office-editorial-pill">${htmlEscape(pillLabel)}</span>
+        <article class="office-boutique-card ${isOtherOffice ? 'is-muted' : ''}" data-unit-id="${htmlEscape(unit.id)}">
+          <div class="office-card-media" onclick="window.openOfficeCardLightbox('${htmlEscape(unit.id)}')" role="button" tabindex="0"
+            aria-label="Ampliar fotografías de ${htmlEscape(unit.nombre)}"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openOfficeCardLightbox('${htmlEscape(unit.id)}');}">
+            ${currentPhoto ? `<img src="${htmlEscape(currentPhoto)}" alt="${htmlEscape(unit.nombre)}" class="office-card-img" loading="lazy" />` : ''}
+            <span class="office-card-price-badge">${htmlEscape(priceBadge)}</span>
+            ${hasCarousel ? `
+              <button type="button" class="office-card-arrow prev"
+                onclick="event.stopPropagation(); window.stepOfficeCardPhoto('${htmlEscape(unit.id)}', -1)"
+                aria-label="Foto anterior de ${htmlEscape(unit.nombre)}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+              </button>
+              <button type="button" class="office-card-arrow next"
+                onclick="event.stopPropagation(); window.stepOfficeCardPhoto('${htmlEscape(unit.id)}', 1)"
+                aria-label="Siguiente foto de ${htmlEscape(unit.nombre)}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+              <div class="office-card-dots" role="tablist" aria-label="Fotos de ${htmlEscape(unit.nombre)}">
+                ${photos.map((_, idx) => `
+                  <button type="button" class="office-card-dot ${idx === safeSlide ? 'active' : ''}"
+                    aria-label="Ver foto ${idx + 1}" aria-current="${idx === safeSlide ? 'true' : 'false'}"
+                    onclick="event.stopPropagation(); window.setOfficeCardPhoto('${htmlEscape(unit.id)}', ${idx})"></button>
+                `).join('')}
+              </div>
+            ` : ''}
           </div>
-          <div class="office-editorial-caption">
-            <p class="office-editorial-price-line">${priceLineHtml}</p>
-            <span class="office-editorial-cta">${isMixed ? 'VER 3 MODALIDADES' : 'VER OFICINA'} <span class="office-editorial-chevron" aria-hidden="true">›</span></span>
+          <div class="office-card-body">
+            <div class="office-card-head">
+              <span class="office-card-micro">${htmlEscape(microLabel)}</span>
+              <h2 class="office-card-name">${htmlEscape(unit.nombre)}</h2>
+            </div>
+            <ul class="office-card-bullets">
+              ${bullets.map(b => `<li>${htmlEscape(b)}</li>`).join('')}
+            </ul>
+            <div class="office-card-footer">
+              ${footerActionHtml}
+            </div>
           </div>
         </article>
       `;
     };
 
-    const pagesHtml = pages.map(pageUnits => `
-      <div class="offices-carousel-page">
-        ${pageUnits.map(renderOfficeItem).join('')}
-      </div>
-    `).join('');
-
     return `
-      <div class="office-catalog-back-row">
-        <button type="button" class="office-catalog-back-link" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button>
-      </div>
-      ${planContextBannerHtml}
-      <div class="office-catalog-hero">
-        <div class="office-catalog-heading">
-          <h1 class="office-catalog-title">OFICINAS PRIVADAS</h1>
-          <p class="office-catalog-subtitle">Espacios cerrados listos para operar, en alquiler exclusivo o por escritorio fijo.</p>
-        </div>
-        <a href="#oficinas-deposito" class="office-catalog-jump-link" onclick="window.scrollToOfficeConditions(event)">Condiciones y depósito ↓</a>
-      </div>
-      <div class="office-catalog-included-bar" aria-label="Incluido con las oficinas">
-        <span class="office-catalog-included-label">INCLUIDO CON LAS OFICINAS</span>
-        <div class="office-catalog-included-items">
-          ${catalogBenefits.map(item => `
-            <span class="office-catalog-included-item">
-              ${item.icon}
-              <span>${htmlEscape(item.label)}</span>
-            </span>
-          `).join('')}
-        </div>
-      </div>
-      <div class="office-editorial-tabs" role="tablist" aria-label="Filtrar oficinas por modalidad">
-        <button type="button" role="tab" aria-selected="${activeFilter === 'all'}"
-          class="office-editorial-tab ${activeFilter === 'all' ? 'active' : ''}"
-          onclick="window.setOfficeCatalogFilter('all')">Todas</button>
-        <button type="button" role="tab" aria-selected="${activeFilter === 'exclusive'}"
-          class="office-editorial-tab ${activeFilter === 'exclusive' ? 'active' : ''}"
-          onclick="window.setOfficeCatalogFilter('exclusive')">Alquiler exclusivo</button>
-        <button type="button" role="tab" aria-selected="${activeFilter === 'flexible'}"
-          class="office-editorial-tab ${activeFilter === 'flexible' ? 'active' : ''}"
-          onclick="window.setOfficeCatalogFilter('flexible')">Por escritorio fijo</button>
-      </div>
-      <div class="offices-carousel-shell" id="offices-carousel-shell" data-total-pages="${totalPages}">
-        ${hasMultiplePages ? `
-          <button type="button" id="offices-carousel-prev" class="offices-carousel-arrow prev ${pageIndex === 0 ? 'is-disabled' : ''}"
-            onclick="window.stepOfficeCatalogCarousel(-1)" ${pageIndex === 0 ? 'disabled' : ''} aria-label="Oficinas anteriores">‹</button>
-        ` : ''}
-        <div class="offices-carousel-viewport" id="offices-carousel-viewport">
-          <div class="offices-carousel-track" id="offices-carousel-track" style="transform: translateX(-${pageIndex * 100}%);">
-            ${pagesHtml}
+      ${renderStitchSpaceHero('OFICINAS PRIVADAS', heroPhoto, includedStripHtml)}
+
+      <div class="office-catalog-filter-bar">
+        <div class="container">
+          <div class="office-catalog-tabs" role="tablist" aria-label="Filtrar oficinas por modalidad">
+            <button type="button" role="tab" aria-selected="${activeFilter === 'all'}"
+              class="office-catalog-tab ${activeFilter === 'all' ? 'active' : ''}"
+              onclick="window.setOfficeCatalogFilter('all')">Todas</button>
+            <button type="button" role="tab" aria-selected="${activeFilter === 'flexible'}"
+              class="office-catalog-tab ${activeFilter === 'flexible' ? 'active' : ''}"
+              onclick="window.setOfficeCatalogFilter('flexible')">Por escritorio fijo</button>
+            <button type="button" role="tab" aria-selected="${activeFilter === 'exclusive'}"
+              class="office-catalog-tab ${activeFilter === 'exclusive' ? 'active' : ''}"
+              onclick="window.setOfficeCatalogFilter('exclusive')">Alquiler exclusivo</button>
           </div>
         </div>
-        ${hasMultiplePages ? `
-          <button type="button" id="offices-carousel-next" class="offices-carousel-arrow next ${pageIndex >= totalPages - 1 ? 'is-disabled' : ''}"
-            onclick="window.stepOfficeCatalogCarousel(1)" ${pageIndex >= totalPages - 1 ? 'disabled' : ''} aria-label="Siguientes oficinas">›</button>
-        ` : ''}
       </div>
-      ${hasMultiplePages ? `
-        <div class="offices-carousel-nav" aria-label="Paginación de oficinas">
-          <div class="offices-carousel-dots" id="offices-carousel-dots">
-            ${pages.map((_, idx) => `
-              <button type="button" class="offices-carousel-dot ${idx === pageIndex ? 'active' : ''}"
-                aria-label="Ir a página ${idx + 1}" aria-current="${idx === pageIndex ? 'true' : 'false'}"
-                onclick="window.goToOfficeCatalogPage(${idx})"></button>
-            `).join('')}
+
+      <section class="office-catalog-section">
+        <div class="container">
+          ${planContextBannerHtml}
+          <div class="office-catalog-grid-3x2">
+            ${units.map(renderOfficeCard).join('')}
           </div>
-          <span class="offices-carousel-counter" id="offices-carousel-counter">${String(pageIndex + 1).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}</span>
+          <footer id="oficinas-deposito" class="office-catalog-footnote">
+            <p>Aplica depósito en garantía reembolsable equivalente a 1 mes al formalizar · Precios expresados en USD, no incluyen IVA (${ivaPct}%).</p>
+            <a href="#" class="office-catalog-terms-cta" onclick="window.openTermsModal(); return false;">Ver términos y condiciones →</a>
+          </footer>
         </div>
-      ` : ''}
-      <aside id="oficinas-deposito" class="office-catalog-deposit-bar" aria-label="Condiciones y depósito reembolsable">
-        <div class="office-catalog-conditions-left">
-          <svg class="office-catalog-terms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
-          <span>Aplica depósito en garantía reembolsable equivalente a 1 mes al formalizar · Precios no incluyen IVA (${ivaPct}%).</span>
-        </div>
-        <a href="#" class="office-catalog-terms-link" onclick="window.openTermsModal(); return false;">Ver términos →</a>
-      </aside>
+      </section>
     `;
   }
 
@@ -3627,89 +4019,137 @@ document.addEventListener('DOMContentLoaded', () => {
     const sharedZone = db.getSpace('espacio-compartido');
     const deskPlan = db.getPlan('espacio-compartido-fijo');
     const team6Plan = db.getPlan('equipo-metrohub-6');
-    const ivaPct = db.getSettings().iva_alicuota;
+    const ivaPct = db.getSettings().iva_alicuota || 16;
     const photos = sharedZone ? getSpacePhotos(sharedZone) : (OFFICIAL_UNIT_PHOTOS['escritorios-fijos'] || []);
     const totalDesks = getSharedZoneTotalDesks();
     const deskPrice = deskPlan && deskPlan.precio != null ? Number(deskPlan.precio) : 180;
     const team6Price = team6Plan && team6Plan.precio != null ? Number(team6Plan.precio) : 850;
-    const benefits = deskPlan && (deskPlan.beneficios || deskPlan.benefits || []).length
-      ? (deskPlan.beneficios || deskPlan.benefits)
-      : ['Acceso L–S', 'Wi-Fi ilimitado', 'Hidratación ilimitada', '4h de sala/mes (Beijing o Londres)', 'Acceso con huella biométrica'];
+    const heroPhoto = photos[0] || 'assets/img/espacios/zona-escritorios-fijos-compartidos/img-4233.jpg';
+
+    const specs = [
+      {
+        label: 'Inventario',
+        value: `${totalDesks} ${totalDesks === 1 ? 'escritorio fijo' : 'escritorios fijos'}`,
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="10" y1="10" x2="10" y2="19"></line></svg>'
+      },
+      {
+        label: 'Formato',
+        value: 'Estación asignada',
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16" x2="12" y2="20"></line></svg>'
+      },
+      {
+        label: 'Capacidad',
+        value: `De 1 hasta ${totalDesks} personas`,
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>'
+      },
+      {
+        label: 'Acceso',
+        value: 'L–S · Huella biométrica',
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>'
+      }
+    ];
+
+    const isSingleChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === 'espacio-compartido-fijo');
+    const isTeamChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === 'equipo-metrohub-6');
 
     return `
-      <div class="detail-view-header">
-        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button>
-      </div>
-      <div class="space-detail-layout">
-        ${renderSpaceGallery(photos, sharedZone ? sharedZone.nombre : 'Zona Compartida – Escritorios Fijos', { capacity: `${totalDesks} escritorios fijos`, category: 'Zona Compartida' })}
-        <div class="space-detail-copy">
-          <span class="section-tag">INVENTARIO POR ESCRITORIO</span>
-          <h1 class="space-detail-title">${htmlEscape(sharedZone ? sharedZone.nombre : 'Zona Compartida – Escritorios Fijos')}</h1>
-          <p class="space-detail-description">${htmlEscape(sharedZone ? sharedZone.descripcion : 'Zona dedicada con escritorios fijos asignados con división y archivador personal.')}</p>
-          <div class="space-detail-spec-grid">
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>Inventario</span><strong>${totalDesks} ${totalDesks === 1 ? 'escritorio físico' : 'escritorios físicos'}</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>Acceso</span><strong>Lunes a Sábado (L–S)</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>Tarifa base</span><strong>$${deskPrice}/escritorio + IVA</strong></div>
-          </div>
-          <div class="space-detail-section">
-            <h2>Incluido en el área</h2>
-            <div class="space-detail-amenities">
-              ${benefits.map(b => `<span>${getIcon('check', 16)} ${htmlEscape(b)}</span>`).join('')}
-            </div>
-            <p class="space-detail-rate-note">*Nuestros precios no incluyen IVA (${ivaPct}%)*</p>
-          </div>
-        </div>
-      </div>
+      ${renderStitchSpaceHero('ESCRITORIOS FIJOS', heroPhoto)}
 
-      <section class="area-social-plans">
-        <header class="section-header">
-          <span class="section-tag">ELIGE TU MODALIDAD EN ZONA COMPARTIDA</span>
-          <h2 class="section-title">Escritorios Individuales o Plan Equipo</h2>
-          <p class="section-subtitle">Disponibilidad en tiempo real basada en los ${totalDesks} escritorios físicos de la zona.</p>
-        </header>
-        <div class="area-social-plan-grid shared-zone-dual-grid">
-          <article class="area-social-plan-card is-clickable-card" role="link" tabindex="0"
-            onclick="window.startBookingPlan('espacio-compartido-fijo', 'fixed-desks')"
-            onkeydown="window.handleCatalogCardKeydown(event)">
-            <div class="area-social-plan-head">
-              <h3>Escritorio Fijo – Espacio Compartido</h3>
-              <div class="plan-head-badges">
-                ${state.pendingPlanContext && state.pendingPlanContext.planId === 'espacio-compartido-fijo' ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
-                <span class="area-social-plan-tag">1 a ${totalDesks} escritorios</span>
+      <section class="space-showcase-section">
+        <div class="container">
+          <div class="space-showcase-grid">
+            <div class="space-showcase-media-col">
+              ${renderStitchSpaceShowcaseGallery(photos, 'Escritorios Fijos', {
+                capacity: `${totalDesks} escritorios fijos`,
+                category: 'Zona Compartida'
+              })}
+            </div>
+            <div class="space-showcase-copy-col">
+              <span class="space-showcase-eyebrow">ZONA COMPARTIDA · ESTACIONES DEDICADAS</span>
+              <h2 class="space-showcase-heading">Tu puesto fijo diario en un entorno enfocado</h2>
+              <p class="space-showcase-lead">
+                Trabaja cada día desde tu propia estación asignada con división y archivador personal. Ideal para profesionales que requieren estabilidad diaria o equipos de hasta ${totalDesks} personas que quieren operar juntos en zona compartida.
+              </p>
+              <div class="space-specs-2x2" aria-label="Especificaciones de Escritorios Fijos">
+                ${specs.map(spec => `
+                  <div class="space-spec-cell">
+                    <span class="space-spec-icon">${spec.icon}</span>
+                    <div class="space-spec-text">
+                      <span class="space-spec-label">${htmlEscape(spec.label)}</span>
+                      <strong class="space-spec-value">${htmlEscape(spec.value)}</strong>
+                    </div>
+                  </div>
+                `).join('')}
               </div>
             </div>
-            <p class="area-social-plan-price">$${deskPrice} <span>/ escritorio / mes + IVA</span></p>
-            <ul>
-              <li>${getIcon('check', 16)} Acceso L–S con huella biométrica</li>
-              <li>${getIcon('check', 16)} Wi-Fi e hidratación ilimitada</li>
-              <li>${getIcon('check', 16)} 4h de sala/mes por escritorio (Beijing/Londres)</li>
-              <li>${getIcon('check', 16)} Elige de 1 hasta ${totalDesks} escritorios según disponibilidad</li>
-            </ul>
-            <span class="area-social-plan-link">Elegir cantidad y fechas <span class="modality-arrow" aria-hidden="true">→</span></span>
-          </article>
-
-          <article class="area-social-plan-card is-clickable-card" role="link" tabindex="0"
-            onclick="window.startBookingPlan('equipo-metrohub-6', 'fixed-desks')"
-            onkeydown="window.handleCatalogCardKeydown(event)">
-            <div class="area-social-plan-head">
-              <h3>Plan Equipo Metro-Hub – Hasta 6 Personas</h3>
-              <div class="plan-head-badges">
-                ${state.pendingPlanContext && state.pendingPlanContext.planId === 'equipo-metrohub-6' ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
-                <span class="area-social-plan-tag">Ahorro para equipos</span>
-              </div>
-            </div>
-            <p class="area-social-plan-price">$${team6Price} <span>/ mes + IVA</span></p>
-            <ul>
-              <li>${getIcon('check', 16)} Escritorios fijos compartidos en la zona (hasta 6)</li>
-              <li>${getIcon('check', 16)} Acceso hasta 6 personas L–S con huella biométrica</li>
-              <li>${getIcon('check', 16)} 9h de sala/mes (Beijing/Londres) + prioridad de reservas</li>
-              <li>${getIcon('check', 16)} Branding de la marca, Wi-Fi e hidratación ilimitada</li>
-            </ul>
-            <span class="area-social-plan-link">Consultar cupos para tu equipo <span class="modality-arrow" aria-hidden="true">→</span></span>
-          </article>
+          </div>
         </div>
-        <div class="shared-zone-deposit-wrap">
-          ${renderDepositDetailNoteHtml()}
+      </section>
+
+      <section class="space-modes-section">
+        <div class="container">
+          <header class="space-modes-header">
+            <span class="space-showcase-eyebrow">ELIGE TU MODALIDAD EN ZONA COMPARTIDA</span>
+            <h2 class="space-modes-title">Escritorios Individuales o Plan Equipo</h2>
+            <p class="space-modes-subtitle">Disponibilidad en tiempo real basada en los ${totalDesks} escritorios físicos de la zona.</p>
+          </header>
+
+          <div class="space-plan-cards-2">
+            <article class="space-plan-card" role="link" tabindex="0"
+              onclick="window.startBookingPlan('espacio-compartido-fijo', 'fixed-desks')"
+              onkeydown="window.handleCatalogCardKeydown(event)">
+              <div class="space-plan-card-top">
+                <div class="space-plan-card-badges">
+                  <span class="space-plan-tag">1 a ${totalDesks} escritorios</span>
+                  ${isSingleChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                </div>
+                <h3 class="space-plan-card-name">Escritorio Fijo</h3>
+                <p class="space-plan-card-price">
+                  <strong>$${deskPrice.toLocaleString('en-US')}</strong>
+                  <span>/ escritorio / mes + IVA</span>
+                </p>
+                <ul class="space-plan-card-list">
+                  <li>${getIcon('check', 15)}<span>Acceso L–S con huella biométrica</span></li>
+                  <li>${getIcon('check', 15)}<span>Wi-Fi de alta velocidad e hidratación ilimitada</span></li>
+                  <li>${getIcon('check', 15)}<span>4h de sala/mes por escritorio (Beijing o Londres)</span></li>
+                  <li>${getIcon('check', 15)}<span>Elige de 1 hasta ${totalDesks} escritorios según disponibilidad</span></li>
+                </ul>
+              </div>
+              <div class="space-plan-card-footer">
+                <span class="space-plan-card-cta">Elegir cantidad y fechas <span aria-hidden="true">→</span></span>
+              </div>
+            </article>
+
+            <article class="space-plan-card" role="link" tabindex="0"
+              onclick="window.startBookingPlan('equipo-metrohub-6', 'fixed-desks')"
+              onkeydown="window.handleCatalogCardKeydown(event)">
+              <div class="space-plan-card-top">
+                <div class="space-plan-card-badges">
+                  <span class="space-plan-tag">Hasta ${totalDesks} personas</span>
+                  ${isTeamChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                </div>
+                <h3 class="space-plan-card-name">Plan Equipo METRO-HUB</h3>
+                <p class="space-plan-card-price">
+                  <strong>$${team6Price.toLocaleString('en-US')}</strong>
+                  <span>/ mes + IVA</span>
+                </p>
+                <ul class="space-plan-card-list">
+                  <li>${getIcon('check', 15)}<span>Hasta ${totalDesks} escritorios fijos en Zona Compartida</span></li>
+                  <li>${getIcon('check', 15)}<span>Acceso hasta ${totalDesks} personas L–S con huella biométrica</span></li>
+                  <li>${getIcon('check', 15)}<span>9h de sala/mes (Beijing o Londres) + prioridad de reservas</span></li>
+                  <li>${getIcon('check', 15)}<span>Branding de la marca, Wi-Fi e hidratación ilimitada</span></li>
+                </ul>
+              </div>
+              <div class="space-plan-card-footer">
+                <span class="space-plan-card-cta">Consultar cupos para tu equipo <span aria-hidden="true">→</span></span>
+              </div>
+            </article>
+          </div>
+
+          <footer class="office-catalog-footnote">
+            <p>Aplica depósito en garantía reembolsable equivalente a 1 mes al formalizar · Precios expresados en USD, no incluyen IVA (${ivaPct}%).</p>
+            <a href="#" class="office-catalog-terms-cta" onclick="window.openTermsModal(); return false;">Ver términos y condiciones →</a>
+          </footer>
         </div>
       </section>
     `;
@@ -3718,9 +4158,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderSpaceDetailView() {
     const container = document.getElementById('space-detail-content');
     if (!container) return;
+    window.closeOfficeModalityModal();
     if (state.spaceDetailType === 'office-catalog') {
       container.innerHTML = renderOfficeCatalog();
-      bindCarouselSwipe('offices-carousel-viewport', (delta) => window.stepOfficeCatalogCarousel(delta));
     } else if (state.spaceDetailType === 'fixed-desks') {
       container.innerHTML = renderFixedDesksDetail();
     } else if (state.spaceDetailType === 'office-detail') {
@@ -3728,9 +4168,13 @@ document.addEventListener('DOMContentLoaded', () => {
       container.innerHTML = unit ? renderOfficeDetail(unit) : renderOfficeCatalog();
     } else {
       const space = db.getSpace(state.selectedDetailSpaceId);
-      container.innerHTML = space
-        ? `<div class="detail-view-header"><button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button></div>${space.id === 'area-social' ? renderAreaSocialDetail(space) : renderRoomDetail(space)}`
-        : `<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button><p>Espacio no encontrado.</p></div>`;
+      if (space && space.id === 'area-social') {
+        container.innerHTML = renderAreaSocialDetail(space);
+      } else {
+        container.innerHTML = space
+          ? `<div class="detail-view-header"><button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button></div>${renderRoomDetail(space)}`
+          : `<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button><p>Espacio no encontrado.</p></div>`;
+      }
     }
   }
 
@@ -3826,7 +4270,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.space-detail-thumbnails button').forEach(item => item.classList.toggle('active', item === button));
   };
 
-  window.startBookingOffice = function(unitId, modality = 'full') {
+  window.startBookingOffice = function(unitId, modality = 'full', source = 'office-detail') {
     const unit = db.getPhysicalUnit(unitId);
     if (!unit) return;
     const cleanMod = (unit.supports_fixed_desk && unit.supports_team_4_plan && ['fixed_desk', 'team_4', 'full'].includes(modality))
@@ -3840,7 +4284,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const plan = db.getPlan(planIdByMod[cleanMod]) || db.getPlan('oficinas-privadas');
     if (!plan) return;
     const initDate = getInitialDate();
-    state.returnTo = { type: 'space-detail', detailType: 'office-detail', spaceId: null, officeId: unit.id };
+    state.returnTo = source === 'office-catalog'
+      ? { type: 'space-detail', detailType: 'office-catalog', spaceId: null, officeId: null }
+      : { type: 'space-detail', detailType: 'office-detail', spaceId: null, officeId: unit.id };
     state.booking.activeCredit = null;
     state.booking.selectedPlanId = plan.id;
     state.booking.selectedSpaceId = null;
@@ -4199,14 +4645,91 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (step === 5) renderStep5(container);
   }
 
+  function getBookingHeroPhoto() {
+    const b = state.booking;
+    if (b.selectedPlanId) {
+      const plan = db.getPlan(b.selectedPlanId);
+      if (b.selectedUnitId) {
+        const unit = db.getPhysicalUnit(b.selectedUnitId);
+        const unitPhotos = unit ? getOfficePhotoSet(unit) : [];
+        if (unitPhotos.length) return unitPhotos[0];
+      }
+      if (plan && (plan.id === 'espacio-compartido-fijo' || plan.id === 'equipo-metrohub-6')) {
+        const shared = db.getSpace('espacio-compartido');
+        const p = shared ? getSpacePhotos(shared) : (OFFICIAL_UNIT_PHOTOS['escritorios-fijos'] || []);
+        if (p.length) return p[0];
+      }
+      if (plan && (plan.id === 'daypass' || plan.id === 'freelancer-flex' || plan.id === 'freelancer-pro')) {
+        return GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial || 'assets/img/espacios/area-social/img-4241.jpg';
+      }
+      return GALLERY_ENHANCED_PHOTOS.ch03OficinaEjecutiva || 'assets/img/espacios/oficina-5/img-4228.jpg';
+    }
+    if (b.selectedSpaceId) {
+      const sp = db.getSpace(b.selectedSpaceId);
+      const spPhotos = sp ? getSpacePhotos(sp) : [];
+      if (spPhotos.length) return spPhotos[0];
+    }
+    return GALLERY_ENHANCED_PHOTOS.ch04SalaBeijing || 'assets/img/espacios/sala-beijing/sala-beijing-2.jpg';
+  }
+
+  function ensureBookingHeroBanner() {
+    const viewBooking = document.getElementById('view-booking');
+    if (!viewBooking) return;
+    let hero = document.getElementById('booking-hero-banner');
+    if (!hero) {
+      viewBooking.insertAdjacentHTML('afterbegin', `
+        <header class="booking-hero-banner" id="booking-hero-banner">
+          <img id="booking-hero-bg" class="booking-hero-bg" src="" alt="" aria-hidden="true" />
+          <div class="booking-hero-scrim" aria-hidden="true"></div>
+          <div class="booking-hero-inner booking-container">
+            <div class="booking-hero-head" id="booking-hero-head">
+              <h1 class="booking-hero-title">RESERVA TU ESPACIO</h1>
+            </div>
+          </div>
+        </header>
+      `);
+      hero = document.getElementById('booking-hero-banner');
+    }
+    const heroHead = document.getElementById('booking-hero-head');
+    const backBtn = document.getElementById('btn-booking-header-back');
+    if (heroHead && backBtn && backBtn.parentElement !== heroHead) {
+      backBtn.className = 'booking-hero-back';
+      backBtn.removeAttribute('style');
+      heroHead.insertBefore(backBtn, heroHead.firstChild);
+    }
+    const bgImg = document.getElementById('booking-hero-bg');
+    if (bgImg) {
+      const nextSrc = getBookingHeroPhoto();
+      if (bgImg.getAttribute('src') !== nextSrc) {
+        bgImg.src = nextSrc;
+      }
+    }
+  }
+
   function renderStepperHeader() {
+    ensureBookingHeroBanner();
     const step = state.booking.currentStep;
     const displayStep = Math.max(1, Math.min(4, step - 1));
-    document.querySelectorAll('.stepper-item').forEach((item, index) => {
+    const checkSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+    const stepperList = document.querySelector('#view-booking .stepper-list');
+    if (stepperList) {
+      stepperList.dataset.activeStep = String(displayStep);
+    }
+
+    document.querySelectorAll('#view-booking .stepper-item').forEach((item, index) => {
       const idx = index + 1;
+      const isCompleted = idx < displayStep || (displayStep === 4 && idx === 4);
+      const isActive = idx === displayStep;
       item.classList.remove('active', 'completed');
-      if (idx === displayStep) item.classList.add('active');
-      else if (idx < displayStep) item.classList.add('completed');
+      if (isActive) item.classList.add('active');
+      if (isCompleted && !isActive) item.classList.add('completed');
+      if (displayStep === 4 && idx === 4) item.classList.add('completed');
+
+      const circle = item.querySelector('.stepper-circle');
+      if (circle) {
+        circle.innerHTML = isCompleted ? checkSvg : String(idx);
+      }
     });
 
     const stepTitles = ['Disponibilidad', 'Cotización', 'Tus Datos', 'Confirmación'];
@@ -4227,7 +4750,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const changeSpaceBtn = document.getElementById('btn-booking-change-space');
     if (changeSpaceBtn) {
-      changeSpaceBtn.style.display = step === 2 ? '' : 'none';
+      changeSpaceBtn.style.display = 'none';
     }
 
     const mobileBar = document.getElementById('booking-mobile-bottom-bar');
@@ -4537,18 +5060,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const bannerTitle = space.id === 'area-social' ? `${space.nombre} · Eventos Privados` : space.nombre;
 
     const bannerHtml = `
-      <div class="room-summary-banner">
-        <img src="${htmlEscape(getSpacePhotos(space)[0])}" alt="${htmlEscape(bannerTitle)}" class="room-summary-thumb" />
-        <div class="room-summary-info">
-          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-            <h3 class="room-summary-title">${htmlEscape(bannerTitle)}</h3>
-            <span class="room-summary-rate-pill">${htmlEscape(getRoomRatePillText(space.id))}</span>
+      <div class="room-summary-banner booking-space-strip">
+        <div class="booking-space-strip-left">
+          <img src="${htmlEscape(getSpacePhotos(space)[0])}" alt="${htmlEscape(bannerTitle)}" class="room-summary-thumb" />
+          <div class="room-summary-info">
+            <div class="booking-space-strip-title-row">
+              <h2 class="room-summary-title">${htmlEscape(bannerTitle)}</h2>
+              <span class="room-summary-rate-pill">${htmlEscape(getRoomRatePillText(space.id))}</span>
+            </div>
+            <p class="booking-space-strip-meta">
+              Hasta ${htmlEscape(maxCapacity)} personas · ${htmlEscape(getBusinessHoursSummary())}
+            </p>
           </div>
-          <div class="room-summary-caps">${capPills}</div>
-          <div class="room-summary-includes">${includesShort}</div>
         </div>
-        <button class="btn-change-room" onclick="window.openRoomSwitcherModal()">
-          🔄 Cambiar sala
+        <button type="button" class="booking-change-space-link" onclick="window.openRoomSwitcherModal()">
+          Cambiar espacio
         </button>
       </div>
     `;
@@ -4557,21 +5083,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const hoursGridHtml = renderHourBlocks(space.id, selectedDate, currentDateHours);
     const selectionPanelHtml = renderSelectionSidebar(space, selectedDate);
     const activeDayHoursCount = currentDateHours.length;
+    const hasAnySelectedHours = Object.values(state.booking.daysMap || {}).some(hours => hours && hours.length);
 
     container.innerHTML = `
-      <div class="booking-main-card">
-        <div class="brand-bar-left" style="margin-bottom: 1.25rem;">
-          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-            Paso 1: Disponibilidad de ${htmlEscape(bannerTitle)}
-          </h2>
-          <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            ${htmlEscape(getBusinessHoursSummary())}
-          </p>
-        </div>
-
+      <div class="booking-step-shell">
         ${credit ? `
           <div class="credit-booking-banner">
-            <strong>🎟️ Canjeando Bolsa de Horas: ${creditAvailable} de ${credit.hours_total} h disponibles ($0.00 por hora cubierta; excedentes a tarifa regular).</strong>
+            <strong>Canjeando Bolsa de Horas: ${creditAvailable} de ${credit.hours_total} h disponibles ($0.00 por hora cubierta; excedentes a tarifa regular).</strong>
           </div>
         ` : ''}
 
@@ -4582,21 +5100,19 @@ document.addEventListener('DOMContentLoaded', () => {
             ${space.id === 'gran-salon' ? renderMetropolisTierSelector('booking') : ''}
             ${roomCalendarHtml}
 
-            <div class="room-active-day-heading">
-              <strong>Horarios para el ${htmlEscape(formatDateLong(selectedDate))}</strong>
-              <span>${activeDayHoursCount ? `${activeDayHoursCount} ${activeDayHoursCount === 1 ? 'hora seleccionada' : 'horas seleccionadas'}` : 'Elige bloques de 1 hora'}</span>
-            </div>
-
-            ${hoursGridHtml}
-
-            <div class="availability-clear-row">
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.clearSelectedHours()" ${Object.values(state.booking.daysMap).some(hours => hours && hours.length) ? '' : 'disabled'}>
-                Deseleccionar todo
-              </button>
-            </div>
-
-            <div style="font-size: 0.8rem; color: var(--color-neutral-muted); margin-top: 0.5rem;">
-              💡 <em>Puedes seleccionar otros días en el calendario mensual superior para incluir múltiples fechas en tu misma solicitud.</em>
+            <div class="booking-surface-card booking-slots-card">
+              <div class="booking-slots-card-head">
+                <div>
+                  <h2 class="booking-card-heading">Elige tus bloques horarios</h2>
+                  <p class="booking-card-sub">
+                    ${htmlEscape(formatDateLong(selectedDate))} · ${activeDayHoursCount ? `${activeDayHoursCount} ${activeDayHoursCount === 1 ? 'hora seleccionada' : 'horas seleccionadas'}` : 'Bloques de 1 hora'}
+                  </p>
+                </div>
+                <button type="button" class="booking-text-action" onclick="window.clearSelectedHours()" ${hasAnySelectedHours ? '' : 'disabled'}>
+                  Deseleccionar todo
+                </button>
+              </div>
+              ${hoursGridHtml}
             </div>
           </div>
 
@@ -4606,7 +5122,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <div class="booking-bottom-back-row">
-          <button type="button" class="btn btn-outline" onclick="window.goBackFromAvailability()">
+          <button type="button" class="booking-back-inline-link" onclick="window.goBackFromAvailability()">
             ${htmlEscape(window.getBackFromAvailabilityLabel())}
           </button>
         </div>
@@ -5068,16 +5584,7 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     container.innerHTML = `
-      <div class="booking-main-card">
-        <div class="brand-bar-left" style="margin-bottom: 1.25rem;">
-          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-            Paso 1: Day Pass – Área Social
-          </h2>
-          <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            Selecciona uno o varios días sueltos (Lunes a Sábado; domingos cerrado).
-          </p>
-        </div>
-
+      <div class="booking-step-shell">
         <div class="availability-grid-layout">
           <div class="availability-main-col">
             ${flexComparisonHtml}
@@ -5085,17 +5592,17 @@ document.addEventListener('DOMContentLoaded', () => {
             ${socialEventsBannerHtml}
 
             <div class="daypass-strict-notice">
-              <strong>ℹ️ Importante:</strong> El Day Pass cubre puestos flexibles en Área Social (aforo diario hasta ${db.getSocialDailyIndividualLimit()} reservas individuales; no incluye salas de reuniones). Si necesitas una sala adicional, podrás cotizarla aparte por hora.
+              <strong>Day Pass · Área Social:</strong> Cubre puestos flexibles por día (aforo diario hasta ${db.getSocialDailyIndividualLimit()} reservas individuales; no incluye salas de reuniones). Domingos cerrado.
             </div>
 
             ${renderDayPassDateStrip(state.booking.selectedDate, socialStatus)}
 
-            <div>
+            <div class="booking-surface-card booking-daypass-chips-card">
               <div class="daypass-chips-heading">
-                <strong>Días agregados a tu Day Pass:</strong>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.clearDayPassDates()" ${state.booking.dayPassDates.length ? '' : 'disabled'}>Deseleccionar todo</button>
+                <strong>Días agregados a tu Day Pass (${state.booking.dayPassDates.length})</strong>
+                <button type="button" class="booking-text-action" onclick="window.clearDayPassDates()" ${state.booking.dayPassDates.length ? '' : 'disabled'}>Deseleccionar todo</button>
               </div>
-              <div class="daypass-days-chips">${dateChips}</div>
+              <div class="daypass-days-chips">${dateChips || '<span class="booking-muted-empty">Ningún día seleccionado aún.</span>'}</div>
             </div>
 
             ${extraRoomSection}
@@ -5107,7 +5614,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <div class="booking-bottom-back-row">
-          <button type="button" class="btn btn-outline" onclick="window.goBackFromAvailability()">
+          <button type="button" class="booking-back-inline-link" onclick="window.goBackFromAvailability()">
             ${htmlEscape(window.getBackFromAvailabilityLabel())}
           </button>
         </div>
@@ -5389,16 +5896,16 @@ document.addEventListener('DOMContentLoaded', () => {
               : { status: 'free', label: 'Disponible', tooltip: '' };
             const selClass = isStart || isEnd ? 'month-start-end' : (inRange ? 'month-intermediate' : 'month-available');
             const occClass = occ.status === 'full' ? 'month-occupied-full' : (occ.status === 'partial' ? 'month-occupied-partial' : '');
-            const baseLabel = isStart && isEnd ? 'Inicio y fin' : (isStart ? 'Inicio' : (isEnd ? 'Fin' : (inRange ? 'Incluido' : 'Disponible')));
+            const baseLabel = isStart && isEnd ? 'Inicio y fin' : (isStart ? 'Inicio' : (isEnd ? 'Fin' : (inRange ? 'Incluido' : '')));
             const label = occ.status === 'full'
               ? 'Ocupada'
               : (occ.status === 'partial' ? occ.label : baseLabel);
             const titleAttr = occ.tooltip ? ` title="${htmlEscape(occ.tooltip)}"` : '';
             return `
               <button type="button" class="month-calendar-cell ${selClass} ${occClass}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
-                aria-label="${formatMonthLabel(monthKey)}: ${htmlEscape(label)}" aria-pressed="${inRange}">
+                aria-label="${formatMonthLabel(monthKey)}: ${htmlEscape(label || 'Disponible')}" aria-pressed="${inRange}">
                 <span class="month-calendar-name">${formatMonthLabel(monthKey)}</span>
-                <span class="month-calendar-status">${htmlEscape(label)}</span>
+                ${label ? `<span class="month-calendar-status">${htmlEscape(label)}</span>` : ''}
               </button>
             `;
           }).join('')}
@@ -5522,8 +6029,9 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }
 
-    // --- BLOQUE OFICINAS PRIVADAS (6 OFICINAS + MODALIDAD MIXTA EN OFICINAS 10 Y 11) ---
-    let officeBlockHtml = '';
+    // --- BLOQUE OFICINAS PRIVADAS (6 OFICINAS EN CUADRÍCULA 2 COLUMNAS + DETALLE) ---
+    let officeSelectorCardHtml = '';
+    let officeDetailCardHtml = '';
     const unitIsBusyForRange = (u) => {
       if (!u) return false;
       if (selectedOffice && u.id === selectedOffice.id && deskAvail) {
@@ -5534,10 +6042,11 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     if (isOfficePlan) {
-      const officeSelectorHtml = `
-        <div class="office-selector-block">
-          <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
-            <strong style="font-size: 0.95rem;">${isFullOfficePlan ? 'Selecciona tu Oficina Privada:' : 'Elige la oficina (válido únicamente en Oficina 10 y Oficina 11):'}</strong>
+      officeSelectorCardHtml = `
+        <div class="booking-surface-card office-selector-block">
+          <div class="booking-office-selector-head">
+            <h2 class="booking-card-heading">${isFullOfficePlan ? 'Selecciona tu Oficina Privada' : 'Elige tu oficina (Oficina 10 u Oficina 11)'}</h2>
+            <span class="booking-card-count">${eligibleOffices.length} ${eligibleOffices.length === 1 ? 'oficina' : 'oficinas'}</span>
           </div>
           <div class="physical-units-grid">
             ${eligibleOffices.map(u => {
@@ -5554,13 +6063,13 @@ document.addEventListener('DOMContentLoaded', () => {
                   <div class="unit-card-content">
                     <div class="unit-card-top-row">
                       <span class="unit-slot-name">${htmlEscape(u.nombre)}</span>
-                      <span class="unit-avail-pill ${uBusy ? 'is-busy' : 'is-free'}">${uBusy ? 'Ocupada' : 'Libre'}</span>
+                      <span class="unit-avail-pill ${uBusy ? 'is-busy' : 'is-free'}">${uBusy ? 'Ocupada' : 'Disponible'}</span>
                     </div>
                     <span class="unit-card-price">
-                      ${isFullOfficePlan ? `$${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
+                      ${isFullOfficePlan ? `${htmlEscape(formatOfficeCapacityRange(u))} · $${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
                     </span>
                     <div class="unit-card-bottom-row">
-                      <span class="unit-slot-meta">${htmlEscape(formatOfficeCapacityRange(u))}</span>
+                      <span class="unit-slot-meta">${isFullOfficePlan ? 'Uso exclusivo' : htmlEscape(formatOfficeCapacityRange(u))}</span>
                       <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openOfficePhotosLightbox('${htmlEscape(u.id)}')">Ver fotos</button>
                     </div>
                   </div>
@@ -5585,13 +6094,13 @@ document.addEventListener('DOMContentLoaded', () => {
           officeDetailAvailabilityHtml = `
             ${show4DeskComparison ? `
               <div class="plan-comparison-alert" role="status">
-                <strong>💡 Estás reservando los 4 escritorios de ${htmlEscape(selectedOffice.nombre)} ($${activeDesksCount * deskUnitPrice}/mes + IVA)</strong>
+                <strong>Estás reservando los 4 escritorios de ${htmlEscape(selectedOffice.nombre)} ($${activeDesksCount * deskUnitPrice}/mes + IVA)</strong>
                 <p>Compara tus dos alternativas preferenciales para esta misma oficina:</p>
                 <p>• <strong>Plan Equipo 4 Personas ($${team4Price}/mes + IVA):</strong> Ahorras $${(activeDesksCount * deskUnitPrice) - team4Price}/mes e incluye branding y prioridad de reservas.<br>
                    • <strong>Oficina Completa ($${fullOfficePrice}/mes + IVA):</strong> Uso exclusivo y libertad total como tu propia oficina, 50 impresiones y 10h de sala/mes.</p>
                 <div class="plan-comparison-actions">
-                  <button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'team_4')">Cambiar a Plan Equipo ($${team4Price})</button>
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'full')">Cambiar a Oficina Completa ($${fullOfficePrice})</button>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'team_4', 'office-catalog')">Cambiar a Plan Equipo ($${team4Price})</button>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'full', 'office-catalog')">Cambiar a Oficina Completa ($${fullOfficePrice})</button>
                   <button type="button" class="btn btn-outline btn-sm" onclick="window.dismissOfficeDeskSuggestion()">Continuar individual</button>
                 </div>
               </div>
@@ -5652,7 +6161,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      officeBlockHtml = `${officeSelectorHtml}${officeDetailAvailabilityHtml}`;
+      officeDetailCardHtml = officeDetailAvailabilityHtml;
     }
 
     let canProceed = true;
@@ -5754,29 +6263,36 @@ document.addEventListener('DOMContentLoaded', () => {
       : `${formatMonthLabel(startMonth)} – ${formatMonthLabel(endMonth)}`;
     const extraMonthsLabel = formatExtraDayPassMonthsLabel(extraDayPassDates);
 
+    const depositAmountSidebar = getRefundableDepositAmount(state.booking);
+    const selectedOfficeThumb = selectedOffice ? (getOfficePhotoSet(selectedOffice)[0] || '') : '';
+
     const sidebarHtml = `
       <div class="selection-sidebar-header">
         <h3 class="selection-sidebar-title">Tu Selección</h3>
       </div>
-      <div class="selection-detail-item">
-        <span class="selection-detail-label">Membresía:</span>
-        <span class="selection-detail-val">${htmlEscape(plan.nombre)}</span>
-      </div>
       ${selectedOffice ? `
-        <div class="selection-detail-item">
-          <span class="selection-detail-label">Oficina:</span>
-          <span class="selection-detail-val">${htmlEscape(selectedOffice.nombre)}</span>
+        <div class="selection-office-mini">
+          ${selectedOfficeThumb ? `<img src="${htmlEscape(selectedOfficeThumb)}" alt="${htmlEscape(selectedOffice.nombre)}" class="selection-office-mini-thumb" />` : ''}
+          <div class="selection-office-mini-copy">
+            <strong>${htmlEscape(selectedOffice.nombre)}${isFullOfficePlan ? ' · Uso exclusivo' : ''}</strong>
+            <span>${htmlEscape(formatOfficeCapacityRange(selectedOffice))}</span>
+          </div>
         </div>
-      ` : ''}
+      ` : `
+        <div class="selection-detail-item">
+          <span class="selection-detail-label">Membresía:</span>
+          <span class="selection-detail-val">${htmlEscape(plan.nombre)}</span>
+        </div>
+      `}
       ${(isSharedZonePlan || isOfficeFixedDesk) ? `
         <div class="selection-detail-item">
           <span class="selection-detail-label">Escritorios:</span>
           <span class="selection-detail-val">${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}</span>
         </div>
       ` : ''}
-      <div class="selection-detail-item">
-        <span class="selection-detail-label">Vigencia:</span>
-        <span class="selection-detail-val">${htmlEscape(monthRangeText)} (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'})<small class="selection-capacity-summary">${formatDateLong(startDate)} al ${formatDateLong(endDate)}</small></span>
+      <div class="selection-period-block">
+        <span class="selection-detail-label">Período exacto</span>
+        <span class="selection-period-chip">${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))} · ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}</span>
       </div>
       ${quote.extraDayPassCount > 0 ? `
         <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
@@ -5787,15 +6303,15 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       ` : ''}
       ${hoursPerMonth > 0 ? `
-        <div class="offer-applied-notice">
-          🎟️ <strong>Bolsa de Horas:</strong> ${htmlEscape(hoursCopy)}
+        <div class="selection-benefit-card">
+          <strong>Bolsa de Horas:</strong> ${htmlEscape(hoursCopy)}
         </div>
       ` : ''}
       <div class="selection-price-box">
         <div class="selection-price-line">
           <span>${isPerDesk
             ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(0)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}:`
-            : `Mensualidad (${durationMonths} × $${quote.monthlyPrice.toFixed(2)}):`}</span>
+            : `Subtotal (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}):`}</span>
           <span>$${quote.monthlySubtotal.toFixed(2)}</span>
         </div>
         ${quote.extraDayPassCount > 0 ? `
@@ -5817,42 +6333,38 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
         </div>
       </div>
+      ${depositAmountSidebar > 0 ? `
+        <p class="selection-deposit-note">Depósito reembolsable: 1 mes ($${depositAmountSidebar.toFixed(2)} USD) al confirmar la reserva.</p>
+      ` : ''}
       ${sidebarUnavailableNote ? `<p class="selection-unavailable-note">${htmlEscape(sidebarUnavailableNote)}</p>` : ''}
-      <button type="button" class="btn btn-primary selection-cta-btn ${canProceed ? '' : 'is-blocked'}" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${canProceed ? '' : 'disabled'}>
+      <button type="button" class="btn btn-primary selection-cta-btn ${canProceed ? '' : 'is-blocked'}" style="width: 100%; margin-top: 0.25rem;" onclick="window.advanceStep()" ${canProceed ? '' : 'disabled'}>
         ${canProceed ? 'Continuar a cotización →' : htmlEscape(disabledReason)}
       </button>
     `;
 
     container.innerHTML = `
-      <div class="booking-main-card">
-        <div class="brand-bar-left" style="margin-bottom: 1.25rem;">
-          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-            Paso 1: Inicio y disponibilidad · ${htmlEscape(plan.nombre)}
-          </h2>
-          <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            Elige tu fecha de inicio, la duración de tu membresía${isOfficePlan ? ' y la oficina' : (isSharedZonePlan ? ' y la cantidad de escritorios' : '')}.
-          </p>
-        </div>
-
+      <div class="booking-step-shell">
         <div class="availability-grid-layout">
           <div class="availability-main-col">
+            ${officeSelectorCardHtml}
+
             ${officeUnavailableBannerHtml}
-
-            ${hoursPerMonth > 0 ? `
-              <div class="daypass-strict-notice">
-                🎟️ <strong>Bolsa de Horas de Sala:</strong> ${htmlEscape(hoursCopy)}
-              </div>
-            ` : ''}
-
-            ${socialEventsBannerHtml}
 
             ${monthlyCalendarHtml}
 
-            ${flexExtraSectionHtml}
+            ${officeDetailCardHtml}
 
             ${sharedZoneBlockHtml}
 
-            ${officeBlockHtml}
+            ${socialEventsBannerHtml}
+
+            ${flexExtraSectionHtml}
+
+            ${!isOfficePlan && hoursPerMonth > 0 ? `
+              <div class="daypass-strict-notice">
+                <strong>Bolsa de Horas de Sala:</strong> ${htmlEscape(hoursCopy)}
+              </div>
+            ` : ''}
           </div>
 
           <aside class="selection-sidebar-panel" id="selection-sidebar-panel">
@@ -5861,7 +6373,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <div class="booking-bottom-back-row">
-          <button type="button" class="btn btn-outline" onclick="window.goBackFromAvailability()">
+          <button type="button" class="booking-back-inline-link" onclick="window.goBackFromAvailability()">
             ${htmlEscape(window.getBackFromAvailabilityLabel())}
           </button>
         </div>
@@ -6076,7 +6588,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="date-strip-container daypass-calendar calendar-card">
         <div class="date-strip-header">
-          <div class="date-strip-title">📅 Selecciona tus días · ${currentMonthLabel}</div>
+          <div class="date-strip-title">Selecciona tus días · ${currentMonthLabel}</div>
           <div class="calendar-nav-controls">
             <button type="button" class="date-strip-nav-btn" onclick="window.shiftDayPassMonth(-1)" title="Mes anterior" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
             <button type="button" class="date-strip-nav-btn" onclick="window.shiftDayPassMonth(1)" title="Mes siguiente" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
@@ -6551,7 +7063,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const isSel = !isPastHour && !isOcc && selectedHours.includes(h);
 
       if (isOcc) {
-        return `<button type="button" class="hour-slot is-occupied" disabled title="Horario ocupado" aria-label="${rangeText} ocupado">${rangeText}</button>`;
+        return `<button type="button" class="hour-slot is-occupied" disabled title="Horario ocupado" aria-label="${rangeText} ocupado"><span class="hour-slot-occ-time">${rangeText}</span><span class="hour-slot-occ-tag">Ocupada</span></button>`;
       }
       if (isPastHour) {
         return `<button type="button" class="hour-slot is-past" disabled title="Horario pasado" aria-label="${rangeText} pasado">${rangeText}</button>`;
@@ -6682,7 +7194,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ? '<small>Cerrado</small>'
           : (hasHours
             ? `<span class="calendar-hours-badge">${selectedHours.length}h</span>`
-            : (isActive ? '<small>Activo</small>' : '')));
+            : ''));
 
       calendarCells += `
         <button type="button"
@@ -6702,7 +7214,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="date-strip-container daypass-calendar calendar-card">
         <div class="date-strip-header">
-          <div class="date-strip-title">📅 ${currentMonthLabel}</div>
+          <div class="date-strip-title">${currentMonthLabel}</div>
           <div class="calendar-nav-controls">
             <button type="button" class="date-strip-nav-btn" onclick="window.shiftRoomCalendarMonth(-1)" title="Mes anterior" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
             <button type="button" class="date-strip-nav-btn" onclick="window.shiftRoomCalendarMonth(1)" title="Mes siguiente" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
@@ -6993,7 +7505,46 @@ document.addEventListener('DOMContentLoaded', () => {
     renderBookingFlow();
   };
 
-  // --- PASO 3: COTIZACIÓN ---
+  function renderBookingProcessAside(ctaLabel, backLabel, backStep = 2) {
+    return `
+      <aside class="booking-process-aside" aria-label="Cómo funciona tu pre-reserva">
+        <span class="booking-process-pill">CÓMO FUNCIONA TU PRE-RESERVA</span>
+        <ol class="booking-process-steps">
+          <li>
+            <span class="booking-process-num">01</span>
+            <div>
+              <h3>Bloqueo temporal</h3>
+              <p>Apartamos tu horario al registrar la solicitud para evitar dobles reservas.</p>
+            </div>
+          </li>
+          <li>
+            <span class="booking-process-num">02</span>
+            <div>
+              <h3>Coordinación directa</h3>
+              <p>Un asesor de METRO-HUB te contacta por WhatsApp o correo con los métodos de pago.</p>
+            </div>
+          </li>
+          <li>
+            <span class="booking-process-num">03</span>
+            <div>
+              <h3>Confirmación activa</h3>
+              <p>Al aprobar el pago, tu reserva queda confirmada en "Mis Reservas".</p>
+            </div>
+          </li>
+        </ol>
+        <div class="booking-process-actions">
+          <button type="button" class="btn btn-primary booking-full-cta" onclick="window.advanceStep()">
+            ${htmlEscape(ctaLabel)}
+          </button>
+          <button type="button" class="booking-back-center-link" onclick="window.goToStep(${backStep})">
+            ${htmlEscape(backLabel)}
+          </button>
+        </div>
+      </aside>
+    `;
+  }
+
+  // --- PASO 3: COTIZACIÓN (62% / 38% STITCH V1) ---
   function renderStep3(container) {
     if (state.booking.selectedPlanId) {
       renderPlanQuote(container);
@@ -7004,128 +7555,147 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = state.booking;
     const metroTier = space.id === 'gran-salon' ? db.getMetropolisTier(b.metropolisTier, b.peopleCount) : null;
     const spaceDisplayLabel = metroTier ? `${space.nombre} (${metroTier.label})` : space.nombre;
+    const spacePhoto = getSpacePhotos(space)[0] || '';
+    const daysEntries = Object.entries(b.daysMap || {})
+      .filter(([, hrs]) => Array.isArray(hrs) && hrs.length > 0)
+      .sort(([a], [bKey]) => a.localeCompare(bKey));
+    const firstDateLabel = daysEntries.length === 1
+      ? formatDateLong(daysEntries[0][0])
+      : `${daysEntries.length} fechas seleccionadas`;
+    const scheduleSummary = daysEntries.length === 1
+      ? (() => {
+          const hrs = daysEntries[0][1].slice().sort((x, y) => x - y);
+          const firstH = `${String(hrs[0]).padStart(2, '0')}:00`;
+          const lastH = `${String(hrs[hrs.length - 1] + 1).padStart(2, '0')}:00`;
+          return `${firstH} – ${lastH} (${hrs.length} ${hrs.length === 1 ? 'hora' : 'horas'})`;
+        })()
+      : `${quote.totalHours} ${quote.totalHours === 1 ? 'hora' : 'horas'} en total`;
 
-    let rowsHtml = '';
+    let linesHtml = '';
     if (quote.requiresAdvisor) {
-      rowsHtml = `
-        <tr>
-          <td><strong>Espacio solicitado</strong></td>
-          <td>${htmlEscape(spaceDisplayLabel)} (${b.peopleCount} personas) · ${formatSpaceCapacity(space)}</td>
-        </tr>
-        <tr>
-          <td><strong>Horas contratadas</strong></td>
-          <td>${quote.totalHours} horas</td>
-        </tr>
-        <tr class="total-row">
-          <td>Total a facturar</td>
-          <td><span class="total-amount-display" style="font-size: 1.25rem; color: var(--color-primary-dark);">Cotización personalizada con asesor</span></td>
-        </tr>
+      linesHtml = `
+        <div class="quote-line-row">
+          <span>Horas solicitadas</span>
+          <strong>${quote.totalHours} ${quote.totalHours === 1 ? 'hora' : 'horas'}</strong>
+        </div>
+        <div class="quote-line-row is-total">
+          <span>Total a facturar</span>
+          <strong class="quote-total-val" style="font-size: 1.15rem; color: var(--color-primary);">Cotización personalizada con asesor</strong>
+        </div>
       `;
     } else {
-      let breakdownRows = '';
+      let breakdownLines = '';
       if (quote.creditHoursApplied > 0) {
-        breakdownRows += `
-          <tr class="highlight-offer">
-            <td><strong>🎟️ Bolsa de horas abonadas aplicadas (${quote.creditHoursApplied} h)</strong></td>
-            <td><strong>$0.00</strong></td>
-          </tr>
+        breakdownLines += `
+          <div class="quote-line-row is-discount">
+            <span>Bolsa de horas abonadas aplicadas (${quote.creditHoursApplied} h)</span>
+            <strong>$0.00 USD</strong>
+          </div>
         `;
       }
       quote.daysBreakdown.forEach(day => {
         if (day.billableHours === 0) {
-          breakdownRows += `
-            <tr>
-              <td>Horas ${day.date} (${day.creditCoveredHours} h cubiertas con bolsa)</td>
-              <td>$0.00</td>
-            </tr>
+          breakdownLines += `
+            <div class="quote-line-row">
+              <span>${htmlEscape(formatIsoSlash(day.date))} (${day.creditCoveredHours} h cubiertas con bolsa)</span>
+              <strong>$0.00 USD</strong>
+            </div>
           `;
           return;
         }
-        const labelCount = day.creditCoveredHours > 0
-          ? `${day.billableHours} h excedentes × $${day.ratePerHour}/h (de ${day.hoursCount} h totales)`
-          : `${day.hoursCount} h × $${day.ratePerHour}/h`;
-        breakdownRows += `
-          <tr>
-            <td>Horas ${day.date} (${labelCount})</td>
-            <td>$${day.daySubtotal.toFixed(2)}</td>
-          </tr>
+        const hasSavings = Boolean(day.offerApplied || day.flatRateApplied);
+        const unitRegular = day.billableHours > 0 ? (day.standardCost / day.billableHours) : day.ratePerHour;
+        const baseLabel = hasSavings
+          ? `Tarifa base${quote.daysBreakdown.length > 1 ? ` · ${formatIsoSlash(day.date)}` : ''} (${day.billableHours} ${day.billableHours === 1 ? 'hora' : 'horas'} × $${Number(unitRegular).toFixed(2)} USD)`
+          : `Horas ${formatIsoSlash(day.date)} (${day.billableHours} h × $${Number(day.ratePerHour).toFixed(2)} USD)`;
+        breakdownLines += `
+          <div class="quote-line-row">
+            <span>${htmlEscape(baseLabel)}</span>
+            <strong>$${Number(hasSavings ? day.standardCost : day.daySubtotal).toFixed(2)} USD</strong>
+          </div>
         `;
         if (day.offerApplied) {
-          breakdownRows += `
-            <tr class="highlight-offer">
-              <td>↳ Oferta aplicada: ${day.offerApplied.label}</td>
-              <td>-$${day.offerApplied.savings.toFixed(2)}</td>
-            </tr>
+          breakdownLines += `
+            <div class="quote-line-row is-discount">
+              <span>Oferta aplicada (${htmlEscape(day.offerApplied.label)})</span>
+              <strong>-$${day.offerApplied.savings.toFixed(2)} USD</strong>
+            </div>
           `;
         }
         if (day.flatRateApplied) {
-          breakdownRows += `
-            <tr class="highlight-offer">
-              <td>↳ Tarifa plana tope aplicada</td>
-              <td>-$${day.flatRateSavings.toFixed(2)}</td>
-            </tr>
+          breakdownLines += `
+            <div class="quote-line-row is-discount">
+              <span>Tarifa plana aplicada (tope $${day.flatRateMax})</span>
+              <strong>-$${day.flatRateSavings.toFixed(2)} USD</strong>
+            </div>
           `;
         }
       });
 
-      rowsHtml = `
-        <tr>
-          <td><strong>Espacio</strong></td>
-          <td>${htmlEscape(spaceDisplayLabel)} (Asistentes: ${b.peopleCount} personas) · ${formatSpaceCapacity(space)}</td>
-        </tr>
-        ${breakdownRows}
-        <tr style="border-top: 2px solid var(--color-neutral-border);">
-          <td><strong>Subtotal</strong></td>
-          <td><strong>$${quote.subtotal.toFixed(2)} USD</strong></td>
-        </tr>
-        <tr>
-          <td>IVA (${quote.ivaAlicuota}%)</td>
-          <td>+$${quote.ivaMonto.toFixed(2)} USD</td>
-        </tr>
+      linesHtml = `
+        ${breakdownLines}
+        <div class="quote-line-row is-subtotal">
+          <span>Subtotal</span>
+          <strong>$${quote.subtotal.toFixed(2)} USD</strong>
+        </div>
+        <div class="quote-line-row">
+          <span>IVA (${quote.ivaAlicuota}%)</span>
+          <strong>$${quote.ivaMonto.toFixed(2)} USD</strong>
+        </div>
         ${quote.igtfActivo ? `
-          <tr>
-            <td>IGTF (${quote.igtfPorcentaje}% divisas)</td>
-            <td>+$${quote.igtfMonto.toFixed(2)} USD</td>
-          </tr>
+          <div class="quote-line-row">
+            <span>IGTF (${quote.igtfPorcentaje}% divisas)</span>
+            <strong>$${quote.igtfMonto.toFixed(2)} USD</strong>
+          </div>
         ` : ''}
-        <tr class="total-row">
-          <td>Total General</td>
-          <td><span class="total-amount-display">$${quote.total.toFixed(2)} USD</span></td>
-        </tr>
+        <div class="quote-line-row is-total">
+          <span>Total estimado USD</span>
+          <strong class="quote-total-val">$${quote.total.toFixed(2)} USD</strong>
+        </div>
       `;
     }
 
     container.innerHTML = `
-      <div class="booking-main-card">
-        <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-            Paso 2: Desglose Oficial de Cotización
-          </h2>
-          <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            Tarifas transparentes según la normativa de METRO-HUB. Con desglose detallado de IVA.
-          </p>
-        </div>
+      <div class="booking-step-shell">
+        <div class="booking-split-62-38">
+          <div class="booking-surface-card booking-quote-card">
+            <div class="booking-quote-head">
+              <div class="booking-quote-space">
+                ${spacePhoto ? `<img src="${htmlEscape(spacePhoto)}" alt="${htmlEscape(spaceDisplayLabel)}" class="booking-quote-thumb" />` : ''}
+                <div>
+                  <h2 class="booking-card-heading">${htmlEscape(spaceDisplayLabel)}</h2>
+                  <p class="booking-card-sub">Alquiler por horas · Hasta ${htmlEscape(space.capacidad_max || space.cap_maxima)} personas</p>
+                </div>
+              </div>
+              <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">Editar disponibilidad</button>
+            </div>
 
-        <div class="quote-breakdown-card">
-          <table class="quote-lines-table">
-            <tbody>${rowsHtml}</tbody>
-          </table>
+            <div class="booking-quote-ops-strip">
+              <div>
+                <span>Fecha</span>
+                <strong>${htmlEscape(firstDateLabel)}</strong>
+              </div>
+              <div>
+                <span>Horario</span>
+                <strong>${htmlEscape(scheduleSummary)}</strong>
+              </div>
+              <div>
+                <span>Asistentes</span>
+                <strong>${b.peopleCount} ${b.peopleCount === 1 ? 'persona' : 'personas'}</strong>
+              </div>
+            </div>
 
-          <div class="quote-iva-badge">
-            <span>ℹ️</span>
-            <span>
-              <strong>Desglose fiscal:</strong> Alícuota de IVA del ${quote.ivaAlicuota}% calculada sobre el subtotal neto. Pagadero en divisas o Bolívares a la tasa oficial del BCV del día de facturación.
-            </span>
+            <div class="booking-quote-lines">
+              ${linesHtml}
+            </div>
+
+            <div class="booking-quote-info-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+              <p>No se realiza ningún cobro en línea en este paso. Al confirmar tus datos, apartaremos el horario mientras nuestro asesor coordina el pago (divisas o Bolívares a tasa oficial BCV).</p>
+            </div>
           </div>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1rem;">
-            <button class="btn btn-outline" onclick="window.goToStep(2)">
-              ← Modificar horas o fecha
-            </button>
-            <button class="btn btn-primary btn-lg" onclick="window.advanceStep()">
-              Continuar a ingresar datos ${getIcon('arrow-right', 18)}
-            </button>
-          </div>
+          ${renderBookingProcessAside('Continuar a mis datos →', '← Volver a disponibilidad', 2)}
         </div>
       </div>
     `;
@@ -7140,37 +7710,70 @@ document.addEventListener('DOMContentLoaded', () => {
       const quote = db.calculateDayPassQuote(state.booking.dayPassDates, extra.enabled ? extra : null);
       const extraSpace = extra.enabled ? db.getSpace(extra.spaceId) : null;
       const extraHours = Object.values(extra.daysMap || {}).reduce((s, h) => s + (h ? h.length : 0), 0);
+      const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial || 'assets/img/espacios/area-social/img-4241.jpg';
 
       container.innerHTML = `
-        <div class="booking-main-card">
-          <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-            <h2 class="section-title">Paso 2: Cotización Day Pass</h2>
-            <p class="section-subtitle">Área Social (puestos flexibles) · ${quote.daysCount} ${quote.daysCount === 1 ? 'día' : 'días'}</p>
-          </div>
-          <div class="quote-breakdown-card">
-            <table class="quote-lines-table"><tbody>
-              <tr><td><strong>Modalidad</strong></td><td>${extra.enabled && extraHours > 0 ? 'Day Pass – Área Social + alquiler adicional de sala' : 'Day Pass – Área Social (no incluye salas de reuniones)'}</td></tr>
-              <tr><td><strong>Días seleccionados</strong></td><td>${htmlEscape(state.booking.dayPassDates.slice().sort().join(', '))}</td></tr>
-              <tr><td>Day Pass (${quote.daysCount} × $${quote.unitPrice.toFixed(2)})</td><td>$${quote.dayPassSubtotal.toFixed(2)} USD</td></tr>
-              ${extra.enabled && extraHours > 0 ? (
-                (quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown) && quote.extraRoomQuote.daysBreakdown.length)
-                  ? quote.extraRoomQuote.daysBreakdown.map(d => `
-                      <tr>
-                        <td>Alquiler adicional: ${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h: ${d.hours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')}${d.flatRateApplied ? ' · Tarifa plana' : (d.offerApplied ? ' · Tarifa reducida' : '')})</td>
-                        <td>+$${Number(d.daySubtotal || 0).toFixed(2)} USD</td>
-                      </tr>
-                    `).join('')
-                  : `<tr><td>Alquiler adicional aparte: ${htmlEscape(extraSpace.nombre)} (${extraHours} h)</td><td>+$${quote.extraRoomSubtotal.toFixed(2)} USD</td></tr>`
-              ) : ''}
-              <tr><td><strong>Subtotal</strong></td><td><strong>$${quote.subtotal.toFixed(2)} USD</strong></td></tr>
-              <tr><td>IVA (${quote.ivaAlicuota}%)</td><td>+$${quote.ivaMonto.toFixed(2)} USD</td></tr>
-              <tr class="total-row"><td>Total USD</td><td><span class="total-amount-display">$${quote.total.toFixed(2)} USD</span></td></tr>
-            </tbody></table>
-            <div class="quote-iva-badge">El Day Pass no incluye salas. Si agregaste una sala aparte, se cotiza a tarifa regular por hora.</div>
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-              <button class="btn btn-outline" onclick="window.goToStep(2)">← Modificar fechas</button>
-              <button class="btn btn-primary btn-lg" onclick="window.advanceStep()">Continuar a tus datos ${getIcon('arrow-right', 18)}</button>
+        <div class="booking-step-shell">
+          <div class="booking-split-62-38">
+            <div class="booking-surface-card booking-quote-card">
+              <div class="booking-quote-head">
+                <div class="booking-quote-space">
+                  <img src="${htmlEscape(heroPhoto)}" alt="Day Pass Área Social" class="booking-quote-thumb" />
+                  <div>
+                    <h2 class="booking-card-heading">Day Pass · Área Social</h2>
+                    <p class="booking-card-sub">${extra.enabled && extraHours > 0 ? 'Puestos flexibles + alquiler adicional de sala' : 'Puestos flexibles por día (no incluye salas)'}</p>
+                  </div>
+                </div>
+                <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">Editar fechas</button>
+              </div>
+
+              <div class="booking-quote-ops-strip">
+                <div>
+                  <span>Días elegidos</span>
+                  <strong>${quote.daysCount} ${quote.daysCount === 1 ? 'día' : 'días'}</strong>
+                </div>
+                <div style="grid-column: span 2;">
+                  <span>Fechas</span>
+                  <strong>${htmlEscape(state.booking.dayPassDates.slice().sort().map(formatIsoSlash).join(', '))}</strong>
+                </div>
+              </div>
+
+              <div class="booking-quote-lines">
+                <div class="quote-line-row">
+                  <span>Day Pass (${quote.daysCount} × $${quote.unitPrice.toFixed(2)} USD)</span>
+                  <strong>$${quote.dayPassSubtotal.toFixed(2)} USD</strong>
+                </div>
+                ${extra.enabled && extraHours > 0 ? (
+                  (quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown) && quote.extraRoomQuote.daysBreakdown.length)
+                    ? quote.extraRoomQuote.daysBreakdown.map(d => `
+                        <div class="quote-line-row">
+                          <span>Sala adicional: ${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? ' · Tarifa plana' : (d.offerApplied ? ' · Oferta' : '')})</span>
+                          <strong>+$${Number(d.daySubtotal || 0).toFixed(2)} USD</strong>
+                        </div>
+                      `).join('')
+                    : `<div class="quote-line-row"><span>Sala adicional: ${htmlEscape(extraSpace.nombre)} (${extraHours} h)</span><strong>+$${quote.extraRoomSubtotal.toFixed(2)} USD</strong></div>`
+                ) : ''}
+                <div class="quote-line-row is-subtotal">
+                  <span>Subtotal</span>
+                  <strong>$${quote.subtotal.toFixed(2)} USD</strong>
+                </div>
+                <div class="quote-line-row">
+                  <span>IVA (${quote.ivaAlicuota}%)</span>
+                  <strong>$${quote.ivaMonto.toFixed(2)} USD</strong>
+                </div>
+                <div class="quote-line-row is-total">
+                  <span>Total estimado USD</span>
+                  <strong class="quote-total-val">$${quote.total.toFixed(2)} USD</strong>
+                </div>
+              </div>
+
+              <div class="booking-quote-info-box">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                <p>El Day Pass cubre puestos flexibles en Área Social (no incluye salas de reuniones). Si agregaste una sala aparte, se cotiza a tarifa regular por hora.</p>
+              </div>
             </div>
+
+            ${renderBookingProcessAside('Continuar a mis datos →', '← Volver a disponibilidad', 2)}
           </div>
         </div>
       `;
@@ -7208,44 +7811,181 @@ document.addEventListener('DOMContentLoaded', () => {
     const extraMonthsLabel = formatExtraDayPassMonthsLabel(extraDayPassDates);
     const depositAmount = getRefundableDepositAmount(state.booking);
     const depositHtml = renderRefundableDepositBlock(depositAmount);
+    const thumbPhoto = unit ? (getOfficePhotoSet(unit)[0] || getBookingHeroPhoto()) : getBookingHeroPhoto();
 
     container.innerHTML = `
-      <div class="booking-main-card">
-        <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-          <h2 class="section-title">Paso 2: Cotización de Membresía</h2>
-          <p class="section-subtitle">${htmlEscape(plan.nombre)} · ${formatDateRange(state.booking.selectedDate, endDate)}</p>
-        </div>
-        <div class="quote-breakdown-card">
-          <div class="quote-summary-group">
-            <table class="quote-lines-table"><tbody>
-              <tr><td><strong>Frecuencia</strong></td><td>${htmlEscape(plan.frecuencia)}</td></tr>
-              <tr><td><strong>Espacio</strong></td><td>${htmlEscape(plan.espacio)}</td></tr>
-              ${unit ? `<tr><td><strong>Oficina asignada</strong></td><td>${htmlEscape(unit.nombre)}</td></tr>` : ''}
-              ${(isPerDesk || isSharedTeam6) ? `<tr><td><strong>Escritorios reservados</strong></td><td>${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}</td></tr>` : ''}
-              <tr><td><strong>Duración</strong></td><td>${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} (${formatDateRange(state.booking.selectedDate, endDate)})</td></tr>
-              ${quote.extraDayPassCount > 0 ? `<tr><td><strong>Días adicionales Day Pass (${quote.extraDayPassCount})</strong></td><td>${htmlEscape(extraDayPassDates.join(', '))}</td></tr>` : ''}
-              ${hoursPerMonth > 0 ? `<tr><td><strong>Bolsa de horas de sala incluidas</strong></td><td>${totalCredited} horas acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses · Sala Beijing y Sala Londres · válidas hasta ${formatDateLong(endDate)}) — Incluido ($0.00)</td></tr>` : ''}
-              <tr><td>${isPerDesk
-                ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(2)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
-                : (isFreelancerFlex ? `Freelancer Flex (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} · ${htmlEscape(monthRangeText)})` : `Mensualidad (${durationMonths} × $${quote.monthlyPrice.toFixed(2)})`)}</td><td>$${quote.monthlySubtotal.toFixed(2)} USD</td></tr>
-              ${quote.extraDayPassCount > 0 ? `<tr><td>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)})</td><td>$${quote.extraDayPassSubtotal.toFixed(2)} USD</td></tr>` : ''}
-              <tr style="border-top: 2px solid var(--color-neutral-border);"><td><strong>Subtotal</strong></td><td><strong>$${quote.subtotal.toFixed(2)} USD</strong></td></tr>
-              <tr><td>IVA (${quote.ivaAlicuota}%)</td><td>+$${quote.ivaMonto.toFixed(2)} USD</td></tr>
-              <tr class="total-row"><td>Total USD</td><td><span class="total-amount-display">$${quote.total.toFixed(2)} USD</span></td></tr>
-            </tbody></table>
+      <div class="booking-step-shell">
+        <div class="booking-split-62-38">
+          <div class="booking-surface-card booking-quote-card">
+            <div class="booking-quote-head">
+              <div class="booking-quote-space">
+                <img src="${htmlEscape(thumbPhoto)}" alt="${htmlEscape(unit ? unit.nombre : plan.nombre)}" class="booking-quote-thumb" />
+                <div>
+                  <h2 class="booking-card-heading">${htmlEscape(unit ? `${unit.nombre} · ${plan.nombre}` : plan.nombre)}</h2>
+                  <p class="booking-card-sub">${htmlEscape(plan.frecuencia)} · ${htmlEscape(plan.espacio)}</p>
+                </div>
+              </div>
+              <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">Editar disponibilidad</button>
+            </div>
+
+            <div class="booking-quote-ops-strip">
+              <div>
+                <span>Vigencia</span>
+                <strong>${htmlEscape(formatIsoSlash(state.booking.selectedDate))} → ${htmlEscape(formatIsoSlash(endDate))}</strong>
+              </div>
+              <div>
+                <span>Duración</span>
+                <strong>${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}</strong>
+              </div>
+              <div>
+                <span>${(isPerDesk || isSharedTeam6) ? 'Escritorios' : (unit ? 'Oficina' : 'Modalidad')}</span>
+                <strong>${(isPerDesk || isSharedTeam6) ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}` : (unit ? htmlEscape(unit.nombre) : 'Membresía mensual')}</strong>
+              </div>
+            </div>
+
+            <div class="booking-quote-lines">
+              <div class="quote-line-row">
+                <span>${htmlEscape(isPerDesk
+                  ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(2)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
+                  : (isFreelancerFlex ? `Freelancer Flex (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} · ${monthRangeText})` : `Mensualidad (${durationMonths} × $${quote.monthlyPrice.toFixed(2)} USD)`))}</span>
+                <strong>$${quote.monthlySubtotal.toFixed(2)} USD</strong>
+              </div>
+              ${quote.extraDayPassCount > 0 ? `
+                <div class="quote-line-row">
+                  <span>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)})</span>
+                  <strong>$${quote.extraDayPassSubtotal.toFixed(2)} USD</strong>
+                </div>
+              ` : ''}
+              ${hoursPerMonth > 0 ? `
+                <div class="quote-line-row is-discount">
+                  <span>Bolsa de horas de sala incluidas (${totalCredited}h · Beijing o Londres)</span>
+                  <strong>Incluido ($0.00)</strong>
+                </div>
+              ` : ''}
+              <div class="quote-line-row is-subtotal">
+                <span>Subtotal</span>
+                <strong>$${quote.subtotal.toFixed(2)} USD</strong>
+              </div>
+              <div class="quote-line-row">
+                <span>IVA (${quote.ivaAlicuota}%)</span>
+                <strong>$${quote.ivaMonto.toFixed(2)} USD</strong>
+              </div>
+              <div class="quote-line-row is-total">
+                <span>Total estimado USD</span>
+                <strong class="quote-total-val">$${quote.total.toFixed(2)} USD</strong>
+              </div>
+            </div>
+
+            ${hoursCopy ? `
+              <div class="booking-quote-info-box">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                <p><strong>Bolsa de Horas:</strong> ${htmlEscape(hoursCopy)}</p>
+              </div>
+            ` : ''}
+
             ${depositHtml}
           </div>
-          ${hoursCopy ? `<div class="quote-iva-badge">🎟️ ${htmlEscape(hoursCopy)}</div>` : ''}
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-            <button class="btn btn-outline" onclick="window.goToStep(2)">← Modificar fecha o modalidad</button>
-            <button class="btn btn-primary btn-lg" onclick="window.advanceStep()">Continuar a tus datos ${getIcon('arrow-right', 18)}</button>
-          </div>
+
+          ${renderBookingProcessAside('Continuar a mis datos →', '← Volver a disponibilidad', 2)}
         </div>
       </div>
     `;
   }
 
-  // --- PASO 4: DATOS DEL CLIENTE (AUTENTICADO CON SUPABASE) ---
+  function renderStep4SummarySidebar() {
+    const b = state.booking;
+    const plan = b.selectedPlanId ? db.getPlan(b.selectedPlanId) : null;
+    const space = !plan && b.selectedSpaceId ? db.getSpace(b.selectedSpaceId) : null;
+    const unit = b.selectedUnitId ? db.getPhysicalUnit(b.selectedUnitId) : null;
+    const thumb = getBookingHeroPhoto();
+
+    let title = space ? space.nombre : (unit ? `${unit.nombre} · ${plan ? plan.nombre : ''}` : (plan ? plan.nombre : 'Tu reserva'));
+    let meta = '';
+    let subtotal = 0;
+    let iva = 0;
+    let ivaPct = db.getSettings().iva_alicuota || 16;
+    let total = 0;
+    let requiresAdvisor = false;
+
+    if (space) {
+      const q = db.calculateReservationQuote(space.id, b.daysMap, getActiveCreditOptions());
+      requiresAdvisor = Boolean(q.requiresAdvisor);
+      subtotal = Number(q.subtotal || 0);
+      iva = Number(q.ivaMonto || 0);
+      ivaPct = q.ivaAlicuota || ivaPct;
+      total = Number(q.total || 0);
+      const entries = Object.entries(b.daysMap || {}).filter(([, hrs]) => hrs && hrs.length).sort(([x], [y]) => x.localeCompare(y));
+      if (entries.length === 1) {
+        const hrs = entries[0][1].slice().sort((x, y) => x - y);
+        meta = `${formatIsoSlash(entries[0][0])} · ${String(hrs[0]).padStart(2, '0')}:00–${String(hrs[hrs.length - 1] + 1).padStart(2, '0')}:00 (${hrs.length}h) · ${b.peopleCount} pers.`;
+      } else {
+        meta = `${entries.length} fechas · ${q.totalHours || 0}h · ${b.peopleCount} pers.`;
+      }
+    } else if (plan && plan.tipo === 'por_dia') {
+      const extra = b.extraRoom;
+      const q = db.calculateDayPassQuote(b.dayPassDates, extra && extra.enabled ? extra : null);
+      subtotal = Number(q.subtotal || 0);
+      iva = Number(q.ivaMonto || 0);
+      ivaPct = q.ivaAlicuota || ivaPct;
+      total = Number(q.total || 0);
+      title = 'Day Pass · Área Social';
+      meta = `${q.daysCount} ${q.daysCount === 1 ? 'día' : 'días'} · ${b.peopleCount} pers.`;
+    } else if (plan) {
+      const durationMonths = b.durationMonths || 1;
+      const endDate = db.computeMonthlyEndDate(b.selectedDate, durationMonths);
+      const extraDates = plan.id === 'freelancer-flex' ? (b.flexExtraDayPassDates || []) : [];
+      const q = db.calculateMonthlyPlanQuote(plan.id, durationMonths, extraDates, {
+        desksCount: Math.max(Number(b.desksCount || 1), 1),
+        unitId: unit ? unit.id : null
+      });
+      subtotal = Number(q.subtotal || 0);
+      iva = Number(q.ivaMonto || 0);
+      ivaPct = q.ivaAlicuota || ivaPct;
+      total = Number(q.total || 0);
+      meta = `${formatIsoSlash(b.selectedDate)} → ${formatIsoSlash(endDate)} (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'})`;
+    }
+
+    return `
+      <aside class="selection-sidebar-panel booking-step4-summary" aria-label="Resumen de reserva">
+        <div class="selection-sidebar-header">
+          <h3 class="selection-sidebar-title">Resumen de reserva</h3>
+        </div>
+        <div class="selection-office-mini">
+          ${thumb ? `<img src="${htmlEscape(thumb)}" alt="${htmlEscape(title)}" class="selection-office-mini-thumb" />` : ''}
+          <div class="selection-office-mini-copy">
+            <strong>${htmlEscape(title)}</strong>
+            <span>${htmlEscape(meta)}</span>
+          </div>
+        </div>
+        ${requiresAdvisor ? `
+          <div class="selection-price-box">
+            <div class="selection-price-line total-line">
+              <span>Tarifa</span>
+              <span class="selection-price-amount" style="font-size: 0.95rem;">A confirmar con asesor</span>
+            </div>
+          </div>
+        ` : `
+          <div class="selection-price-box">
+            <div class="selection-price-line">
+              <span>Subtotal</span>
+              <span>$${subtotal.toFixed(2)} USD</span>
+            </div>
+            <div class="selection-price-line">
+              <span>IVA (${ivaPct}%)</span>
+              <span>$${iva.toFixed(2)} USD</span>
+            </div>
+            <div class="selection-price-line total-line">
+              <span>Total USD</span>
+              <span class="selection-price-amount">$${total.toFixed(2)} USD</span>
+            </div>
+          </div>
+        `}
+        <p class="selection-deposit-note">Solicitud sin cobro inmediato · Sujeta a confirmación por asesor.</p>
+      </aside>
+    `;
+  }
+
+  // --- PASO 4: DATOS DEL CLIENTE (62% / 38% STITCH V1 — SIN BORDES VERDES) ---
   function renderStep4(container) {
     const cust = state.booking.customer;
     const space = db.getSpace(state.booking.selectedSpaceId);
@@ -7271,16 +8011,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const defaultEmail = (state.profile && state.profile.email) || (state.session && state.session.user && state.session.user.email) || cust.email || '';
     const defaultPhone = (state.profile && (state.profile.phone || state.profile.telefono)) || cust.telefono || '';
     const rawDoc = (state.profile && (state.profile.document_id || state.profile.cedula)) || cust.cedula || '';
-    const savedDocument = String(rawDoc).match(/^([VEJ])-(\d+)$/);
+    const savedDocument = String(rawDoc).match(/^([VEJG])-(\d+)$/);
     const documentPrefix = savedDocument ? savedDocument[1] : 'V';
     const documentDigits = savedDocument ? savedDocument[2] : '';
+    const userInitials = getUserInitials(defaultName, defaultEmail);
 
     const authGateHtml = !isAuthenticated ? `
-      <div class="auth-step-banner">
+      <div class="auth-step-banner booking-session-strip">
         <div>
           <strong class="auth-step-banner-title">Inicia sesión o crea tu cuenta para enviar tu solicitud</strong>
           <p class="auth-step-banner-text">
-            Tu cotización está guardada. Al autenticarte completaremos tus datos automáticamente y podrás hacer seguimiento y canjear horas de sala en <strong>Mis Reservas</strong>.
+            Tu cotización está guardada. Al autenticarte completaremos tus datos automáticamente y podrás hacer seguimiento en <strong>Mis Reservas</strong>.
           </p>
         </div>
         <div class="auth-step-banner-actions">
@@ -7289,17 +8030,18 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     ` : `
-      <div class="credit-booking-banner" style="margin-bottom: 1.25rem;">
-        <span>Conectado como <strong>${htmlEscape(defaultName || defaultEmail)}</strong> (${htmlEscape(defaultEmail)})</span>
+      <div class="booking-session-pill-bar">
+        <span class="booking-session-avatar" aria-hidden="true">${htmlEscape(userInitials)}</span>
+        <p>Conectado como <strong>${htmlEscape(defaultName || defaultEmail)}</strong> · Datos precargados desde tu cuenta</p>
       </div>
     `;
 
     const documentFieldHtml = `
       <div class="form-group">
-        <label class="form-label" for="inp-doc-digits">Cédula / RIF</label>
+        <label class="form-label" for="inp-doc-digits">Documento de identidad</label>
         <div class="document-composite">
           <select id="inp-doc-prefix" aria-label="Tipo de documento">
-            ${['V', 'E', 'J'].map(prefix => `<option value="${prefix}" ${prefix === documentPrefix ? 'selected' : ''}>${prefix}-</option>`).join('')}
+            ${['V', 'E', 'J', 'G'].map(prefix => `<option value="${prefix}" ${prefix === documentPrefix ? 'selected' : ''}>${prefix}-</option>`).join('')}
           </select>
           <input id="inp-doc-digits" type="text" inputmode="numeric" maxlength="9" placeholder="12345678" value="${htmlEscape(documentDigits)}" required />
         </div>
@@ -7308,63 +8050,74 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     container.innerHTML = `
-      <div class="booking-main-card">
-        <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-          <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">Paso 3: Confirma tus datos</h2>
-          <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            Verifica tus datos para emitir el código de solicitud MH-XXXX y vincularlo a tu cuenta METRO-HUB.
-          </p>
-          ${space ? `<p class="selection-capacity-summary">${formatSpaceCapacity(space)}</p>` : ''}
-        </div>
+      <div class="booking-step-shell">
         ${authGateHtml}
-        <form onsubmit="window.handleAuthenticatedBookingSubmit(event)">
-          <div class="form-grid two-cols" style="margin-bottom: 1rem;">
-            <div class="form-group">
-              <label class="form-label" for="inp-fullname">Nombre completo</label>
-              <input class="form-control" id="inp-fullname" value="${htmlEscape(defaultName)}" minlength="2" required />
+        <div class="booking-split-62-38">
+          <form class="booking-surface-card booking-customer-form" onsubmit="window.handleAuthenticatedBookingSubmit(event)">
+            <div class="booking-form-head">
+              <h2 class="booking-card-heading">Datos del titular de la reserva</h2>
+              <p class="booking-card-sub">Confirmaremos tu solicitud con esta información y la vincularemos a tu historial en METRO-HUB.</p>
             </div>
-            <div class="form-group">
-              <label class="form-label" for="inp-email">Correo electrónico</label>
-              <input class="form-control" id="inp-email" type="email" value="${htmlEscape(defaultEmail)}" ${isAuthenticated ? 'readonly' : ''} required />
+
+            <div class="form-grid two-cols">
+              <div class="form-group form-col-span-2">
+                <label class="form-label" for="inp-fullname">Nombre y apellido</label>
+                <input class="form-control" id="inp-fullname" value="${htmlEscape(defaultName)}" minlength="2" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="inp-email">Correo electrónico</label>
+                <input class="form-control" id="inp-email" type="email" value="${htmlEscape(defaultEmail)}" ${isAuthenticated ? 'readonly' : ''} required />
+              </div>
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label class="form-label" for="inp-phone">Teléfono WhatsApp</label>
+                  <span class="field-counter" id="phone-counter">${defaultPhone.length}/13</span>
+                </div>
+                <input class="form-control" id="inp-phone" type="tel" inputmode="tel" maxlength="13" placeholder="+584242838757" value="${htmlEscape(defaultPhone)}" required />
+                <span class="field-error-msg" id="err-phone"></span>
+              </div>
+              ${documentFieldHtml}
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label class="form-label" for="inp-people">Número de personas</label>
+                  <span class="field-counter">Máx. ${maxPeople} ${maxPeople === 1 ? 'persona' : 'personas'}</span>
+                </div>
+                <input class="form-control" id="inp-people" type="number" min="${minPeople}" max="${maxPeople}" value="${state.booking.peopleCount}" required />
+                <span class="field-error-msg" id="err-people"></span>
+              </div>
+              <div class="form-group form-col-span-2">
+                <div class="form-label-row">
+                  <label class="form-label" for="inp-comments">Comentarios o requerimientos especiales</label>
+                  <span class="field-counter" id="comments-counter">${(cust.comments || '').length}/500</span>
+                </div>
+                <textarea class="form-control" id="inp-comments" rows="3" maxlength="500" placeholder="Ej. montaje de mesas, requerimiento de video beam...">${htmlEscape(cust.comments)}</textarea>
+              </div>
             </div>
-          </div>
-          <div class="form-grid two-cols" style="margin-bottom: 1rem;">
-            <div class="form-group">
-              <label class="form-label" for="inp-phone">Teléfono (WhatsApp)</label>
-              <input class="form-control" id="inp-phone" type="tel" inputmode="tel" maxlength="13" placeholder="+584242838757" value="${htmlEscape(defaultPhone)}" required />
-              <span class="field-counter" id="phone-counter">${defaultPhone.length}/13</span>
-              <span class="field-error-msg" id="err-phone"></span>
+
+            <label class="booking-legal-box" for="inp-terms">
+              <input type="checkbox" id="inp-terms" required />
+              <span>He leído y acepto los <a href="#" onclick="window.openTermsModal(); return false;">Términos y Condiciones de pre-reserva de METRO-HUB</a>.</span>
+            </label>
+
+            <p class="field-error-msg" id="booking-submit-error" aria-live="polite"></p>
+
+            <div class="booking-form-footer">
+              <button type="button" class="booking-back-inline-link" onclick="window.goToStep(3)">← Volver a cotización</button>
+              <button type="submit" class="btn btn-primary btn-lg" id="booking-submit-button">
+                ${isAuthenticated ? 'Enviar solicitud de reserva →' : 'Iniciar sesión y enviar →'}
+              </button>
             </div>
-            ${documentFieldHtml}
-          </div>
-          <div class="form-group" style="margin-bottom: 1rem;">
-            <label class="form-label" for="inp-people">Personas ${maxPeople > 1 ? `(1 a ${maxPeople})` : ''}</label>
-            <input class="form-control" id="inp-people" type="number" min="${minPeople}" max="${maxPeople}" value="${state.booking.peopleCount}" required />
-            <span class="field-error-msg" id="err-people"></span>
-          </div>
-          <div class="form-group" style="margin-top: 1rem;">
-            <label class="form-label" for="inp-comments">Comentarios o requerimientos adicionales</label>
-            <textarea class="form-control" id="inp-comments" rows="3" maxlength="500">${htmlEscape(cust.comments)}</textarea>
-          </div>
-          <label style="display: flex; align-items: flex-start; gap: 0.6rem; margin-top: 1.5rem; font-size: 0.85rem;">
-            <input type="checkbox" id="inp-terms" required />
-            <span>Acepto los <a href="#" onclick="window.openTermsModal(); return false;" style="text-decoration: underline; color: var(--color-primary-dark);">Términos y Condiciones</a> de METRO-HUB.</span>
-          </label>
-          <p class="field-error-msg" id="booking-submit-error" aria-live="polite"></p>
-          <div style="display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-outline" onclick="window.goToStep(3)">← Volver a cotización</button>
-            <button type="submit" class="btn btn-primary btn-lg" id="booking-submit-button">
-              ${isAuthenticated ? 'Confirmar solicitud' : 'Iniciar sesión y enviar'}
-            </button>
-          </div>
-        </form>
+          </form>
+
+          ${renderStep4SummarySidebar()}
+        </div>
       </div>
     `;
     initializeCustomerFieldValidation();
   }
 
   function isValidDocumentId(prefix, digits) {
-    if (prefix === 'J') return /^\d{8,9}$/.test(digits);
+    if (prefix === 'J' || prefix === 'G') return /^\d{8,9}$/.test(digits);
     return /^[VE]$/.test(prefix) && /^\d{6,9}$/.test(digits);
   }
 
@@ -7375,6 +8128,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const documentPrefix = document.getElementById('inp-doc-prefix');
     const documentDigits = document.getElementById('inp-doc-digits');
     const documentError = document.getElementById('err-docid');
+    const comments = document.getElementById('inp-comments');
+    const commentsCounter = document.getElementById('comments-counter');
+
+    if (comments && commentsCounter) {
+      comments.addEventListener('input', () => {
+        commentsCounter.textContent = `${comments.value.length}/500`;
+      });
+    }
 
     if (phone) {
       const sanitizePhone = () => {
@@ -7407,8 +8168,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const digits = documentDigits.value;
         const valid = isValidDocumentId(documentPrefix.value, digits);
         if (digits && !valid) {
-          setError(documentDigits, documentError, documentPrefix.value === 'J'
-            ? 'El RIF jurídico debe tener entre 8 y 9 dígitos.'
+          setError(documentDigits, documentError, (documentPrefix.value === 'J' || documentPrefix.value === 'G')
+            ? 'El RIF jurídico/gubernamental debe tener entre 8 y 9 dígitos.'
             : 'V- y E- deben tener entre 6 y 9 dígitos.');
         } else {
           clearError(documentDigits, documentError);
@@ -7491,7 +8252,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!validDocId || !validPhone || !v5 || !inpTerms.checked || !nombre || !email) {
       errorEl.textContent = !validDocId
-        ? 'Ingresa V-/E- con 6 a 9 dígitos o J- con 8 a 9 dígitos.'
+        ? 'Ingresa V-/E- con 6 a 9 dígitos o J-/G- con 8 a 9 dígitos.'
         : (!validPhone
           ? 'El teléfono debe tener entre 10 y 13 caracteres.'
           : (!v5 ? 'Verifica el número de personas.' : 'Completa todos tus datos y acepta los términos.'));
@@ -7580,84 +8341,99 @@ document.addEventListener('DOMContentLoaded', () => {
     );
     const whatsappUrl = `https://wa.me/${phoneWhatsapp}?text=${msg}`;
 
+    const confirmThumb = reservedSpace
+      ? (getSpacePhotos(reservedSpace)[0] || getBookingHeroPhoto())
+      : getBookingHeroPhoto();
+    const confirmScheduleLine = reservedPlan && reservedPlan.tipo === 'mensual'
+      ? `${formatReservationDate(res.fecha_inicio)} al ${formatReservationDate(res.fecha_fin)} (${reservationMonths} ${reservationMonths === 1 ? 'mes' : 'meses'})`
+      : `${res.personas} ${res.personas === 1 ? 'persona' : 'personas'}${res.fecha_inicio ? ` · ${formatReservationDate(res.fecha_inicio)}` : ''}`;
+
     container.innerHTML = `
-      <div class="booking-main-card confirmation-card">
-        <div class="confirmation-success-icon">
-          ${getIcon('check', 36)}
-        </div>
-
-        <h2 style="font-size: 2rem; font-weight: 800; color: var(--color-neutral-dark); text-transform: uppercase; margin-bottom: 0.5rem;">
-          ¡Recibimos tu solicitud de reserva!
-        </h2>
-        <p style="font-size: 1rem; color: var(--color-neutral-muted); max-width: 580px; margin: 0 auto 1.5rem;">
-          Tu solicitud fue ingresada exitosamente bajo el código oficial correlativo. Nuestro equipo confirmará tu espacio en menos de 15 minutos en horario hábil.
-        </p>
-
-        <div class="confirmation-code-banner">
-          <span style="font-size: 0.8rem; color: var(--color-neutral-muted); text-transform: uppercase; font-weight: 700;">Código de Pre-Reserva:</span>
-          <span class="confirmation-code-val">${htmlEscape(res.codigo)}</span>
-        </div>
-
-        <div>
-          <span class="advisor-status-badge">
-            ⏳ Pendiente de confirmación por un asesor
-          </span>
-        </div>
-
-        ${reservedPlan && reservedPlan.tipo === 'mensual' && reservationHoursPerMonth > 0 ? `
-          <div class="quote-iva-badge" style="max-width: 540px; margin: 0 auto 1.25rem; text-align: left;">
-            🎟️ <strong>Bolsa de Horas de Sala:</strong> <strong>${reservationTotalHours} horas acumuladas</strong> (${reservationHoursPerMonth}h/mes × ${reservationMonths} meses), disponibles: ${reservationAvailableHours} h (${htmlEscape(res.cliente_email)}).
+      <div class="booking-confirm-shell">
+        <div class="booking-surface-card booking-confirm-card">
+          <div class="booking-confirm-head">
+            <div class="booking-confirm-check" aria-hidden="true">
+              ${getIcon('check', 28)}
+            </div>
+            <span class="booking-confirm-eyebrow">PRE-RESERVA REGISTRADA</span>
+            <h2 class="booking-confirm-title">¡Hemos recibido tu solicitud!</h2>
+            <div class="booking-confirm-pills">
+              <span class="booking-confirm-code-pill">Código: <strong>${htmlEscape(res.codigo)}</strong></span>
+              <span class="booking-confirm-status-pill">Pendiente de confirmación por asesor</span>
+            </div>
           </div>
-        ` : ''}
 
-        <div style="background-color: var(--color-neutral-bg); border-radius: var(--radius-lg); padding: 1.5rem; max-width: 540px; margin: ${depositAmount > 0 ? '0 auto' : '0 auto 2rem'}; text-align: left; border: 1px solid var(--color-neutral-border);">
-          <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--color-neutral-border-subtle); padding-bottom: 0.5rem; margin-bottom: 0.75rem;">
-            <strong>Espacio / Plan:</strong>
-            <span>${htmlEscape(res.space_name)}${res.unit_name ? ` · ${htmlEscape(res.unit_name)}` : ''} (${res.personas} pers.)${reservedSpace ? `<br><small>${formatSpaceCapacity(reservedSpace)}</small>` : ''}</span>
+          <div class="booking-confirm-summary">
+            <div class="booking-confirm-space-row">
+              ${confirmThumb ? `<img src="${htmlEscape(confirmThumb)}" alt="${htmlEscape(res.space_name)}" class="booking-confirm-thumb" />` : ''}
+              <div>
+                <h3>${htmlEscape(res.space_name)}${res.unit_name ? ` · ${htmlEscape(res.unit_name)}` : ''}</h3>
+                <p>${htmlEscape(confirmScheduleLine)}</p>
+              </div>
+            </div>
+
+            <div class="booking-confirm-meta-grid">
+              <div>
+                <span>Titular</span>
+                <strong>${htmlEscape(res.cliente_nombre)} · ${htmlEscape(res.cliente_email)}</strong>
+              </div>
+              <div>
+                <span>Total estimado</span>
+                <strong>$${Number(res.total || 0).toFixed(2)} USD (incluye IVA 16%)</strong>
+              </div>
+            </div>
+
+            ${Array.isArray(res.extra_daypass_dates) && res.extra_daypass_dates.length ? `
+              <div class="booking-confirm-extra-row">
+                <span>Días adicionales Day Pass (${res.extra_daypass_dates.length}):</span>
+                <strong>${htmlEscape(res.extra_daypass_dates.join(', '))}</strong>
+              </div>
+            ` : ''}
           </div>
-          <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--color-neutral-border-subtle); padding-bottom: 0.5rem; margin-bottom: 0.75rem;">
-            <strong>Cliente:</strong>
-            <span>${htmlEscape(res.cliente_nombre)} (${htmlEscape(res.cliente_email)})</span>
-          </div>
-          <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--color-neutral-border-subtle); padding-bottom: 0.5rem; margin-bottom: 0.75rem;">
-            <strong>Teléfono:</strong>
-            <span>${htmlEscape(res.cliente_telefono)}</span>
-          </div>
-          <div style="display: flex; justify-content: space-between;">
-            <strong>Total estimado (con IVA 16%):</strong>
-            <span style="font-weight: 800; color: var(--color-neutral-dark);">$${res.total.toFixed(2)} USD</span>
-          </div>
-          ${reservedPlan && reservedPlan.tipo === 'mensual' ? `
-            <div style="display:flex; justify-content:space-between; border-top:1px solid var(--color-neutral-border-subtle); padding-top:.75rem; margin-top:.75rem;">
-              <strong>Vigencia:</strong>
-              <span>${htmlEscape(formatReservationDate(res.fecha_inicio))} al ${htmlEscape(formatReservationDate(res.fecha_fin))} (${reservationMonths} ${reservationMonths === 1 ? 'mes' : 'meses'})</span>
+
+          ${reservedPlan && reservedPlan.tipo === 'mensual' && reservationHoursPerMonth > 0 ? `
+            <div class="booking-quote-info-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+              <p><strong>Bolsa de Horas de Sala:</strong> ${reservationTotalHours} horas acumuladas (${reservationHoursPerMonth}h/mes × ${reservationMonths} meses), disponibles: ${reservationAvailableHours} h.</p>
             </div>
           ` : ''}
-          ${Array.isArray(res.extra_daypass_dates) && res.extra_daypass_dates.length ? `
-            <div style="display:flex; justify-content:space-between; gap:1rem; border-top:1px solid var(--color-neutral-border-subtle); padding-top:.75rem; margin-top:.75rem;">
-              <strong>Días adicionales Day Pass (${res.extra_daypass_dates.length}):</strong>
-              <span style="text-align:right;">${htmlEscape(res.extra_daypass_dates.join(', '))}</span>
+
+          ${depositHtml}
+
+          <div class="booking-confirm-next">
+            <h3>QUÉ SUCEDE AHORA</h3>
+            <ol class="booking-confirm-steps-3">
+              <li>
+                <span class="booking-process-num">01</span>
+                <p>Horario apartado temporalmente en el calendario.</p>
+              </li>
+              <li>
+                <span class="booking-process-num">02</span>
+                <p>Un asesor coordinará contigo los métodos de pago.</p>
+              </li>
+              <li>
+                <span class="booking-process-num">03</span>
+                <p>Al aprobarse, verás tu estado "Confirmada" en Mis Reservas.</p>
+              </li>
+            </ol>
+          </div>
+
+          <div class="booking-confirm-actions">
+            <div class="booking-confirm-cta-row">
+              <button type="button" class="btn btn-primary btn-lg" onclick="window.openMyReservationsWithCode('${htmlEscape(res.codigo)}','${htmlEscape(res.cliente_email)}')">
+                Ver en Mis Reservas
+              </button>
+              <a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="btn-confirm-whatsapp">
+                ${getIcon('whatsapp', 18)}
+                <span>Agilizar por WhatsApp</span>
+              </a>
             </div>
-          ` : ''}
-        </div>
-        ${depositHtml}
-
-        <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem;">
-          <a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-lg">
-            ${getIcon('whatsapp', 20)} Hablar con un asesor por WhatsApp
-          </a>
-          <button class="btn btn-outline btn-lg" onclick="window.print()">
-            ${getIcon('printer', 18)} Imprimir Comprobante
-          </button>
-        </div>
-
-        <div style="margin-top: 2.5rem; display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
-          <button class="btn btn-outline btn-sm" onclick="window.openMyReservationsWithCode('${htmlEscape(res.codigo)}','${htmlEscape(res.cliente_email)}')">
-            Consultar en Mis Reservas
-          </button>
-          <button class="btn btn-outline btn-sm" onclick="navigateTo('landing')">
-            Volver al inicio
-          </button>
+            <div class="booking-confirm-sublinks">
+              <button type="button" class="booking-back-inline-link" onclick="window.print()">Imprimir comprobante</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="booking-back-inline-link" onclick="navigateTo('landing')">Volver al inicio</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -7833,21 +8609,56 @@ document.addEventListener('DOMContentLoaded', () => {
       .reduce((sum, [, v]) => sum + v.length, 0);
   }
 
+  window.setReservationsFilter = function(filter) {
+    state.reservationsFilter = ['all', 'active', 'exchange', 'finished'].includes(filter) ? filter : 'all';
+    document.querySelectorAll('#reservations-filter-tabs .res-filter-tab').forEach(btn => {
+      const on = btn.dataset.filter === state.reservationsFilter;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    let visibleCount = 0;
+    document.querySelectorAll('#reservations-cards-list .res-history-card').forEach(card => {
+      const cats = card.dataset.category || '';
+      const show = state.reservationsFilter === 'all' || cats.split(' ').includes(state.reservationsFilter);
+      card.hidden = !show;
+      if (show) visibleCount++;
+    });
+    const emptyFilter = document.getElementById('reservations-filter-empty');
+    if (emptyFilter) emptyFilter.hidden = visibleCount > 0;
+  };
+
+  function renderReservationsHeroBanner() {
+    const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial || 'assets/img/espacios/area-social/img-4241.jpg';
+    return `
+      <header class="booking-hero-banner res-hero-banner">
+        <img src="${htmlEscape(heroPhoto)}" alt="" class="booking-hero-bg" aria-hidden="true" />
+        <div class="booking-hero-scrim" aria-hidden="true"></div>
+        <div class="booking-hero-inner res-container">
+          <div class="booking-hero-head">
+            <button type="button" class="booking-hero-back" onclick="navigateTo('home')">← Volver al inicio</button>
+            <h1 class="booking-hero-title">MIS RESERVAS</h1>
+          </div>
+        </div>
+      </header>
+    `;
+  }
+
   async function renderReservations() {
     const container = document.getElementById('reservations-content-area');
     if (!container) return;
 
     if (!state.session || !state.session.user) {
       container.innerHTML = `
-        <div class="booking-container" style="max-width: var(--max-width-container); margin: 0 auto;">
-          <div class="booking-main-card" style="text-align: center; padding: 2.5rem 1.5rem;">
-            <h2 class="section-title" style="margin-bottom: 0.5rem;">Mis Reservas y Bolsa de Horas</h2>
-            <p class="section-subtitle" style="margin-bottom: 1.5rem;">
-              Inicia sesión o crea tu cuenta METRO-HUB para consultar tus solicitudes, ver tu Bolsa de Horas de Sala y canjear horas al instante.
-            </p>
-            <div style="display:flex; justify-content:center; gap:0.75rem; flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-lg" onclick="window.openAuthModal('login', 'reservations')">Iniciar sesión</button>
-              <button type="button" class="btn btn-outline btn-lg" onclick="window.openAuthModal('register', 'reservations')">Crear cuenta</button>
+        ${renderReservationsHeroBanner()}
+        <div class="res-page-body">
+          <div class="res-container">
+            <div class="res-auth-empty-card">
+              <h2>Mis Reservas y Bolsa de Horas</h2>
+              <p>Inicia sesión o crea tu cuenta METRO-HUB para consultar tus solicitudes, ver tu Bolsa de Horas de Sala y canjear horas al instante.</p>
+              <div class="res-auth-empty-actions">
+                <button type="button" class="btn btn-primary btn-lg" onclick="window.openAuthModal('login', 'reservations')">Iniciar sesión</button>
+                <button type="button" class="btn btn-outline btn-lg" onclick="window.openAuthModal('register', 'reservations')">Crear cuenta</button>
+              </div>
             </div>
           </div>
         </div>
@@ -7856,8 +8667,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     container.innerHTML = `
-      <div class="booking-container" style="max-width: var(--max-width-container); margin: 0 auto;">
-        <div class="booking-main-card"><p>Cargando tus reservas y tu Bolsa de Horas...</p></div>
+      ${renderReservationsHeroBanner()}
+      <div class="res-page-body">
+        <div class="res-container">
+          <div class="res-auth-empty-card"><p>Cargando tus reservas y tu Bolsa de Horas...</p></div>
+        </div>
       </div>
     `;
 
@@ -7877,11 +8691,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const activeWallets = (wallets || []).filter(w =>
       w.status === 'activa' && (Number(w.total_hours) - Number(w.used_hours)) > 0 && String(w.valid_until) >= today
     );
+    const totalAvailableHours = activeWallets.reduce((acc, w) => acc + Math.max(Number(w.total_hours || 0) - Number(w.used_hours || 0), 0), 0);
 
     state._cachedWallets = wallets || [];
+    const activeFilter = state.reservationsFilter || 'all';
 
     const walletsSectionHtml = activeWallets.length ? `
-      <div class="wallet-cards-grid">
+      <div class="res-wallets-grid">
         ${activeWallets.map(w => {
           const totalHours = Math.max(Number(w.total_hours) || 0, 1);
           const usedHours = Math.max(Number(w.used_hours) || 0, 0);
@@ -7890,103 +8706,147 @@ document.addEventListener('DOMContentLoaded', () => {
           const eligibleList = getEligibleWalletSpaceIds(w);
           const eligibleNames = eligibleList.map(id => {
             const s = db.getSpace(id);
-            return s ? s.nombre.replace(/^Sala\s+/i, '') : id;
-          }).join(', ');
+            return s ? s.nombre : id;
+          }).join(' · ');
 
           return `
-            <article class="credit-wallet-card wallet-live-card">
-              <div class="wallet-live-info">
-                <div class="wallet-live-header">
-                  <span class="badge badge-primary">${htmlEscape(w.plan_name || 'Membresía METRO-HUB')}</span>
-                  <span class="wallet-live-validity">Vigencia: ${htmlEscape(formatWalletDate(w.valid_from))} al ${htmlEscape(formatWalletDate(w.valid_until))}</span>
-                </div>
-                <div class="wallet-hours-summary-row">
-                  <div class="credit-wallet-title">${remainingHours} de ${totalHours} horas disponibles</div>
-                  <span class="wallet-used-subtext">${usedHours}h canjeadas</span>
-                </div>
-                <div class="wallet-progress-track" role="progressbar" aria-valuenow="${remainingHours}" aria-valuemin="0" aria-valuemax="${totalHours}" aria-label="${remainingHours} de ${totalHours} horas disponibles">
-                  <div class="wallet-progress-fill" style="width: ${porcentajeRestante.toFixed(1)}%;"></div>
-                </div>
-                <p class="credit-wallet-meta">
-                  Salas elegibles: <strong>${htmlEscape(eligibleNames)}</strong>
-                </p>
+            <article class="res-wallet-card">
+              <div class="res-wallet-head">
+                <h3>${htmlEscape(w.plan_name || 'Membresía METRO-HUB')}</h3>
+                <span class="res-wallet-validity">Hasta ${htmlEscape(formatWalletDate(w.valid_until))}</span>
               </div>
-              <button type="button" class="btn btn-primary btn-lg" onclick="window.openWalletRedeemModal('${htmlEscape(w.id)}')">
-                Reservar sala con mis horas
-              </button>
+              <div class="res-wallet-metrics">
+                <div class="res-wallet-hours-main">
+                  <strong>${remainingHours}h</strong>
+                  <span>disponibles de ${totalHours}h</span>
+                </div>
+                <span class="res-wallet-used">${usedHours}h usadas</span>
+              </div>
+              <div class="res-wallet-progress" role="progressbar" aria-valuenow="${remainingHours}" aria-valuemin="0" aria-valuemax="${totalHours}" aria-label="${remainingHours} de ${totalHours} horas disponibles">
+                <div class="res-wallet-progress-fill" style="width: ${porcentajeRestante.toFixed(1)}%;"></div>
+              </div>
+              <div class="res-wallet-footer">
+                <span class="res-wallet-eligible">Válido en: ${htmlEscape(eligibleNames)}${w.reservation_code ? ` · ${htmlEscape(w.reservation_code)}` : ''}</span>
+                <button type="button" class="res-wallet-redeem-btn" onclick="window.openWalletRedeemModal('${htmlEscape(w.id)}')">
+                  Canjear horas →
+                </button>
+              </div>
             </article>
           `;
         }).join('')}
       </div>
     ` : `
-      <div class="wallet-empty-state">
+      <div class="res-empty-inline">
         <strong>Aún no tienes horas de sala confirmadas</strong>
         <p>Cuando nuestro equipo confirme tu membresía mensual, tus horas de sala abonadas aparecerán automáticamente aquí para canjearlas a costo $0.</p>
       </div>
     `;
 
+    const buildReservationPills = (r) => {
+      const daysMap = r && r.days_map && typeof r.days_map === 'object' ? r.days_map : {};
+      const entries = Object.entries(daysMap)
+        .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(v) && v.length)
+        .sort(([a], [b]) => a.localeCompare(b));
+      if (!entries.length) {
+        const dateLabel = r.start_date === r.end_date
+          ? formatWalletDate(r.start_date)
+          : `${formatWalletDate(r.start_date)} – ${formatWalletDate(r.end_date)}`;
+        return `<span class="res-schedule-date">${htmlEscape(dateLabel)}</span>`;
+      }
+      return entries.map(([dk, slots]) => `
+        <span class="res-schedule-date">${htmlEscape(formatWalletDate(dk))}</span>
+        ${slots.slice().sort((a, b) => Number(a) - Number(b)).map(h => `<span class="res-hour-pill">${htmlEscape(formatHourRange(h))}</span>`).join('')}
+      `).join('');
+    };
+
     const reservationsHtml = reservations.length ? `
-      <div class="user-reservations-list">
+      <div class="res-history-list" id="reservations-cards-list">
         ${reservations.map(r => {
-          const isCanje = r.reservation_type === 'canje_horas';
+          const st = r.status || r.estado || 'pendiente';
+          const isCanje = r.reservation_type === 'canje_horas' || String(r.code || r.codigo || '').startsWith('CH-');
           const redeemedHours = isCanje ? getTotalRedemptionHours(r) : 0;
-          const scheduleLines = formatRedemptionScheduleLines(r);
-          const parentOriginBadge = isCanje && r.parent_reservation_code
-            ? `<span class="badge badge-origin">Bolsa de ${htmlEscape(r.parent_reservation_code)}</span>`
-            : '';
+          const isFinished = st === 'cancelada' || st === 'rechazada' || (r.end_date && String(r.end_date).slice(0, 10) < today);
+          const cats = [];
+          if (isCanje) cats.push('exchange');
+          if (isFinished) cats.push('finished');
+          else if (st === 'pendiente' || st === 'confirmada') cats.push('active');
+          const statusBorderCls = isCanje
+            ? 'is-accent-canje'
+            : (st === 'confirmada' ? 'is-accent-confirmed' : (st === 'pendiente' ? 'is-accent-pending' : 'is-accent-finished'));
 
           return `
-            <article class="user-reservation-card ${isCanje ? 'is-canje-card' : ''}">
-              <div class="user-reservation-main">
-                <div class="user-reservation-badges">
-                  <span class="badge ${isCanje ? 'badge-canje-code' : 'badge-neutral'}">${htmlEscape(r.code || r.codigo)}</span>
-                  <span class="badge-status ${htmlEscape(r.status || r.estado)}">${htmlEscape(reservationStatusLabel(r.status || r.estado))}</span>
-                  <span class="badge badge-outline-subtle">${htmlEscape(getReservationTypeLabel(r.reservation_type))}</span>
-                  ${parentOriginBadge}
+            <article class="res-history-card ${statusBorderCls}" data-category="${cats.join(' ')}" ${activeFilter !== 'all' && !cats.includes(activeFilter) ? 'hidden' : ''}>
+              <div class="res-history-left">
+                <div class="res-history-badges">
+                  <span class="res-code-pill ${isCanje ? 'is-canje' : ''}">${htmlEscape(r.code || r.codigo)}</span>
+                  <span class="res-status-pill is-${htmlEscape(st)}">${htmlEscape(reservationStatusLabel(st))}</span>
+                  <span class="res-type-meta">· ${htmlEscape(isCanje && r.parent_reservation_code ? `Bolsa de ${r.parent_reservation_code}` : getReservationTypeLabel(r.reservation_type))}</span>
                 </div>
-                <h3>${htmlEscape(r.space_name)}${r.unit_name ? ` · ${htmlEscape(r.unit_name)}` : ''}</h3>
-                <div class="user-reservation-schedule">${scheduleLines.join('')}</div>
-                ${r.included_room_hours > 0 ? `<p class="user-reservation-extra"><strong>Bolsa incluida:</strong> ${r.included_room_hours}h de sala al confirmar</p>` : ''}
-                ${r.admin_notes ? `<p class="user-reservation-extra"><strong>Nota del equipo:</strong> ${htmlEscape(r.admin_notes)}</p>` : ''}
+                <h3 class="res-history-title">${htmlEscape(r.space_name)}${r.unit_name ? ` · ${htmlEscape(r.unit_name)}` : ''}</h3>
+                <div class="res-history-schedule">
+                  ${buildReservationPills(r)}
+                  ${r.included_room_hours > 0 ? `<span class="res-schedule-date">· Bolsa incluida: ${r.included_room_hours}h</span>` : ''}
+                </div>
+                ${r.admin_notes ? `<p class="res-history-note">Nota del equipo: ${htmlEscape(r.admin_notes)}</p>` : ''}
               </div>
-              <div class="user-reservation-amount">
+              <div class="res-history-right">
                 ${isCanje ? `
-                  <div class="canje-hours-hero">${redeemedHours || 1} ${(redeemedHours || 1) === 1 ? 'hora' : 'horas'}</div>
-                  <div class="canje-hours-subtext">Canje de bolsa · $0.00 USD</div>
+                  <strong class="res-amount-hero">${redeemedHours || 1} ${(redeemedHours || 1) === 1 ? 'hora' : 'horas'}</strong>
+                  <span class="res-canje-included">Incluido en tu plan</span>
                 ` : `
-                  <strong class="reservation-price-hero">$${Number(r.total || 0).toFixed(2)} USD</strong>
+                  <strong class="res-amount-hero">$${Number(r.total || 0).toFixed(2)} USD</strong>
+                  <span class="res-amount-sub">Incluye IVA (16%)</span>
                 `}
               </div>
             </article>
           `;
         }).join('')}
       </div>
+      <div id="reservations-filter-empty" class="res-empty-inline" hidden>
+        <strong>No hay reservas en esta categoría</strong>
+        <p>Cambia de pestaña para revisar el resto de tu historial.</p>
+      </div>
     ` : `
-      <div class="wallet-empty-state" style="margin-top:1rem;">
+      <div class="res-empty-inline">
         <strong>No tienes solicitudes registradas aún</strong>
         <p>Explora nuestros espacios y planes para crear tu primera reserva en METRO-HUB.</p>
         <button type="button" class="btn btn-primary btn-sm" style="margin-top:0.75rem;" onclick="navigateTo('home', 'section-spaces')">Explorar espacios</button>
       </div>
     `;
 
+    const filterTabs = [
+      ['all', 'Todas'],
+      ['active', 'Activas y pendientes'],
+      ['exchange', 'Canjes de sala'],
+      ['finished', 'Finalizadas']
+    ];
+
     container.innerHTML = `
-      <div class="booking-container" style="max-width: var(--max-width-container); margin: 0 auto;">
-        <div class="booking-main-card">
-          <div class="brand-bar-left" style="margin-bottom: 1.5rem;">
-            <h2 class="section-title">Mis Reservas</h2>
-            <p class="section-subtitle">Gestiona tu Bolsa de Horas de Sala y consulta el historial completo de tus solicitudes.</p>
-          </div>
-
+      ${renderReservationsHeroBanner()}
+      <div class="res-page-body">
+        <div class="res-container">
           ${loadError ? `<p class="auth-error" style="margin-bottom:1rem;">${htmlEscape(loadError)}</p>` : ''}
-          ${state.walletSuccessNotice ? `<div class="credit-booking-banner" style="margin-bottom:1.25rem;">${htmlEscape(state.walletSuccessNotice)}</div>` : ''}
+          ${state.walletSuccessNotice ? `<div class="res-success-notice" role="status">${htmlEscape(state.walletSuccessNotice)}</div>` : ''}
 
-          <section class="reservations-section-block">
-            <h3 class="reservations-subsection-title">Mi Bolsa de Horas de Sala</h3>
+          <section class="res-wallets-section" aria-label="Tus bolsas de horas">
+            <div class="res-wallets-topbar">
+              <span class="res-eyebrow">TUS BOLSAS DE HORAS</span>
+              <div class="res-wallets-topbar-actions">
+                <span class="res-total-hours-pill">Total disponible: ${totalAvailableHours} ${totalAvailableHours === 1 ? 'hora' : 'horas'}</span>
+                <button type="button" class="res-new-booking-pill" onclick="navigateTo('home', 'section-spaces')">+ Nueva reserva</button>
+              </div>
+            </div>
             ${walletsSectionHtml}
           </section>
 
-          <section class="reservations-section-block" style="margin-top: 2rem;">
-            <h3 class="reservations-subsection-title">Historial de Solicitudes y Reservas</h3>
+          <section class="res-history-section" aria-label="Historial de reservas">
+            <div class="res-filter-tabs" id="reservations-filter-tabs" role="tablist" aria-label="Filtrar reservas">
+              ${filterTabs.map(([key, label]) => `
+                <button type="button" role="tab" data-filter="${key}" aria-selected="${activeFilter === key}"
+                  class="res-filter-tab ${activeFilter === key ? 'active' : ''}"
+                  onclick="window.setReservationsFilter('${key}')">${label}</button>
+              `).join('')}
+            </div>
             ${reservationsHtml}
           </section>
         </div>
@@ -8016,10 +8876,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function getEligibleWalletSpaceIds(wallet) {
+    const strictIds = ['beijing', 'londres'];
     const dbEligible = db.getSpaces(true)
-      .filter(s => s.elegible_bolsa_horas === true)
+      .filter(s => s.elegible_bolsa_horas === true && strictIds.includes(s.id))
       .map(s => s.id);
-    const allowed = dbEligible.length ? dbEligible : ['beijing', 'londres'];
+    const allowed = dbEligible.length ? dbEligible : strictIds;
     if (wallet && Array.isArray(wallet.eligible_spaces) && wallet.eligible_spaces.length) {
       const intersection = wallet.eligible_spaces.filter(id => allowed.includes(id));
       if (intersection.length) return intersection;
@@ -8047,14 +8908,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const old = document.getElementById('wallet-redeem-modal');
     if (old) old.remove();
+    const remaining = Math.max(Number(wallet.total_hours || 0) - Number(wallet.used_hours || 0), 0);
     document.body.insertAdjacentHTML('beforeend', `
-      <div class="modal-overlay active" id="wallet-redeem-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-redeem-title">
-        <div class="modal-box wallet-redeem-modal-box">
-          <div class="modal-header">
-            <h2 class="modal-title" id="wallet-redeem-title">Reservar sala con mis horas ($0 USD)</h2>
-            <button type="button" class="btn-outline btn-sm" onclick="window.closeWalletRedeemModal()" aria-label="Cerrar">✕</button>
+      <div class="modal-overlay active wallet-stitch-overlay" id="wallet-redeem-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-redeem-title" onclick="if(event.target===this) window.closeWalletRedeemModal()">
+        <div class="modal-box wallet-redeem-modal-box wallet-stitch-dialog">
+          <div class="wallet-stitch-header">
+            <div class="wallet-stitch-header-copy">
+              <span class="wallet-stitch-pill">BOLSA DE HORAS${wallet.reservation_code ? ` · ${htmlEscape(wallet.reservation_code)}` : ''}</span>
+              <h2 class="wallet-stitch-title" id="wallet-redeem-title">Reservar sala con mis horas</h2>
+              <p class="wallet-stitch-sub">${htmlEscape(wallet.plan_name || 'Membresía METRO-HUB')} · ${remaining} de ${wallet.total_hours} horas disponibles · Vigencia hasta ${htmlEscape(formatWalletDate(wallet.valid_until))}</p>
+            </div>
+            <button type="button" class="auth-stitch-close" onclick="window.closeWalletRedeemModal()" aria-label="Cerrar">×</button>
           </div>
-          <div class="modal-body" id="wallet-redeem-body"></div>
+          <div class="wallet-stitch-body" id="wallet-redeem-body"></div>
         </div>
       </div>
     `);
@@ -8223,7 +9089,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ? '<small>Cerrado</small>'
           : (hasHours
             ? `<span class="calendar-hours-badge">${dayHours.length}h</span>`
-            : (active ? '<small>Activo</small>' : '')));
+            : ''));
 
       cellsHtml += `
         <button type="button"
@@ -8240,9 +9106,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     return `
-      <div class="date-strip-container daypass-calendar calendar-card">
+      <div class="date-strip-container daypass-calendar calendar-card wallet-cal-compact">
         <div class="date-strip-header">
-          <div class="date-strip-title">📅 ${formatMonthLabel(monthKey)}</div>
+          <div class="date-strip-title">${formatMonthLabel(monthKey)}</div>
           <div class="calendar-nav-controls">
             <button type="button" class="date-strip-nav-btn" onclick="window.shiftWalletCalendarMonth(-1)" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
             <button type="button" class="date-strip-nav-btn" onclick="window.shiftWalletCalendarMonth(1)" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
@@ -8297,71 +9163,55 @@ document.addEventListener('DOMContentLoaded', () => {
       .filter(([, slots]) => Array.isArray(slots) && slots.length > 0)
       .sort(([a], [b]) => a.localeCompare(b));
 
-    const summaryHtml = `
-      <div class="wallet-selection-summary">
-        <div class="wallet-selection-summary-head">
-          <strong>Tu selección de canje: ${totalSelected} de ${remaining} ${remaining === 1 ? 'hora seleccionada' : 'horas seleccionadas'}</strong>
-          ${totalSelected > 0 ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.clearWalletRedeemSelection()">Limpiar selección</button>` : ''}
-        </div>
-        ${selectedEntries.length ? `
-          <ul class="wallet-selection-list">
-            ${selectedEntries.map(([d, slots]) => `
-              <li>
-                <span class="wallet-sel-date">${htmlEscape(formatWalletDate(d))}</span>
-                <span class="wallet-sel-ranges">${htmlEscape(formatHoursRangesList(slots))}</span>
-                <span class="wallet-sel-count">${slots.length}h</span>
-              </li>
-            `).join('')}
-          </ul>
-        ` : `<p class="wallet-selection-empty">Marca uno o más bloques horarios en cualquier día disponible dentro de tu vigencia.</p>`}
-      </div>
-    `;
-
     body.innerHTML = `
-      <div class="credit-booking-banner" style="margin-bottom:1.1rem;">
-        <span><strong>${htmlEscape(w.plan_name)}</strong> · Saldo: <strong>${remaining}h disponibles</strong> · Vigencia: ${htmlEscape(formatWalletDate(w.valid_from))} al ${htmlEscape(formatWalletDate(w.valid_until))}</span>
-      </div>
-
-      <div class="wallet-step-block">
-        <div class="wallet-step-title">1. Elige la sala</div>
-        <div class="wallet-room-cards">
-          ${eligible.map(id => {
-            const sp = db.getSpace(id);
-            const active = wr.spaceId === id;
-            const cap = sp ? (sp.capacidad_max || sp.cap_maxima) : null;
-            return `
-              <button type="button" class="wallet-room-card ${active ? 'is-selected' : ''}" onclick="window.selectWalletRedeemSpace('${htmlEscape(id)}')" aria-pressed="${active}">
-                <strong>${htmlEscape(sp ? sp.nombre : id)}</strong>
-                ${cap ? `<span>Hasta ${cap} pers.</span>` : ''}
-              </button>
-            `;
-          }).join('')}
-        </div>
-        <p class="wallet-restriction-note" style="margin-top:0.55rem;">ℹ️ ${htmlEscape(HOUR_WALLET_NOTE)}</p>
-      </div>
-
-      <div class="wallet-step-block">
-        <div class="wallet-step-title">2. Selecciona uno o varios días</div>
-        ${renderWalletRedeemCalendar7x6(wr)}
-      </div>
-
-      <div class="wallet-step-block">
-        <div class="wallet-step-title">3. Marca los bloques horarios del día activo <span class="wallet-active-date-pill">${htmlEscape(formatWalletDate(wr.selectedDate))}</span></div>
-        ${slotsHtml}
-      </div>
-
-      ${summaryHtml}
-
-      ${wr.error ? `<p class="auth-error" style="margin-bottom:0.75rem;">${htmlEscape(wr.error)}</p>` : ''}
-
-      <div class="wallet-redeem-footer">
-        <div>
-          <strong>Total a pagar: $0.00 USD</strong>
-          <div style="font-size:0.78rem; color:var(--color-neutral-muted);">
-            Quedarán ${Math.max(remaining - totalSelected, 0)}h disponibles en tu bolsa
+      <div class="wallet-stitch-content">
+        <div class="wallet-step-block">
+          <h3 class="wallet-step-heading">1. Elige la sala</h3>
+          <div class="wallet-stitch-rooms">
+            ${eligible.map(id => {
+              const sp = db.getSpace(id);
+              const active = wr.spaceId === id;
+              const cap = sp ? (sp.capacidad_max || sp.cap_maxima) : (id === 'beijing' ? 6 : 15);
+              const thumb = sp ? (getSpacePhotos(sp)[0] || '') : '';
+              return `
+                <button type="button" class="wallet-stitch-room-card ${active ? 'is-selected' : ''}" onclick="window.selectWalletRedeemSpace('${htmlEscape(id)}')" aria-pressed="${active}">
+                  <div class="wallet-stitch-room-left">
+                    ${thumb ? `<img src="${htmlEscape(thumb)}" alt="${htmlEscape(sp ? sp.nombre : id)}" class="wallet-stitch-room-thumb" />` : ''}
+                    <div>
+                      <strong>${htmlEscape(sp ? sp.nombre : id)}</strong>
+                      <span>Máx. ${cap} personas · ${id === 'beijing' ? 'Mesa ejecutiva' : 'Montaje configurable'}</span>
+                    </div>
+                  </div>
+                  <span class="wallet-stitch-room-check" aria-hidden="true">${getIcon('check', 13)}</span>
+                </button>
+              `;
+            }).join('')}
           </div>
         </div>
-        <button type="button" class="btn btn-primary btn-lg" onclick="window.confirmWalletRedemption()" ${wr.submitting || totalSelected === 0 ? 'disabled' : ''}>
+
+        <div class="wallet-stitch-grid-2">
+          <div class="wallet-step-block">
+            <h3 class="wallet-step-heading">2. Selecciona uno o varios días</h3>
+            ${renderWalletRedeemCalendar7x6(wr)}
+          </div>
+          <div class="wallet-step-block">
+            <h3 class="wallet-step-heading">3. Bloques horarios · <span>${htmlEscape(formatShortDayChipLabel(wr.selectedDate))}</span></h3>
+            ${slotsHtml}
+          </div>
+        </div>
+
+        ${wr.error ? `<p class="auth-error" style="margin:0;">${htmlEscape(wr.error)}</p>` : ''}
+      </div>
+
+      <div class="wallet-stitch-footer">
+        <div class="wallet-stitch-footer-summary">
+          <strong>${totalSelected} de ${remaining} ${remaining === 1 ? 'hora seleccionada' : 'horas seleccionadas'}</strong>
+          ${selectedEntries.map(([d, slots]) => `
+            <span class="wallet-stitch-day-chip">${htmlEscape(formatShortDayChipLabel(d))}: ${htmlEscape(formatHoursRangesList(slots))} (${slots.length}h)</span>
+          `).join('')}
+          ${totalSelected > 0 ? `<button type="button" class="booking-text-action" onclick="window.clearWalletRedeemSelection()">Limpiar selección</button>` : ''}
+        </div>
+        <button type="button" class="btn btn-primary wallet-stitch-confirm-btn" onclick="window.confirmWalletRedemption()" ${wr.submitting || totalSelected === 0 ? 'disabled' : ''}>
           ${wr.submitting ? 'Confirmando canje...' : `Confirmar canje (${totalSelected} ${totalSelected === 1 ? 'hora' : 'horas'} · $0.00)`}
         </button>
       </div>
@@ -8381,85 +9231,72 @@ document.addEventListener('DOMContentLoaded', () => {
     const container = document.getElementById('admin-content-area');
     if (!container) return;
 
-    if (!isStaffUser()) {
-      renderAdminLogin(container);
+    if (!state._sessionRestored && !state.session) {
+      document.body.classList.remove('is-admin-mode');
+      container.innerHTML = `
+        <div class="admin-gate-shell">
+          <div class="admin-gate-card">
+            <span class="admin-gate-eyebrow">PANEL DE ADMINISTRACIÓN</span>
+            <h2>Verificando sesión...</h2>
+            <p>Cargando credenciales de acceso desde Supabase.</p>
+          </div>
+        </div>
+      `;
       return;
     }
 
-    container.innerHTML = '<div class="booking-main-card"><p>Cargando panel administrativo desde Supabase...</p></div>';
+    if (!state.session) {
+      document.body.classList.remove('is-admin-mode');
+      container.innerHTML = `
+        <div class="admin-gate-shell">
+          <div class="admin-gate-card">
+            <span class="admin-gate-eyebrow">ACCESO RESTRINGIDO</span>
+            <h2>Inicia sesión para entrar al panel</h2>
+            <p>Usa el acceso unificado de METRO-HUB con tu cuenta de administrador o asesor.</p>
+            <div class="admin-gate-actions">
+              <button type="button" class="btn btn-primary" onclick="window.openAuthModal('login', 'admin')">Iniciar sesión</button>
+              <button type="button" class="btn btn-outline" onclick="window.navigateTo('home')">Volver al inicio</button>
+            </div>
+          </div>
+        </div>
+      `;
+      if (!document.getElementById('user-auth-modal')) {
+        openAuthModal('login', 'admin');
+      }
+      return;
+    }
+
+    if (!isStaffUser()) {
+      document.body.classList.remove('is-admin-mode');
+      navigateTo('home');
+      return;
+    }
+
+    document.body.classList.add('is-admin-mode');
+    container.innerHTML = adminPanelShell(
+      '<div class="admin-loading-card"><p>Cargando datos en vivo desde Supabase...</p></div>',
+      state.adminTab
+    );
     try {
-      const reservations = state.adminTab === 'reservations' ? await db.adminGetReservations() : [];
+      const reservations = state.adminTab === 'reservations' ? await db.adminGetReservations() : (state._adminReservations || []);
       state._adminReservations = reservations;
       renderAdminDashboard(container, reservations);
     } catch (error) {
-      container.innerHTML = `<div class="booking-main-card"><p class="auth-error">${htmlEscape(translateAuthError(error))}</p></div>`;
-    }
-  }
-
-  function renderAdminLogin(container) {
-    const isClientSignedIn = Boolean(state.session && state.profile && !isStaffUser());
-    const configNotice = !db.isSupabaseConfigured()
-      ? `<div class="auth-config-warning">Configura tus credenciales en <code>assets/js/supabase-config.js</code> para acceder al panel administrativo.</div>`
-      : '';
-    container.innerHTML = `
-      <div class="booking-container admin-login-wrap">
-        <div class="booking-main-card">
-          <div class="brand-bar-left" style="margin-bottom: 1rem;">
-            <h2 class="section-title">Panel Administrativo</h2>
-            <p class="section-subtitle">Acceso privado exclusivo para administradores y asesores de METRO-HUB.</p>
-          </div>
-          ${configNotice}
-          ${isClientSignedIn ? `
-            <div class="auth-denied-box">
-              <strong>Acceso denegado</strong>
-              <p>La cuenta <strong>${htmlEscape(state.profile.email)}</strong> tiene rol <code>client</code> y no cuenta con permisos administrativos.</p>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.adminLogout()">Cerrar sesión actual</button>
-            </div>
-          ` : `
-            <form onsubmit="window.handleAdminLogin(event)">
-              <div class="form-group">
-                <label class="form-label" for="admin-login-email">Correo administrativo</label>
-                <input class="form-control" type="email" id="admin-login-email" autocomplete="username" required />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="admin-login-pass">Contraseña</label>
-                <input class="form-control" type="password" id="admin-login-pass" autocomplete="current-password" required />
-              </div>
-              <p class="auth-error" id="admin-login-error" aria-live="polite"></p>
-              <button type="submit" class="btn btn-primary btn-lg" id="admin-login-submit" style="width:100%;">Iniciar sesión</button>
-            </form>
-          `}
-        </div>
-      </div>
-    `;
-  }
-
-  window.handleAdminLogin = async function(event) {
-    event.preventDefault();
-    const button = document.getElementById('admin-login-submit');
-    const errorEl = document.getElementById('admin-login-error');
-    button.disabled = true;
-    button.textContent = 'Verificando credenciales...';
-    errorEl.textContent = '';
-    try {
-      const result = await db.signInAdmin(
-        document.getElementById('admin-login-email').value.trim(),
-        document.getElementById('admin-login-pass').value
+      container.innerHTML = adminPanelShell(
+        `<div class="admin-loading-card"><p class="auth-error">${htmlEscape(translateAuthError(error))}</p></div>`,
+        state.adminTab
       );
-      state.session = result.session;
-      state.profile = result.profile;
-      await db.hydrateCatalogFromSupabase();
-      syncUserHeader();
-      renderAdminPanel();
-    } catch (error) {
-      errorEl.textContent = translateAuthError(error);
-      button.disabled = false;
-      button.textContent = 'Iniciar sesión';
     }
-  };
+  }
 
   window.setAdminFilterStatus = function(status) {
-    state.adminFilterStatus = status;
+    state.adminFilterStatus = status || 'all';
+    const container = document.getElementById('admin-content-area');
+    if (container) renderAdminDashboard(container, state._adminReservations || []);
+  };
+
+  window.setAdminFilterSpace = function(spaceName) {
+    state.adminFilterSpace = spaceName || 'all';
     const container = document.getElementById('admin-content-area');
     if (container) renderAdminDashboard(container, state._adminReservations || []);
   };
@@ -8480,6 +9317,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.adminConfirmAndCredit = async function(id) {
     const noteEl = document.getElementById(`admin-note-${id}`);
     const note = noteEl ? noteEl.value.trim() : '';
+    window.closeAdminReservationDetail();
     try {
       const res = await db.adminConfirmReservation(id, note || null);
       const msg = (res && res.walletCreated && res.wallet)
@@ -8495,6 +9333,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.adminUpdateStatusWithNote = async function(id, status) {
     const noteEl = document.getElementById(`admin-note-${id}`);
     const note = noteEl ? noteEl.value.trim() : '';
+    window.closeAdminReservationDetail();
     try {
       await db.adminUpdateReservationStatus(id, status, note);
       await renderAdminPanel();
@@ -8503,6 +9342,162 @@ document.addEventListener('DOMContentLoaded', () => {
       showAdminToast(translateAuthError(error), 'error');
     }
   };
+
+  window.closeAdminReservationDetail = function() {
+    const el = document.getElementById('admin-reservation-detail-modal');
+    if (el) el.remove();
+  };
+
+  window.openAdminReservationDetail = function(id) {
+    const r = (state._adminReservations || []).find(item => String(item.id) === String(id));
+    if (!r) return;
+    window.closeAdminReservationDetail();
+    const st = r.status || r.estado || 'pendiente';
+    const isRedemption = r.reservation_type === 'room_credit_redemption' || String(r.code || r.codigo || '').startsWith('CH-');
+    const dateStr = r.start_date === r.end_date
+      ? formatWalletDate(r.start_date)
+      : `${formatWalletDate(r.start_date)} – ${formatWalletDate(r.end_date)}`;
+    const confirmLabel = Number(r.included_room_hours || 0) > 0
+      ? `Confirmar y abonar ${r.included_room_hours}h`
+      : 'Confirmar reserva';
+
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal-overlay active auth-stitch-overlay" id="admin-reservation-detail-modal" onclick="if (event.target === this) window.closeAdminReservationDetail()">
+        <div class="admin-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-detail-title">
+          <div class="admin-detail-head">
+            <div>
+              <span class="admin-detail-code">${htmlEscape(r.code || r.codigo || '—')}</span>
+              <h3 id="admin-detail-title">${htmlEscape(r.space_name || 'Espacio')}${r.unit_name ? ` · ${htmlEscape(r.unit_name)}` : ''}</h3>
+            </div>
+            <button type="button" class="auth-stitch-close" onclick="window.closeAdminReservationDetail()" aria-label="Cerrar detalle">✕</button>
+          </div>
+          <div class="admin-detail-body">
+            <div class="admin-detail-grid">
+              <div><span>Estado actual</span><strong><span class="admin-status-pill is-${htmlEscape(isRedemption ? 'canje' : st)}">${htmlEscape(isRedemption ? 'Canje de horas' : reservationStatusLabel(st))}</span></strong></div>
+              <div><span>Tipo</span><strong>${htmlEscape(getReservationTypeLabel(r.reservation_type))}</strong></div>
+              <div><span>Cliente</span><strong>${htmlEscape(r.cliente_nombre || '—')}</strong></div>
+              <div><span>Correo</span><strong>${htmlEscape(r.cliente_email || '—')}</strong></div>
+              <div><span>Teléfono</span><strong>${htmlEscape(r.cliente_telefono || '—')}</strong></div>
+              <div><span>Fecha / Periodo</span><strong>${htmlEscape(dateStr)}</strong></div>
+              <div><span>Subtotal</span><strong>${isRedemption ? 'Incluido en plan' : `$${Number(r.subtotal || 0).toFixed(2)} USD`}</strong></div>
+              <div><span>Total (con IVA)</span><strong>${isRedemption ? `${Number(r.hours_count || r.hours || 0)} horas` : `$${Number(r.total || 0).toFixed(2)} USD`}</strong></div>
+            </div>
+            ${Number(r.included_room_hours || 0) > 0 ? `<p class="admin-detail-hours-pill">Al confirmar se abonarán automáticamente <strong>${Number(r.included_room_hours)} horas de sala</strong> a la Bolsa de Horas del cliente.</p>` : ''}
+            <div class="form-group" style="margin-top:0.75rem; margin-bottom:0;">
+              <label class="form-label" for="admin-note-${htmlEscape(r.id)}">Nota interna del asesor (opcional)</label>
+              <input type="text" class="form-control" id="admin-note-${htmlEscape(r.id)}" placeholder="Ej. Pago verificado por Zelle / transferencia..." value="${htmlEscape(r.admin_notes || '')}" />
+            </div>
+          </div>
+          <div class="admin-detail-foot">
+            ${st !== 'confirmada' ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')">${confirmLabel}</button>` : ''}
+            ${st !== 'rechazada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'rechazada')">Rechazar</button>` : ''}
+            ${st !== 'cancelada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'cancelada')">Cancelar</button>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminReservationDetail()">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    `);
+  };
+
+  window.closeAdminManualBookingModal = function() {
+    const el = document.getElementById('admin-manual-booking-modal');
+    if (el) el.remove();
+  };
+
+  window.openAdminManualBookingModal = function() {
+    window.closeAdminManualBookingModal();
+    const rooms = db.getSpaces(true).filter(s => s.categoria === 'salas' || s.categoria === 'metropolis' || s.id === 'area-social');
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal-overlay active auth-stitch-overlay" id="admin-manual-booking-modal" onclick="if (event.target === this) window.closeAdminManualBookingModal()">
+        <div class="admin-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-manual-title">
+          <div class="admin-detail-head">
+            <div>
+              <span class="admin-detail-code">RESERVA MANUAL / BLOQUEO</span>
+              <h3 id="admin-manual-title">Selecciona qué deseas reservar o bloquear</h3>
+            </div>
+            <button type="button" class="auth-stitch-close" onclick="window.closeAdminManualBookingModal()" aria-label="Cerrar">✕</button>
+          </div>
+          <div class="admin-detail-body">
+            <p style="margin:0 0 1rem; font-size:0.84rem; color:#5C5650;">Se abrirá el flujo de reserva con tu sesión de staff para registrar la pre-reserva o bloqueo directamente en Supabase.</p>
+            <div class="admin-manual-grid">
+              ${rooms.map(sp => `
+                <button type="button" class="admin-manual-option" onclick="window.closeAdminManualBookingModal(); window.startBookingForSpace('${htmlEscape(sp.id)}')">
+                  <strong>${htmlEscape(sp.nombre)}</strong>
+                  <span>Reservar / bloquear por horas →</span>
+                </button>
+              `).join('')}
+              <button type="button" class="admin-manual-option" onclick="window.closeAdminManualBookingModal(); window.openOfficeCatalogView()">
+                <strong>Oficinas Privadas</strong>
+                <span>Reservar / bloquear mensual →</span>
+              </button>
+              <button type="button" class="admin-manual-option" onclick="window.closeAdminManualBookingModal(); window.openFixedDesksView()">
+                <strong>Escritorios Fijos</strong>
+                <span>Reservar / bloquear mensual →</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  };
+
+  window.adminExportReservationsCSV = function() {
+    const list = getFilteredAdminReservations(state._adminReservations || []);
+    const headers = ['Código', 'Estado', 'Tipo', 'Cliente', 'Correo', 'Teléfono', 'Espacio', 'Unidad', 'Inicio', 'Fin', 'Subtotal USD', 'IVA USD', 'Total USD', 'Nota'];
+    const esc = val => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
+    const csvRows = [
+      headers.map(esc).join(','),
+      ...list.map(r => [
+        r.code || r.codigo || '',
+        reservationStatusLabel(r.status || r.estado),
+        getReservationTypeLabel(r.reservation_type),
+        r.cliente_nombre || '',
+        r.cliente_email || '',
+        r.cliente_telefono || '',
+        r.space_name || '',
+        r.unit_name || '',
+        r.start_date || '',
+        r.end_date || '',
+        Number(r.subtotal || 0).toFixed(2),
+        Number(r.iva || 0).toFixed(2),
+        Number(r.total || 0).toFixed(2),
+        r.admin_notes || ''
+      ].map(esc).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvRows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `metro-hub-reservas-${getCaracasDate()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showAdminToast(`CSV exportado correctamente (${list.length} ${list.length === 1 ? 'reserva' : 'reservas'}).`, 'success');
+  };
+
+  function getFilteredAdminReservations(reservations) {
+    const q = (state.adminSearchQuery || '').trim().toLowerCase();
+    return (reservations || []).filter(r => {
+      const st = r.status || r.estado || 'pendiente';
+      const isRedemption = r.reservation_type === 'room_credit_redemption' || String(r.code || r.codigo || '').startsWith('CH-');
+      if (state.adminFilterStatus === 'canje_horas') {
+        if (!isRedemption) return false;
+      } else if (state.adminFilterStatus !== 'all' && st !== state.adminFilterStatus) {
+        return false;
+      }
+      if (state.adminFilterSpace && state.adminFilterSpace !== 'all') {
+        if (String(r.space_name || '') !== state.adminFilterSpace) return false;
+      }
+      if (!q) return true;
+      return (
+        String(r.code || r.codigo || '').toLowerCase().includes(q) ||
+        String(r.cliente_nombre || '').toLowerCase().includes(q) ||
+        String(r.cliente_email || '').toLowerCase().includes(q) ||
+        String(r.space_name || '').toLowerCase().includes(q)
+      );
+    });
+  }
 
   function renderAdminDashboard(container, reservations) {
     if (state.adminTab === 'salas') {
@@ -8526,88 +9521,143 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const q = (state.adminSearchQuery || '').trim().toLowerCase();
-    const filtered = (reservations || []).filter(r => {
-      if (state.adminFilterStatus !== 'all' && (r.status || r.estado) !== state.adminFilterStatus) return false;
-      if (!q) return true;
-      return (
-        String(r.code || r.codigo || '').toLowerCase().includes(q) ||
-        String(r.cliente_nombre || '').toLowerCase().includes(q) ||
-        String(r.cliente_email || '').toLowerCase().includes(q)
-      );
-    });
+    const allList = reservations || [];
+    const filtered = getFilteredAdminReservations(allList);
+    const currentMonthPrefix = getCaracasDate().slice(0, 7);
 
-    const filterButtons = [
-      ['all', 'Todas'],
-      ['pendiente', 'Pendiente'],
-      ['confirmada', 'Confirmada'],
-      ['rechazada', 'Rechazada'],
-      ['cancelada', 'Cancelada']
-    ];
-
-    const rows = filtered.length ? filtered.map(r => {
+    const pendingCount = allList.filter(r => (r.status || r.estado) === 'pendiente').length;
+    const confirmedMonthCount = allList.filter(r => {
       const st = r.status || r.estado;
+      const d = String(r.start_date || r.created_at || '').slice(0, 7);
+      return st === 'confirmada' && d === currentMonthPrefix;
+    }).length;
+    const confirmedAll = allList.filter(r => (r.status || r.estado) === 'confirmada');
+    const subtotalSum = confirmedAll.reduce((acc, r) => acc + Number(r.subtotal || 0), 0);
+    const ivaSum = confirmedAll.reduce((acc, r) => acc + Number(r.iva || 0), 0);
+
+    const uniqueSpaceNames = [...new Set(allList.map(r => r.space_name).filter(Boolean))].sort();
+
+    const rowsHtml = filtered.length ? filtered.map(r => {
+      const st = r.status || r.estado || 'pendiente';
+      const isRedemption = r.reservation_type === 'room_credit_redemption' || String(r.code || r.codigo || '').startsWith('CH-');
+      const statusVariant = isRedemption ? 'canje' : st;
+      const statusText = isRedemption ? 'Canje' : reservationStatusLabel(st);
       const dateStr = r.start_date === r.end_date
         ? formatWalletDate(r.start_date)
         : `${formatWalletDate(r.start_date)} – ${formatWalletDate(r.end_date)}`;
-      const confirmLabel = r.included_room_hours > 0
-        ? `Confirmar y abonar ${r.included_room_hours}h`
-        : 'Confirmar y abonar horas';
+      const slotsMeta = Array.isArray(r.slots) && r.slots.length
+        ? ` · ${formatHoursRangesList(r.slots)}`
+        : '';
+      const spaceLine1 = r.unit_name ? `${r.space_name} · ${r.unit_name}` : (r.space_name || 'Espacio');
+      const hoursVal = Number(r.hours_count || r.hours || (Array.isArray(r.slots) ? r.slots.length : 0) || 0);
+      const totalLine1 = isRedemption
+        ? `${hoursVal || 1} ${hoursVal === 1 ? 'hora' : 'horas'}`
+        : `$${Number(r.total || 0).toFixed(2)}`;
+      const totalLine2 = isRedemption
+        ? 'Incluido en plan'
+        : (Number(r.included_room_hours || 0) > 0
+          ? `+${Number(r.included_room_hours)}h sala incl.`
+          : `Sub $${Number(r.subtotal || 0).toFixed(2)}`);
+
       return `
-        <tr>
-          <td>
-            <strong>${htmlEscape(r.code || r.codigo)}</strong><br>
-            <small>${htmlEscape(getReservationTypeLabel(r.reservation_type))}</small>
-          </td>
-          <td><span class="badge-status ${htmlEscape(st)}">${htmlEscape(reservationStatusLabel(st))}</span></td>
-          <td>
-            <strong>${htmlEscape(r.space_name)}</strong>
-            ${r.unit_name ? `<br><small>${htmlEscape(r.unit_name)}</small>` : ''}
-            ${r.included_room_hours > 0 ? `<br><small style="color:var(--color-primary-dark);">Incluye ${r.included_room_hours}h de sala</small>` : ''}
-          </td>
-          <td>
-            ${htmlEscape(r.cliente_nombre || '—')}<br>
-            <small>${htmlEscape(r.cliente_email || '—')}</small>
-            ${r.cliente_telefono ? `<br><small>${htmlEscape(r.cliente_telefono)}</small>` : ''}
-          </td>
-          <td>${htmlEscape(dateStr)}</td>
-          <td><strong>$${Number(r.total || 0).toFixed(2)}</strong></td>
-          <td class="admin-actions-cell">
-            <input type="text" class="form-control admin-note-input" id="admin-note-${htmlEscape(r.id)}" placeholder="Nota interna..." value="${htmlEscape(r.admin_notes || '')}" />
-            <div class="admin-action-buttons">
-              ${st !== 'confirmada' ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')">${confirmLabel}</button>` : ''}
-              ${st !== 'rechazada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'rechazada')">Rechazar</button>` : ''}
-              ${st !== 'cancelada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'cancelada')">Cancelar</button>` : ''}
+        <div class="admin-res-row is-status-${htmlEscape(statusVariant)}" role="row">
+          <div class="admin-res-cell admin-col-code" role="cell">
+            <strong class="admin-cell-line1">${htmlEscape(r.code || r.codigo || '—')}</strong>
+            <span class="admin-cell-line2"><span class="admin-status-pill is-${htmlEscape(statusVariant)}">${htmlEscape(statusText)}</span></span>
+          </div>
+          <div class="admin-res-cell admin-col-client" role="cell">
+            <strong class="admin-cell-line1" title="${htmlEscape(r.cliente_nombre || '—')}">${htmlEscape(r.cliente_nombre || '—')}</strong>
+            <span class="admin-cell-line2" title="${htmlEscape(r.cliente_email || '—')}">${htmlEscape(r.cliente_email || '—')}</span>
+          </div>
+          <div class="admin-res-cell admin-col-space" role="cell">
+            <strong class="admin-cell-line1" title="${htmlEscape(spaceLine1)}">${htmlEscape(spaceLine1)}</strong>
+            <span class="admin-cell-line2" title="${htmlEscape(dateStr + slotsMeta)}">${htmlEscape(dateStr + slotsMeta)}</span>
+          </div>
+          <div class="admin-res-cell admin-col-total" role="cell">
+            <strong class="admin-cell-line1 ${isRedemption ? 'is-canje-val' : ''}">${htmlEscape(totalLine1)}</strong>
+            <span class="admin-cell-line2">${htmlEscape(totalLine2)}</span>
+          </div>
+          <div class="admin-res-cell admin-col-actions" role="cell">
+            <div class="admin-row-actions">
+              ${st !== 'confirmada' ? `<button type="button" class="admin-act-btn is-confirm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')" title="${Number(r.included_room_hours || 0) > 0 ? `Confirmar y abonar ${r.included_room_hours}h` : 'Confirmar reserva'}">Confirmar</button>` : ''}
+              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'rechazada')" title="Rechazar solicitud">Rechazar</button>` : ''}
+              <button type="button" class="admin-act-btn is-detail" onclick="window.openAdminReservationDetail('${htmlEscape(r.id)}')" title="Ver detalle y nota interna">${st === 'pendiente' ? 'Nota' : 'Ver'}</button>
             </div>
-          </td>
-        </tr>
+          </div>
+        </div>
       `;
-    }).join('') : '<tr><td colspan="7" style="text-align:center; padding:1.5rem;">No hay reservas que coincidan con el filtro actual.</td></tr>';
+    }).join('') : `
+      <div class="admin-res-empty">No hay reservas que coincidan con el filtro actual.</div>
+    `;
 
     container.innerHTML = adminPanelShell(`
-      <div class="booking-main-card admin-reservations-table">
-        <div class="admin-toolbar">
-          <div class="admin-filter-pills" role="group" aria-label="Filtrar por estado">
-            ${filterButtons.map(([val, label]) => `
-              <button type="button" class="btn btn-sm ${state.adminFilterStatus === val ? 'btn-primary' : 'btn-outline'}" onclick="window.setAdminFilterStatus('${val}')">${label}</button>
-            `).join('')}
-          </div>
-          <input type="search" id="admin-search-input" class="form-control admin-search-input" placeholder="Buscar por código, nombre o correo..." value="${htmlEscape(state.adminSearchQuery)}" oninput="window.setAdminSearchQuery(this.value)" />
+      <div class="admin-page-head">
+        <div>
+          <h1 class="admin-page-title">Gestión de reservas</h1>
+          <p class="admin-page-sub">Supervisa solicitudes entrantes, abono automático de horas y estado operativo en vivo.</p>
         </div>
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Estado</th>
-              <th>Espacio / Plan</th>
-              <th>Cliente</th>
-              <th>Fechas</th>
-              <th>Total</th>
-              <th>Acciones y nota interna</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
+        <div class="admin-page-head-actions">
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.adminExportReservationsCSV()">Exportar CSV</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.openAdminManualBookingModal()">+ Reserva manual / Bloquear horario</button>
+        </div>
+      </div>
+
+      <div class="admin-kpi-grid">
+        <div class="admin-kpi-card is-kpi-pending">
+          <span class="admin-kpi-label">Pendientes por aprobar</span>
+          <strong class="admin-kpi-value">${pendingCount}</strong>
+          <span class="admin-kpi-meta">Requieren revisión de asesor</span>
+        </div>
+        <div class="admin-kpi-card is-kpi-confirmed">
+          <span class="admin-kpi-label">Confirmadas este mes</span>
+          <strong class="admin-kpi-value">${confirmedMonthCount}</strong>
+          <span class="admin-kpi-meta">${confirmedAll.length} confirmadas en total</span>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Ingresos Subtotal</span>
+          <strong class="admin-kpi-value">$${subtotalSum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <span class="admin-kpi-meta">Base imponible USD</span>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">IVA Recaudado (16%)</span>
+          <strong class="admin-kpi-value">$${ivaSum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <span class="admin-kpi-meta">Total facturado $${(subtotalSum + ivaSum).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        </div>
+      </div>
+
+      <div class="admin-table-card">
+        <div class="admin-table-toolbar">
+          <input type="search" id="admin-search-input" class="form-control admin-search-input" placeholder="Buscar por código, cliente, correo o espacio..." value="${htmlEscape(state.adminSearchQuery)}" oninput="window.setAdminSearchQuery(this.value)" />
+          <div class="admin-table-selects">
+            <select class="form-control admin-filter-select" aria-label="Filtrar por estado" onchange="window.setAdminFilterStatus(this.value)">
+              <option value="all" ${state.adminFilterStatus === 'all' ? 'selected' : ''}>Todos los estados</option>
+              <option value="pendiente" ${state.adminFilterStatus === 'pendiente' ? 'selected' : ''}>Pendiente</option>
+              <option value="confirmada" ${state.adminFilterStatus === 'confirmada' ? 'selected' : ''}>Confirmada</option>
+              <option value="canje_horas" ${state.adminFilterStatus === 'canje_horas' ? 'selected' : ''}>Canje de horas</option>
+              <option value="rechazada" ${state.adminFilterStatus === 'rechazada' ? 'selected' : ''}>Rechazada</option>
+              <option value="cancelada" ${state.adminFilterStatus === 'cancelada' ? 'selected' : ''}>Cancelada</option>
+            </select>
+            <select class="form-control admin-filter-select" aria-label="Filtrar por espacio" onchange="window.setAdminFilterSpace(this.value)">
+              <option value="all" ${state.adminFilterSpace === 'all' ? 'selected' : ''}>Todos los espacios</option>
+              ${uniqueSpaceNames.map(spName => `<option value="${htmlEscape(spName)}" ${state.adminFilterSpace === spName ? 'selected' : ''}>${htmlEscape(spName)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="admin-res-table-scroll">
+          <div class="admin-res-grid" role="table" aria-label="Tabla de reservas">
+            <div class="admin-res-header" role="row">
+              <div class="admin-res-th admin-col-code" role="columnheader">CÓDIGO</div>
+              <div class="admin-res-th admin-col-client" role="columnheader">CLIENTE</div>
+              <div class="admin-res-th admin-col-space" role="columnheader">ESPACIO Y FECHA</div>
+              <div class="admin-res-th admin-col-total" role="columnheader">TOTAL / HORAS</div>
+              <div class="admin-res-th admin-col-actions" role="columnheader">ACCIONES</div>
+            </div>
+            <div class="admin-res-body" role="rowgroup">
+              ${rowsHtml}
+            </div>
+          </div>
+        </div>
       </div>
     `, 'reservations');
   }
@@ -8622,20 +9672,38 @@ document.addEventListener('DOMContentLoaded', () => {
       ['settings', 'Horarios y tarifas']
     ];
     const adminEmail = (state.profile && state.profile.email) || '';
-    const adminRole = (state.profile && state.profile.role) || 'admin';
+    const adminRole = ((state.profile && state.profile.role) || 'admin').toUpperCase();
     return `
-      <div class="booking-container admin-panel-container" style="max-width: var(--max-width-container); margin: 0 auto;">
-        <div class="admin-heading">
-          <div>
-            <h2 class="section-title">Panel de Administración</h2>
-            <p>Sesión: <strong>${htmlEscape(adminEmail)}</strong> (${htmlEscape(adminRole)})</p>
+      <div class="admin-shell">
+        <header class="admin-topbar">
+          <div class="admin-topbar-inner">
+            <div class="admin-topbar-brand">
+              <a href="#inicio" class="admin-topbar-logo" onclick="event.preventDefault(); window.navigateTo('home')">
+                <span class="brand-logo-text">METRO<span>-HUB</span></span>
+              </a>
+              <span class="admin-role-badge">${htmlEscape(adminRole)}</span>
+            </div>
+            <div class="admin-topbar-right">
+              <span class="admin-topbar-email">${htmlEscape(adminEmail)}</span>
+              <button type="button" class="admin-topbar-link" onclick="window.navigateTo('home')">Ver sitio público ↗</button>
+              <button type="button" class="admin-topbar-logout" onclick="window.adminLogout()">Cerrar sesión</button>
+            </div>
           </div>
-          <button type="button" class="btn btn-outline" onclick="window.adminLogout()">Cerrar sesión</button>
+        </header>
+
+        <div class="admin-subnav-wrap">
+          <nav class="admin-subnav" aria-label="Secciones de administración">
+            ${tabs.map(([id, label]) => `
+              <button type="button" class="admin-subnav-tab${activeTab === id ? ' is-active' : ''}" aria-pressed="${activeTab === id}" onclick="window.setAdminTab('${id}')">${label}</button>
+            `).join('')}
+          </nav>
         </div>
-        <nav class="admin-tabs" aria-label="Secciones de administración">
-          ${tabs.map(([id, label]) => `<button type="button" class="admin-tab${activeTab === id ? ' active' : ''}" aria-pressed="${activeTab === id}" onclick="window.setAdminTab('${id}')">${label}</button>`).join('')}
-        </nav>
-        ${content}
+
+        <div class="admin-workspace">
+          <div class="admin-workspace-inner">
+            ${content}
+          </div>
+        </div>
       </div>
     `;
   }
@@ -8736,6 +9804,63 @@ document.addEventListener('DOMContentLoaded', () => {
     }, Number(duration) > 0 ? Number(duration) : 4500);
   }
 
+  function adminTrashIcon() {
+    return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+  }
+
+  function adminPhotoIcon() {
+    return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>';
+  }
+
+  function renderAdminSwitch(checked, onClickJs, ariaLabel, showLabel = true) {
+    const isOn = Boolean(checked);
+    return `
+      <div class="adm-switch-wrap">
+        <button type="button" role="switch" aria-checked="${isOn}" aria-label="${htmlEscape(ariaLabel)}" class="adm-switch ${isOn ? 'is-on' : ''}" onclick="${onClickJs}">
+          <span class="adm-switch-thumb"></span>
+        </button>
+        ${showLabel ? `<span class="adm-switch-label ${isOn ? 'is-on' : ''}">${isOn ? 'Activo' : 'Inactivo'}</span>` : ''}
+      </div>
+    `;
+  }
+
+  window.toggleAdminExpanded = function(group, id) {
+    if (!state.adminExpanded) state.adminExpanded = { oficinas: null, salas: null, compartidas: null, plans: null, rates: '' };
+    state.adminExpanded[group] = state.adminExpanded[group] === id ? '' : id;
+    const container = document.getElementById('admin-content-area');
+    if (container) renderAdminDashboard(container, state._adminReservations || []);
+  };
+
+  window.adminToggleActive = async function(kind, id) {
+    try {
+      if (kind === 'unit') {
+        const existing = db.getPhysicalUnit(id);
+        if (!existing) return;
+        const updated = { ...existing, activo: !existing.activo };
+        await db.savePhysicalUnitRemote(updated);
+        db.savePhysicalUnit(updated, (state.profile && state.profile.email) || 'admin');
+        await refreshLiveCatalogAndFrontend(`${updated.nombre}: ${updated.activo ? 'Activo' : 'Inactivo'}.`);
+      } else if (kind === 'space') {
+        const existing = db.getSpace(id);
+        if (!existing) return;
+        const updated = { ...existing, activo: !existing.activo };
+        await db.saveSpaceRemote(updated);
+        db.saveSpace(updated, (state.profile && state.profile.email) || 'admin');
+        await refreshLiveCatalogAndFrontend(`${updated.nombre}: ${updated.activo ? 'Activo' : 'Inactivo'}.`);
+      } else if (kind === 'plan') {
+        const existing = db.getPlan(id);
+        if (!existing) return;
+        const updated = { ...existing, activo: !existing.activo };
+        await db.savePlanRemote(updated);
+        db.savePlan(updated, (state.profile && state.profile.email) || 'admin');
+        await refreshLiveCatalogAndFrontend(`Plan "${updated.nombre}": ${updated.activo ? 'Activo' : 'Inactivo'}.`);
+      }
+      await renderAdminPanel();
+    } catch (error) {
+      showAdminToast(translateAuthError(error), 'error');
+    }
+  };
+
   function renderAdminCoverStrip(kind, entityId, photos) {
     const uniquePhotos = [...new Set((photos || []).filter(Boolean))];
     const activeCover = uniquePhotos[0] || '';
@@ -8744,35 +9869,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const inputId = `admin-upload-${kind}-${entityId}`.replace(/[^a-zA-Z0-9-_]/g, '_');
 
     return `
-      <div class="admin-cover-manager">
-        <div class="admin-cover-manager-head">
-          <div>
-            <strong>Galería y foto de portada</strong>
-            <span style="margin-left:0.5rem;">${uniquePhotos.length} ${uniquePhotos.length === 1 ? 'imagen' : 'imágenes'}</span>
+      <div class="adm-photo-box">
+        <div class="adm-photo-head">
+          <div class="adm-photo-title">
+            ${adminPhotoIcon()}
+            <h3>Galería y portada (Supabase Storage)</h3>
           </div>
-          <label class="admin-upload-label ${isUploading ? 'is-uploading' : ''}" for="${inputId}">
-            <span>${isUploading ? '⏳ Subiendo...' : '+ Subir fotos desde tu PC'}</span>
+          <label class="adm-upload-pill ${isUploading ? 'is-uploading' : ''}" for="${inputId}">
+            <span>${isUploading ? 'Subiendo fotos...' : '+ Subir fotos desde tu PC'}</span>
             <input id="${inputId}" type="file" accept="image/*" multiple hidden ${isUploading ? 'disabled' : ''} onchange="window.adminUploadPhotos(event, '${htmlEscape(kind)}', '${htmlEscape(entityId)}')" />
           </label>
         </div>
         ${uniquePhotos.length ? `
-          <div class="admin-cover-strip" role="list" aria-label="Selector de foto de portada">
+          <div class="adm-photo-grid" role="list" aria-label="Galería y selector de portada">
             ${uniquePhotos.map((src, idx) => {
               const isCurrent = src === activeCover && idx === 0;
               return `
-                <div class="admin-cover-thumb-card ${isCurrent ? 'is-current-cover' : ''}" role="listitem">
-                  <img src="${htmlEscape(src)}" alt="Miniatura ${idx + 1}" loading="lazy" />
-                  <div class="admin-cover-thumb-actions">
+                <div class="adm-photo-tile ${isCurrent ? 'is-cover' : ''}" role="listitem">
+                  <img src="${htmlEscape(src)}" alt="Fotografía ${idx + 1}" loading="lazy" />
+                  <button type="button" class="adm-photo-remove" aria-label="Quitar fotografía ${idx + 1}" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-index="${idx}" data-photo-url="${htmlEscape(src)}" onclick="window.adminRemovePhoto(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl, Number(this.dataset.photoIndex))">×</button>
+                  <div class="adm-photo-scrim">
                     ${isCurrent
-                      ? '<span class="admin-cover-current-badge">Portada actual</span>'
-                      : `<button type="button" class="btn btn-outline btn-xs admin-cover-set-btn" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-url="${htmlEscape(src)}" onclick="window.adminSetCoverImage(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl)">Poner como portada</button>`}
-                    <button type="button" class="admin-cover-remove-btn" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-index="${idx}" data-photo-url="${htmlEscape(src)}" onclick="window.adminRemovePhoto(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl, Number(this.dataset.photoIndex))">× Quitar</button>
+                      ? '<span class="adm-photo-badge-cover">Portada actual</span>'
+                      : `<button type="button" class="adm-photo-btn-cover" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-url="${htmlEscape(src)}" onclick="window.adminSetCoverImage(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl)">Poner como portada</button>`}
                   </div>
                 </div>
               `;
             }).join('')}
           </div>
-        ` : '<p class="admin-card-subtitle" style="margin:0;">Sin fotos cargadas todavía. Usa "+ Subir fotos desde tu PC" para agregar imágenes.</p>'}
+        ` : '<p class="adm-photo-empty">Sin fotos cargadas todavía. Usa "+ Subir fotos desde tu PC" para agregar imágenes.</p>'}
       </div>
     `;
   }
@@ -8852,87 +9977,136 @@ document.addEventListener('DOMContentLoaded', () => {
       oficina_ejecutiva_4: 'Oficina Ejecutiva (4 pers.)',
       oficina_ejecutiva_6_8: 'Oficina Ejecutiva (6–8 pers.)'
     };
+    const expandedId = state.adminExpanded && state.adminExpanded.oficinas !== null
+      ? state.adminExpanded.oficinas
+      : (units[0] ? units[0].id : '');
+
     const createFormHtml = state.adminCreateKind === 'oficina' ? `
-      <form class="admin-editor-form admin-styled-card accent-oficinas admin-create-card" onsubmit="window.adminCreatePhysicalUnit(event)">
-        <div class="admin-card-header">
-          <div class="admin-card-icon accent-oficinas" aria-hidden="true">🏢</div>
-          <div class="admin-card-header-meta">
-            <div class="admin-card-title-row"><h4>Nueva Oficina Privada</h4></div>
-            <small class="admin-card-subtitle">Crea una nueva oficina privada en Supabase; luego podrás subir sus fotos locales.</small>
+      <form class="adm-crud-card accent-oficinas" onsubmit="window.adminCreatePhysicalUnit(event)">
+        <div class="adm-crud-head">
+          <div class="adm-crud-identity">
+            <div class="adm-crud-icon accent-oficinas" aria-hidden="true">🏢</div>
+            <div>
+              <div class="adm-crud-title-row">
+                <h2>Nueva Oficina Privada</h2>
+                <span class="adm-cat-pill accent-oficinas">Nuevo registro</span>
+              </div>
+              <p class="adm-crud-sub">Crea una nueva oficina privada en Supabase; luego podrás subir sus fotos locales.</p>
+            </div>
           </div>
+          <button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>
         </div>
-        <div class="admin-editor-grid">
-          <label>Nombre<input class="form-control" name="nombre" placeholder="Ej. Oficina 12" required /></label>
-          <label>ID único (opcional)<input class="form-control" name="id" pattern="[a-z0-9-]*" placeholder="ej. oficina-12" /></label>
-          <label>Precio mensual oficial (USD + IVA)<input class="form-control" type="number" min="0" step="1" name="monthly_price" value="850" required /></label>
-          <label>Escritorios físicos (0 = solo completa)<input class="form-control" type="number" min="0" max="20" name="total_desks" value="0" required /></label>
-          <label>Cap. mín.<input class="form-control" type="number" min="1" name="capacidad_min" value="1" required /></label>
-          <label>Cap. máx.<input class="form-control" type="number" min="1" name="capacidad_max" value="4" required /></label>
-          <label class="admin-editor-wide">Descripción<input class="form-control" name="descripcion" value="Oficina privada cerrada con acceso L–S, 50 impresiones, 10h de sala y branding." required /></label>
-          <label class="admin-editor-check"><input type="checkbox" name="supports_fixed_desk" /> Permite Escritorio Fijo ($200/mes)</label>
-          <label class="admin-editor-check"><input type="checkbox" name="supports_team_4_plan" /> Permite Plan Equipo 4p ($780/mes)</label>
-          <label class="admin-editor-check"><input type="checkbox" name="activo" checked /> Disponible para reserva</label>
+        <div class="adm-form-grid">
+          <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" placeholder="Ej. Oficina 12" required /></label>
+          <label class="adm-field"><span>ID único (opcional)</span><input class="adm-input" name="id" pattern="[a-z0-9-]*" placeholder="ej. oficina-12" /></label>
+          <label class="adm-field"><span>Precio completa USD</span><input class="adm-input is-num" type="number" min="0" step="1" name="monthly_price" value="850" required /></label>
+          <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="20" name="total_desks" value="0" required /></label>
+          <label class="adm-field"><span>Capacidad mín.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_min" value="1" required /></label>
+          <label class="adm-field"><span>Capacidad máx.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="4" required /></label>
+          <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="Oficina privada cerrada con acceso L–S, 50 impresiones, 10h de sala y branding." required /></label>
         </div>
-        <div class="admin-card-actions-bar">
-          <button type="submit" class="btn btn-primary btn-sm">Crear oficina en Supabase</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>
+        <div class="adm-checks-row">
+          <label class="adm-check"><input type="checkbox" name="supports_fixed_desk" /> Permite Escritorio Fijo ($200/mes)</label>
+          <label class="adm-check"><input type="checkbox" name="supports_team_4_plan" /> Permite Plan Equipo 4p ($780/mes)</label>
+          <label class="adm-check"><input type="checkbox" name="activo" checked /> Disponible para reserva</label>
+        </div>
+        <div class="adm-crud-foot">
+          <button type="submit" class="adm-btn-primary">Crear oficina en Supabase</button>
         </div>
       </form>
     ` : '';
 
     return `
-      <div class="booking-main-card admin-editor-card">
-        <div class="admin-section-toolbar">
+      <div class="adm-section">
+        <div class="adm-tab-header">
           <div>
-            <h3>Oficinas privadas (${units.length})</h3>
-            <p>Crea, edita o elimina oficinas privadas, sus precios mensuales oficiales, escritorios físicos y fotos locales.</p>
+            <h1 class="adm-tab-title">Oficinas privadas</h1>
+            <p class="adm-tab-sub">Edita precios, escritorios físicos y fotografías. Los cambios se reflejan en vivo en toda la web.</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.toggleAdminCreateForm('oficina')">+ Agregar oficina</button>
+          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('oficina')">+ Agregar oficina</button>
         </div>
+
         ${createFormHtml}
-        <div class="admin-editor-surface">
-          <div class="admin-editor-list">
-            ${units.map(unit => {
-              const meta = getAdminAccentMeta('unit', unit);
-              const photos = getOfficePhotoSet(unit, { allowFallback: false });
+
+        <div class="adm-cards-stack">
+          ${units.map(unit => {
+            const meta = getAdminAccentMeta('unit', unit);
+            const photos = getOfficePhotoSet(unit, { allowFallback: false });
+            const isExpanded = expandedId === unit.id;
+            const isFlex = Boolean(unit.supports_fixed_desk);
+            const pillText = isFlex ? 'Oficina Privada · Flexible' : 'Oficina Privada · Exclusiva';
+            const subText = isFlex
+              ? 'Modo dual: alquiler completo o por escritorios fijos individuales'
+              : `Uso exclusivo · $${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes · ${unit.capacidad_min}–${unit.capacidad_max} pers.`;
+            const thumbHtml = meta.thumb
+              ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(unit.nombre)}" class="adm-crud-thumb" loading="lazy" />`
+              : `<div class="adm-crud-icon accent-oficinas" aria-hidden="true">🏢</div>`;
+
+            if (!isExpanded) {
               return `
-                <form class="admin-editor-form admin-styled-card ${meta.cls}" onsubmit="window.adminSavePhysicalUnit(event, '${htmlEscape(unit.id)}')">
-                  <div class="admin-card-header">
-                    ${meta.thumb
-                      ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(unit.nombre)}" class="admin-card-thumb" loading="lazy" />`
-                      : `<div class="admin-card-icon ${meta.cls}" aria-hidden="true">🏢</div>`}
-                    <div class="admin-card-header-meta">
-                      <div class="admin-card-title-row">
-                        <h4>${htmlEscape(unit.nombre)}</h4>
-                        <span class="admin-cat-pill ${meta.cls}">$${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes</span>
-                        <span class="admin-active-pill ${unit.activo ? 'is-on' : 'is-off'}">${unit.activo ? 'Activo' : 'Inactivo'}</span>
-                      </div>
-                      <small class="admin-card-subtitle">${unit.supports_fixed_desk ? `Modalidad mixta · ${Number(unit.total_desks || 4)} escritorios físicos` : 'Alquiler de oficina completa'} · ID: ${htmlEscape(unit.id)}</small>
+                <article class="adm-crud-card is-collapsed accent-oficinas">
+                  <div class="adm-crud-identity">
+                    ${thumbHtml}
+                    <div>
+                      <h2 class="adm-collapsed-title">${htmlEscape(unit.nombre)}</h2>
+                      <p class="adm-crud-sub is-num">${htmlEscape(unit.nombre)} · ${isFlex ? 'Flexible' : 'Uso exclusivo'} · $${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes · ${unit.capacidad_min}–${unit.capacidad_max} pers.</p>
                     </div>
                   </div>
-                  ${renderAdminCoverStrip('unit', unit.id, photos)}
-                  <div class="admin-editor-grid">
-                    <label>Nombre<input class="form-control" name="nombre" value="${htmlEscape(unit.nombre)}" required /></label>
-                    <label>Precio mensual oficial (USD + IVA)<input class="form-control" type="number" min="0" step="1" name="monthly_price" value="${htmlEscape(unit.monthly_price != null ? unit.monthly_price : 550)}" required /></label>
-                    <label>Escritorios físicos (0 = solo completa)<input class="form-control" type="number" min="0" max="20" name="total_desks" value="${htmlEscape(unit.total_desks != null ? unit.total_desks : 0)}" required /></label>
-                    <label>Tipo<select class="form-control" name="tipo">
-                      ${Object.entries(typeLabels).map(([val, lbl]) => `<option value="${val}" ${unit.tipo === val ? 'selected' : ''}>${htmlEscape(lbl)}</option>`).join('')}
-                    </select></label>
-                    <label>Cap. mín.<input class="form-control" type="number" min="1" name="capacidad_min" value="${htmlEscape(unit.capacidad_min)}" required /></label>
-                    <label>Cap. máx.<input class="form-control" type="number" min="1" name="capacidad_max" value="${htmlEscape(unit.capacidad_max)}" required /></label>
-                    <label class="admin-editor-wide">Descripción<input class="form-control" name="descripcion" value="${htmlEscape(unit.descripcion || '')}" /></label>
-                    <label class="admin-editor-check"><input type="checkbox" name="supports_fixed_desk" ${unit.supports_fixed_desk ? 'checked' : ''} /> Permite Escritorio Fijo ($200/mes)</label>
-                    <label class="admin-editor-check"><input type="checkbox" name="supports_team_4_plan" ${unit.supports_team_4_plan ? 'checked' : ''} /> Permite Plan Equipo 4p ($780/mes)</label>
-                    <label class="admin-editor-check"><input type="checkbox" name="activo" ${unit.activo ? 'checked' : ''} /> Disponible para reserva</label>
+                  <div class="adm-crud-head-actions">
+                    ${renderAdminSwitch(unit.activo, `window.adminToggleActive('unit', '${htmlEscape(unit.id)}')`, `${unit.nombre} activa`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('oficinas', '${htmlEscape(unit.id)}')">Editar</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(unit.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
                   </div>
-                  <div class="admin-card-actions-bar">
-                    <button type="submit" class="btn btn-primary btn-sm">Guardar ${htmlEscape(unit.nombre)}</button>
-                    <button type="button" class="btn btn-sm btn-danger-subtle" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(unit.nombre)}')">Eliminar oficina</button>
-                  </div>
-                </form>
+                </article>
               `;
-            }).join('')}
-          </div>
+            }
+
+            return `
+              <form class="adm-crud-card accent-oficinas" onsubmit="window.adminSavePhysicalUnit(event, '${htmlEscape(unit.id)}')">
+                <input type="hidden" name="activo" value="${unit.activo ? '1' : ''}" />
+                <div class="adm-crud-head">
+                  <div class="adm-crud-identity">
+                    ${thumbHtml}
+                    <div>
+                      <div class="adm-crud-title-row">
+                        <h2>${htmlEscape(unit.nombre)}</h2>
+                        <span class="adm-cat-pill accent-oficinas">${pillText}</span>
+                      </div>
+                      <p class="adm-crud-sub">${htmlEscape(subText)}</p>
+                    </div>
+                  </div>
+                  <div class="adm-crud-head-actions">
+                    ${renderAdminSwitch(unit.activo, `window.adminToggleActive('unit', '${htmlEscape(unit.id)}')`, `${unit.nombre} activa`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('oficinas', '${htmlEscape(unit.id)}')">Contraer</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(unit.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                  </div>
+                </div>
+
+                <div class="adm-form-grid">
+                  <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" value="${htmlEscape(unit.nombre)}" required /></label>
+                  <label class="adm-field"><span>Capacidad máx.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${htmlEscape(unit.capacidad_max)}" required /></label>
+                  <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="20" name="total_desks" value="${htmlEscape(unit.total_desks != null ? unit.total_desks : 0)}" required /></label>
+                  <label class="adm-field"><span>Precio completa USD</span><input class="adm-input is-num" type="number" min="0" step="1" name="monthly_price" value="${htmlEscape(unit.monthly_price != null ? unit.monthly_price : 550)}" required /></label>
+                  <label class="adm-field"><span>Capacidad mín.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_min" value="${htmlEscape(unit.capacidad_min)}" required /></label>
+                  <label class="adm-field"><span>Tipo de oficina</span><select class="adm-input" name="tipo">
+                    ${Object.entries(typeLabels).map(([val, lbl]) => `<option value="${val}" ${unit.tipo === val ? 'selected' : ''}>${htmlEscape(lbl)}</option>`).join('')}
+                  </select></label>
+                  <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="${htmlEscape(unit.descripcion || '')}" /></label>
+                </div>
+
+                <div class="adm-checks-row">
+                  <label class="adm-check"><input type="checkbox" name="supports_fixed_desk" ${unit.supports_fixed_desk ? 'checked' : ''} /> Permite Escritorio Fijo ($200/mes)</label>
+                  <label class="adm-check"><input type="checkbox" name="supports_team_4_plan" ${unit.supports_team_4_plan ? 'checked' : ''} /> Permite Plan Equipo 4p ($780/mes)</label>
+                </div>
+
+                ${renderAdminCoverStrip('unit', unit.id, photos)}
+
+                <div class="adm-crud-foot">
+                  <button type="submit" class="adm-btn-primary">Guardar cambios</button>
+                </div>
+              </form>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -8999,7 +10173,7 @@ document.addEventListener('DOMContentLoaded', () => {
       capacidad_min: Number(form.elements.capacidad_min.value),
       capacidad_max: Number(form.elements.capacidad_max.value),
       descripcion: form.elements.descripcion.value.trim(),
-      activo: form.elements.activo.checked
+      activo: form.elements.activo.type === 'checkbox' ? Boolean(form.elements.activo.checked) : Boolean(form.elements.activo.value)
     };
     try {
       await db.savePhysicalUnitRemote(updated);
@@ -9020,90 +10194,135 @@ document.addEventListener('DOMContentLoaded', () => {
     );
     const createKey = isSalas ? 'sala' : 'compartida';
     const defaultCat = isSalas ? 'salas' : 'coworking';
+    const expandedId = state.adminExpanded && state.adminExpanded[group] !== null
+      ? state.adminExpanded[group]
+      : (spaces[0] ? spaces[0].id : '');
+
     const createFormHtml = state.adminCreateKind === createKey ? `
-      <form class="admin-editor-form admin-styled-card ${isSalas ? 'accent-salas' : 'accent-social'} admin-create-card" onsubmit="window.adminCreateSpace(event, '${createKey}')">
-        <div class="admin-card-header">
-          <div class="admin-card-icon ${isSalas ? 'accent-salas' : 'accent-social'}" aria-hidden="true">${isSalas ? '🏛️' : '✨'}</div>
-          <div class="admin-card-header-meta">
-            <div class="admin-card-title-row"><h4>${isSalas ? 'Nueva Sala de Reuniones' : 'Nueva Área Compartida / Eventos'}</h4></div>
-            <small class="admin-card-subtitle">Se creará en Supabase; luego podrás subir sus fotos locales y configurar tarifas.</small>
+      <form class="adm-crud-card ${isSalas ? 'accent-salas' : 'accent-social'}" onsubmit="window.adminCreateSpace(event, '${createKey}')">
+        <div class="adm-crud-head">
+          <div class="adm-crud-identity">
+            <div class="adm-crud-icon ${isSalas ? 'accent-salas' : 'accent-social'}" aria-hidden="true">${isSalas ? '🏛️' : '✨'}</div>
+            <div>
+              <div class="adm-crud-title-row">
+                <h2>${isSalas ? 'Nueva Sala de Reuniones' : 'Nueva Área Compartida / Eventos'}</h2>
+                <span class="adm-cat-pill ${isSalas ? 'accent-salas' : 'accent-social'}">Nuevo registro</span>
+              </div>
+              <p class="adm-crud-sub">Se creará en Supabase; luego podrás subir sus fotos locales y configurar tarifas.</p>
+            </div>
           </div>
+          <button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>
         </div>
-        <div class="admin-editor-grid">
-          <label>Nombre<input class="form-control" name="nombre" placeholder="${isSalas ? 'Ej. Sala Madrid' : 'Ej. Terraza Coworking'}" required /></label>
-          <label>ID único (opcional)<input class="form-control" name="id" pattern="[a-z0-9-]*" placeholder="${isSalas ? 'ej. madrid' : 'ej. terraza'}" /></label>
-          <label>Capacidad máxima<input class="form-control" type="number" min="1" name="capacidad_max" value="${isSalas ? '10' : '25'}" required /></label>
-          <label>Escritorios físicos (si aplica)<input class="form-control" type="number" min="0" max="50" name="total_desks" value="0" /></label>
-          <label>Mesas<input class="form-control" name="capacidad_mesa" placeholder="Ej. 1 mesa ejecutiva" /></label>
-          <label>Sillas<input class="form-control" name="capacidad_sillas" placeholder="Ej. 10 sillas" /></label>
-          <label>Categoría<select class="form-control" name="categoria">
+        <div class="adm-form-grid">
+          <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" placeholder="${isSalas ? 'Ej. Sala Madrid' : 'Ej. Terraza Coworking'}" required /></label>
+          <label class="adm-field"><span>ID único (opcional)</span><input class="adm-input" name="id" pattern="[a-z0-9-]*" placeholder="${isSalas ? 'ej. madrid' : 'ej. terraza'}" /></label>
+          <label class="adm-field"><span>Capacidad máxima</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${isSalas ? '10' : '25'}" required /></label>
+          <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="50" name="total_desks" value="0" /></label>
+          <label class="adm-field"><span>Mesas</span><input class="adm-input" name="capacidad_mesa" placeholder="Ej. 1 mesa ejecutiva" /></label>
+          <label class="adm-field"><span>Sillas</span><input class="adm-input" name="capacidad_sillas" placeholder="Ej. 10 sillas" /></label>
+          <label class="adm-field"><span>Categoría</span><select class="adm-input" name="categoria">
             ${[['salas', 'Salas de Reuniones'], ['area-social', 'Área Social'], ['coworking', 'Zona Compartida / Coworking'], ['metropolis', 'Metrópolis / Eventos']].map(([val, lbl]) => `<option value="${val}" ${defaultCat === val ? 'selected' : ''}>${lbl}</option>`).join('')}
           </select></label>
-          <label class="admin-editor-wide">Equipamiento (separado por comas)<textarea class="form-control" name="equipamiento" rows="2">Wi-Fi ilimitado, Hidratación, Aire acondicionado</textarea></label>
-          <label class="admin-editor-wide">Descripción<textarea class="form-control" name="descripcion" rows="2" required></textarea></label>
-          <label class="admin-editor-check"><input type="checkbox" name="elegible_bolsa_horas" /> Elegible para Bolsa de Horas</label>
-          <label class="admin-editor-check"><input type="checkbox" name="activo" checked /> Publicado y reservable</label>
+          <label class="adm-field is-full"><span>Equipamiento (separado por comas)</span><input class="adm-input" name="equipamiento" value="Wi-Fi ilimitado, Hidratación, Aire acondicionado" /></label>
+          <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" required /></label>
         </div>
-        <div class="admin-card-actions-bar">
-          <button type="submit" class="btn btn-primary btn-sm">Crear en Supabase</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>
+        <div class="adm-checks-row">
+          <label class="adm-check"><input type="checkbox" name="elegible_bolsa_horas" /> Elegible para Bolsa de Horas</label>
+          <label class="adm-check"><input type="checkbox" name="activo" checked /> Publicado y reservable</label>
+        </div>
+        <div class="adm-crud-foot">
+          <button type="submit" class="adm-btn-primary">Crear en Supabase</button>
         </div>
       </form>
     ` : '';
 
     return `
-      <div class="booking-main-card admin-editor-card">
-        <div class="admin-section-toolbar">
+      <div class="adm-section">
+        <div class="adm-tab-header">
           <div>
-            <h3>${isSalas ? `Salas de reuniones (${spaces.length})` : `Áreas compartidas y eventos (${spaces.length})`}</h3>
-            <p>${isSalas
-              ? 'Gestiona Sala Beijing, Sala Londres, Sala Tokio, Sala Berlín o crea nuevas salas con sus fotos locales y elegibilidad de Bolsa de Horas.'
-              : 'Gestiona Área Social, Zona Compartida (escritorios fijos), Metrópolis o crea nuevas áreas compartidas con sus fotos locales.'}</p>
+            <h1 class="adm-tab-title">${isSalas ? 'Salas de reuniones' : 'Áreas compartidas y eventos'}</h1>
+            <p class="adm-tab-sub">${isSalas
+              ? 'Edita capacidades, equipamiento y fotografías de las salas ejecutivas en vivo.'
+              : 'Gestiona Área Social, Zona Compartida y Metrópolis. Los cambios se reflejan en vivo en toda la web.'}</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.toggleAdminCreateForm('${createKey}')">${isSalas ? '+ Agregar sala' : '+ Agregar área'}</button>
+          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('${createKey}')">${isSalas ? '+ Agregar sala' : '+ Agregar área'}</button>
         </div>
+
         ${createFormHtml}
-        <div class="admin-editor-surface">
-          <div class="admin-editor-list">
-            ${spaces.map(space => {
-              const meta = getAdminAccentMeta('space', space);
-              const photos = getSpacePhotos(space, { allowFallback: false });
+
+        <div class="adm-cards-stack">
+          ${spaces.map(space => {
+            const meta = getAdminAccentMeta('space', space);
+            const photos = getSpacePhotos(space, { allowFallback: false });
+            const isExpanded = expandedId === space.id;
+            const maxCap = space.capacidad_max || space.cap_maxima;
+            const thumbHtml = meta.thumb
+              ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(space.nombre)}" class="adm-crud-thumb" loading="lazy" />`
+              : `<div class="adm-crud-icon ${meta.cls}" aria-hidden="true">🏛️</div>`;
+
+            if (!isExpanded) {
               return `
-                <form class="admin-editor-form admin-styled-card ${meta.cls}" onsubmit="window.adminSaveSpace(event, '${htmlEscape(space.id)}')">
-                  <div class="admin-card-header">
-                    ${meta.thumb
-                      ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(space.nombre)}" class="admin-card-thumb" loading="lazy" />`
-                      : `<div class="admin-card-icon ${meta.cls}" aria-hidden="true">🏛️</div>`}
-                    <div class="admin-card-header-meta">
-                      <div class="admin-card-title-row">
-                        <h4>${htmlEscape(space.nombre)}</h4>
-                        <span class="admin-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
-                        <span class="admin-active-pill ${space.activo ? 'is-on' : 'is-off'}">${space.activo ? 'Activo' : 'Inactivo'}</span>
-                      </div>
-                      <small class="admin-card-subtitle">Máx. ${htmlEscape(space.capacidad_max || space.cap_maxima)} pers.${Number(space.total_desks) > 0 ? ` · ${space.total_desks} escritorios fijos` : ''} · ID: ${htmlEscape(space.id)}</small>
+                <article class="adm-crud-card is-collapsed ${meta.cls}">
+                  <div class="adm-crud-identity">
+                    ${thumbHtml}
+                    <div>
+                      <h2 class="adm-collapsed-title">${htmlEscape(space.nombre)}</h2>
+                      <p class="adm-crud-sub is-num">${htmlEscape(meta.label)} · Máx. ${htmlEscape(maxCap)} pers.${Number(space.total_desks) > 0 ? ` · ${space.total_desks} escritorios` : ''}${space.elegible_bolsa_horas ? ' · Bolsa de Horas' : ''}</p>
                     </div>
                   </div>
-                  ${renderAdminCoverStrip('space', space.id, photos)}
-                  <div class="admin-editor-grid">
-                    <label>Nombre<input class="form-control" name="nombre" value="${htmlEscape(space.nombre)}" required /></label>
-                    <label>Capacidad máxima<input class="form-control" type="number" min="1" name="capacidad_max" value="${htmlEscape(space.capacidad_max || space.cap_maxima)}" required /></label>
-                    <label>Escritorios físicos (si aplica)<input class="form-control" type="number" min="0" max="50" name="total_desks" value="${htmlEscape(space.total_desks != null ? space.total_desks : 0)}" /></label>
-                    <label>Mesas<input class="form-control" name="capacidad_mesa" value="${htmlEscape(space.capacidad_mesa || space.cap_mesa || '')}" /></label>
-                    <label>Sillas<input class="form-control" name="capacidad_sillas" value="${htmlEscape(space.capacidad_sillas || space.cap_sillas || '')}" /></label>
-                    <label>Categoría<select class="form-control" name="categoria">${[['salas', 'Salas'], ['area-social', 'Área Social'], ['coworking', 'Zona Compartida / Coworking'], ['metropolis', 'Metrópolis / Eventos']].map(([value, label]) => `<option value="${value}" ${space.categoria === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-                    <label class="admin-editor-wide">Equipamiento (separado por comas)<textarea class="form-control" name="equipamiento" rows="2">${htmlEscape((space.equipamiento || space.incluye || []).join(', '))}</textarea></label>
-                    <label class="admin-editor-wide">Descripción<textarea class="form-control" name="descripcion" rows="2" required>${htmlEscape(space.descripcion || '')}</textarea></label>
-                    <label class="admin-editor-check"><input type="checkbox" name="elegible_bolsa_horas" ${space.elegible_bolsa_horas ? 'checked' : ''} /> Elegible para Bolsa de Horas</label>
-                    <label class="admin-editor-check"><input type="checkbox" name="activo" ${space.activo ? 'checked' : ''} /> Publicado y reservable</label>
+                  <div class="adm-crud-head-actions">
+                    ${renderAdminSwitch(space.activo, `window.adminToggleActive('space', '${htmlEscape(space.id)}')`, `${space.nombre} activa`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('${group}', '${htmlEscape(space.id)}')">Editar</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(space.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
                   </div>
-                  <div class="admin-card-actions-bar">
-                    <button type="submit" class="btn btn-primary btn-sm">Guardar ${htmlEscape(space.nombre)}</button>
-                    <button type="button" class="btn btn-sm btn-danger-subtle" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(space.nombre)}')">${isSalas ? 'Eliminar sala' : 'Eliminar área'}</button>
-                  </div>
-                </form>
+                </article>
               `;
-            }).join('')}
-          </div>
+            }
+
+            return `
+              <form class="adm-crud-card ${meta.cls}" onsubmit="window.adminSaveSpace(event, '${htmlEscape(space.id)}')">
+                <input type="hidden" name="activo" value="${space.activo ? '1' : ''}" />
+                <div class="adm-crud-head">
+                  <div class="adm-crud-identity">
+                    ${thumbHtml}
+                    <div>
+                      <div class="adm-crud-title-row">
+                        <h2>${htmlEscape(space.nombre)}</h2>
+                        <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
+                      </div>
+                      <p class="adm-crud-sub">Máx. ${htmlEscape(maxCap)} personas${Number(space.total_desks) > 0 ? ` · ${space.total_desks} escritorios físicos` : ''}${space.elegible_bolsa_horas ? ' · Elegible para Bolsa de Horas' : ''}</p>
+                    </div>
+                  </div>
+                  <div class="adm-crud-head-actions">
+                    ${renderAdminSwitch(space.activo, `window.adminToggleActive('space', '${htmlEscape(space.id)}')`, `${space.nombre} activa`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('${group}', '${htmlEscape(space.id)}')">Contraer</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(space.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                  </div>
+                </div>
+
+                <div class="adm-form-grid">
+                  <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" value="${htmlEscape(space.nombre)}" required /></label>
+                  <label class="adm-field"><span>Capacidad máx.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${htmlEscape(maxCap)}" required /></label>
+                  <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="50" name="total_desks" value="${htmlEscape(space.total_desks != null ? space.total_desks : 0)}" /></label>
+                  <label class="adm-field"><span>Mesas</span><input class="adm-input" name="capacidad_mesa" value="${htmlEscape(space.capacidad_mesa || space.cap_mesa || '')}" /></label>
+                  <label class="adm-field"><span>Sillas</span><input class="adm-input" name="capacidad_sillas" value="${htmlEscape(space.capacidad_sillas || space.cap_sillas || '')}" /></label>
+                  <label class="adm-field"><span>Categoría</span><select class="adm-input" name="categoria">${[['salas', 'Salas de Reuniones'], ['area-social', 'Área Social'], ['coworking', 'Zona Compartida / Coworking'], ['metropolis', 'Metrópolis / Eventos']].map(([value, label]) => `<option value="${value}" ${space.categoria === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+                  <label class="adm-field is-full"><span>Equipamiento (separado por comas)</span><input class="adm-input" name="equipamiento" value="${htmlEscape((space.equipamiento || space.incluye || []).join(', '))}" /></label>
+                  <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="${htmlEscape(space.descripcion || '')}" required /></label>
+                </div>
+
+                <div class="adm-checks-row">
+                  <label class="adm-check"><input type="checkbox" name="elegible_bolsa_horas" ${space.elegible_bolsa_horas ? 'checked' : ''} /> Elegible para Bolsa de Horas de Membresías</label>
+                </div>
+
+                ${renderAdminCoverStrip('space', space.id, photos)}
+
+                <div class="adm-crud-foot">
+                  <button type="submit" class="adm-btn-primary">Guardar cambios</button>
+                </div>
+              </form>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -9170,7 +10389,7 @@ document.addEventListener('DOMContentLoaded', () => {
       equipamiento: form.elements.equipamiento.value.split(',').map(value => value.trim()).filter(Boolean),
       descripcion: form.elements.descripcion.value.trim(),
       elegible_bolsa_horas: Boolean(form.elements.elegible_bolsa_horas.checked),
-      activo: form.elements.activo.checked
+      activo: form.elements.activo.type === 'checkbox' ? Boolean(form.elements.activo.checked) : Boolean(form.elements.activo.value)
     };
     try {
       await db.saveSpaceRemote(updated);
@@ -9182,47 +10401,74 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  function renderAdminPlanForm(plan) {
+  function renderAdminPlanForm(plan, isExpanded = true) {
     const isNew = !plan;
     const values = plan || {
       id: '', nombre: '', tipo: 'mensual', precio: '', frecuencia: '', espacio: '',
       horas_sala: '', horas_sala_mes: 0, badge: '', descripcion: '', beneficios: [], activo: true
     };
     const meta = getAdminAccentMeta('plan', plan);
-    return `
-      <form class="admin-editor-form admin-plan-form admin-styled-card ${meta.cls}" onsubmit="window.adminSavePlan(event)">
-        <div class="admin-card-header">
-          <div class="admin-card-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
-          <div class="admin-card-header-meta">
-            <div class="admin-card-title-row">
-              <h4>${isNew ? 'Crear nuevo plan' : htmlEscape(values.nombre)}</h4>
-              <span class="admin-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
-              ${isNew ? '' : `<span class="admin-active-pill ${values.activo ? 'is-on' : 'is-off'}">${values.activo ? 'Activo' : 'Inactivo'}</span>`}
+
+    if (!isNew && !isExpanded) {
+      return `
+        <article class="adm-crud-card is-collapsed ${meta.cls}">
+          <div class="adm-crud-identity">
+            <div class="adm-crud-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
+            <div>
+              <h2 class="adm-collapsed-title">${htmlEscape(values.nombre)}</h2>
+              <p class="adm-crud-sub is-num">${htmlEscape(meta.label)} · $${Number(values.precio || 0).toFixed(2)} USD ${htmlEscape(values.precio_periodo || '')} · ${Number(values.horas_sala_mes || 0)}h de sala/mes</p>
             </div>
-            <small class="admin-card-subtitle">${isNew ? 'Completa los campos para agregar un plan comercial' : `ID: ${htmlEscape(values.id)} · $${Number(values.precio || 0).toFixed(2)} USD ${htmlEscape(values.precio_periodo || '')} · ${Number(values.horas_sala_mes || 0)}h de sala/mes`}</small>
+          </div>
+          <div class="adm-crud-head-actions">
+            ${renderAdminSwitch(values.activo, `window.adminToggleActive('plan', '${htmlEscape(values.id)}')`, `${values.nombre} activo`)}
+            <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('plans', '${htmlEscape(values.id)}')">Editar</button>
+            <button type="button" class="adm-btn-danger" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(values.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+          </div>
+        </article>
+      `;
+    }
+
+    return `
+      <form class="adm-crud-card ${meta.cls}" onsubmit="window.adminSavePlan(event)">
+        <div class="adm-crud-head">
+          <div class="adm-crud-identity">
+            <div class="adm-crud-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
+            <div>
+              <div class="adm-crud-title-row">
+                <h2>${isNew ? 'Crear nuevo plan' : htmlEscape(values.nombre)}</h2>
+                <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
+              </div>
+              <p class="adm-crud-sub">${isNew ? 'Completa los campos para agregar un plan comercial en Supabase.' : `$${Number(values.precio || 0).toFixed(2)} USD ${htmlEscape(values.precio_periodo || '')} · ${Number(values.horas_sala_mes || 0)}h de sala/mes`}</p>
+            </div>
+          </div>
+          <div class="adm-crud-head-actions">
+            ${isNew
+              ? `<button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>`
+              : `
+                ${renderAdminSwitch(values.activo, `window.adminToggleActive('plan', '${htmlEscape(values.id)}')`, `${values.nombre} activo`)}
+                <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('plans', '${htmlEscape(values.id)}')">Contraer</button>
+                <button type="button" class="adm-btn-danger" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(values.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+              `}
           </div>
         </div>
         <input type="hidden" name="original_id" value="${htmlEscape(values.id)}" />
-        ${isNew ? '' : `<input type="hidden" name="id" value="${htmlEscape(values.id)}" />`}
-        <div class="admin-editor-grid">
-          ${isNew ? `<label>ID único<input class="form-control" name="id" value="" pattern="[a-z0-9-]+" placeholder="ej. plan-corporativo" required /></label>` : ''}
-          <label>Nombre<input class="form-control" name="nombre" value="${htmlEscape(values.nombre)}" required /></label>
-          <label>Tipo<select class="form-control" name="tipo"><option value="por_dia" ${values.tipo === 'por_dia' ? 'selected' : ''}>Por día</option><option value="mensual" ${values.tipo === 'mensual' ? 'selected' : ''}>Mensual</option></select></label>
-          <label>Precio USD<input class="form-control" type="number" min="0" step="0.01" name="precio" value="${htmlEscape(values.precio)}" required /></label>
-          <label>Frecuencia<input class="form-control" name="frecuencia" value="${htmlEscape(values.frecuencia)}" required /></label>
-          <label>Espacio incluido<input class="form-control" name="espacio" value="${htmlEscape(values.espacio)}" required /></label>
-          <label>Texto horas de sala<input class="form-control" name="horas_sala" value="${htmlEscape(values.horas_sala)}" required /></label>
-          <label>Horas abonadas/mes (num)<input class="form-control" type="number" min="0" name="horas_sala_mes" value="${htmlEscape(values.horas_sala_mes != null ? values.horas_sala_mes : 0)}" required /></label>
-          <label>Etiqueta<input class="form-control" name="badge" value="${htmlEscape(values.badge || '')}" /></label>
-          <label class="admin-editor-wide">Descripción<textarea class="form-control" name="descripcion" rows="2" required>${htmlEscape(values.descripcion || '')}</textarea></label>
-          <label class="admin-editor-wide">Beneficios (separados por comas)<textarea class="form-control" name="beneficios" rows="2">${htmlEscape((values.beneficios || values.benefits || []).join(', '))}</textarea></label>
-          <label class="admin-editor-check"><input type="checkbox" name="activo" ${values.activo ? 'checked' : ''} /> Disponible para reserva</label>
+        ${isNew ? '' : `<input type="hidden" name="id" value="${htmlEscape(values.id)}" /><input type="hidden" name="activo" value="${values.activo ? '1' : ''}" />`}
+        <div class="adm-form-grid">
+          ${isNew ? `<label class="adm-field"><span>ID único</span><input class="adm-input" name="id" value="" pattern="[a-z0-9-]+" placeholder="ej. plan-corporativo" required /></label>` : ''}
+          <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" value="${htmlEscape(values.nombre)}" required /></label>
+          <label class="adm-field"><span>Tipo</span><select class="adm-input" name="tipo"><option value="por_dia" ${values.tipo === 'por_dia' ? 'selected' : ''}>Por día</option><option value="mensual" ${values.tipo === 'mensual' ? 'selected' : ''}>Mensual</option></select></label>
+          <label class="adm-field"><span>Precio USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="precio" value="${htmlEscape(values.precio)}" required /></label>
+          <label class="adm-field"><span>Frecuencia</span><input class="adm-input" name="frecuencia" value="${htmlEscape(values.frecuencia)}" required /></label>
+          <label class="adm-field"><span>Espacio incluido</span><input class="adm-input" name="espacio" value="${htmlEscape(values.espacio)}" required /></label>
+          <label class="adm-field"><span>Texto horas de sala</span><input class="adm-input" name="horas_sala" value="${htmlEscape(values.horas_sala)}" required /></label>
+          <label class="adm-field"><span>Horas abonadas/mes</span><input class="adm-input is-num" type="number" min="0" name="horas_sala_mes" value="${htmlEscape(values.horas_sala_mes != null ? values.horas_sala_mes : 0)}" required /></label>
+          <label class="adm-field"><span>Etiqueta</span><input class="adm-input" name="badge" value="${htmlEscape(values.badge || '')}" /></label>
+          <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="${htmlEscape(values.descripcion || '')}" required /></label>
+          <label class="adm-field is-full"><span>Beneficios (separados por comas)</span><input class="adm-input" name="beneficios" value="${htmlEscape((values.beneficios || values.benefits || []).join(', '))}" /></label>
         </div>
-        <div class="admin-card-actions-bar">
-          <button type="submit" class="btn btn-primary btn-sm">${isNew ? 'Crear plan en Supabase' : 'Guardar cambios'}</button>
-          ${isNew
-            ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>`
-            : `<button type="button" class="btn btn-sm btn-danger-subtle" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(values.nombre)}')">Eliminar plan</button>`}
+        ${isNew ? `<div class="adm-checks-row"><label class="adm-check"><input type="checkbox" name="activo" checked /> Disponible para reserva</label></div>` : ''}
+        <div class="adm-crud-foot">
+          <button type="submit" class="adm-btn-primary">${isNew ? 'Crear plan en Supabase' : 'Guardar cambios'}</button>
         </div>
       </form>
     `;
@@ -9230,18 +10476,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderAdminPlans() {
     const plans = db.getPlans(false);
+    const expandedId = state.adminExpanded && state.adminExpanded.plans !== null
+      ? state.adminExpanded.plans
+      : (plans[0] ? plans[0].id : '');
     return `
-      <div class="booking-main-card admin-editor-card">
-        <div class="admin-section-toolbar">
+      <div class="adm-section">
+        <div class="adm-tab-header">
           <div>
-            <h3>Planes y membresías (${plans.length})</h3>
-            <p>Los precios se expresan en USD (+IVA 16%). Crea, edita o elimina planes directamente en Supabase.</p>
+            <h1 class="adm-tab-title">Planes y membresías</h1>
+            <p class="adm-tab-sub">Los precios se expresan en USD (+IVA 16%). Edita beneficios, precios y horas abonadas en vivo.</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.toggleAdminCreateForm('plan')">+ Nuevo plan</button>
+          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('plan')">+ Nuevo plan</button>
         </div>
-        ${state.adminCreateKind === 'plan' ? `<div style="margin-bottom:1.25rem;">${renderAdminPlanForm(null)}</div>` : ''}
-        <div class="admin-editor-surface">
-          <div class="admin-editor-list">${plans.map(renderAdminPlanForm).join('')}</div>
+        ${state.adminCreateKind === 'plan' ? renderAdminPlanForm(null, true) : ''}
+        <div class="adm-cards-stack">
+          ${plans.map(p => renderAdminPlanForm(p, expandedId === p.id)).join('')}
         </div>
       </div>
     `;
@@ -9265,7 +10514,7 @@ document.addEventListener('DOMContentLoaded', () => {
       badge: form.elements.badge.value.trim(),
       descripcion: form.elements.descripcion.value.trim(),
       beneficios: form.elements.beneficios.value.split(',').map(value => value.trim()).filter(Boolean),
-      activo: form.elements.activo.checked
+      activo: form.elements.activo.type === 'checkbox' ? Boolean(form.elements.activo.checked) : Boolean(form.elements.activo.value)
     };
     try {
       await db.savePlanRemote(plan);
@@ -9291,14 +10540,116 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.adminDeactivatePlan = window.adminDeletePlan;
 
+  function formatHHMM(h) {
+    return `${String(Number(h || 0)).padStart(2, '0')}:00`;
+  }
+
+  function parseHourInput(raw, fallback) {
+    const str = String(raw || '').trim();
+    const match = str.match(/^(\d{1,2})/);
+    if (!match) return fallback;
+    return Math.max(0, Math.min(24, Number(match[1])));
+  }
+
+  window.adminToggleDayGroupOpen = async function(groupKey) {
+    const hours = db.getBusinessHours();
+    const targetDays = groupKey === 'weekdays' ? [1, 2, 3, 4, 5] : (groupKey === 'saturday' ? [6] : [0]);
+    const sample = hours.find(h => h.day === targetDays[0]) || { open: 8, close: 21, abierto: false };
+    const nextOpen = !sample.abierto;
+    try {
+      await Promise.all(targetDays.map(dayNum => {
+        const cur = hours.find(h => h.day === dayNum) || { day: dayNum, name: '', open: 9, close: 18 };
+        const updated = { ...cur, open: cur.open || 9, close: (cur.close > (cur.open || 9) ? cur.close : 18), abierto: nextOpen };
+        db.updateBusinessHour(dayNum, updated, (state.profile && state.profile.email) || 'admin');
+        return db.saveBusinessHourRemote(updated);
+      }));
+      await refreshLiveCatalogAndFrontend(`Horario actualizado (${nextOpen ? 'Abierto' : 'Cerrado'}).`);
+      await renderAdminPanel();
+    } catch (error) {
+      showAdminToast(translateAuthError(error), 'error');
+    }
+  };
+
+  window.adminSaveGroupedHours = async function(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const hours = db.getBusinessHours();
+    const wdOpen = parseHourInput(form.elements.wd_open && form.elements.wd_open.value, 8);
+    const wdClose = parseHourInput(form.elements.wd_close && form.elements.wd_close.value, 21);
+    const satOpen = parseHourInput(form.elements.sat_open && form.elements.sat_open.value, 9);
+    const satClose = parseHourInput(form.elements.sat_close && form.elements.sat_close.value, 20);
+    const sunOpen = parseHourInput(form.elements.sun_open && form.elements.sun_open.value, 9);
+    const sunClose = parseHourInput(form.elements.sun_close && form.elements.sun_close.value, 18);
+
+    const wdCur = hours.find(h => h.day === 1) || { abierto: true };
+    const satCur = hours.find(h => h.day === 6) || { abierto: true };
+    const sunCur = hours.find(h => h.day === 0) || { abierto: false };
+
+    if ((wdCur.abierto && wdClose <= wdOpen) || (satCur.abierto && satClose <= satOpen) || (sunCur.abierto && sunClose <= sunOpen)) {
+      showAdminToast('La hora de cierre debe ser posterior a la hora de apertura.', 'error');
+      return;
+    }
+
+    try {
+      const updates = [
+        ...[1, 2, 3, 4, 5].map(d => ({ ...(hours.find(h => h.day === d) || { day: d }), open: wdOpen, close: wdClose, abierto: Boolean(wdCur.abierto) })),
+        { ...(hours.find(h => h.day === 6) || { day: 6 }), open: satOpen, close: satClose, abierto: Boolean(satCur.abierto) },
+        { ...(hours.find(h => h.day === 0) || { day: 0 }), open: sunOpen, close: sunClose, abierto: Boolean(sunCur.abierto) }
+      ];
+      await Promise.all(updates.map(u => {
+        db.updateBusinessHour(u.day, u, (state.profile && state.profile.email) || 'admin');
+        return db.saveBusinessHourRemote(u);
+      }));
+      await refreshLiveCatalogAndFrontend('Horarios de atención guardados y sincronizados en vivo.');
+      await renderAdminPanel();
+    } catch (error) {
+      showAdminToast(translateAuthError(error), 'error');
+    }
+  };
+
+  window.adminSaveGlobalConfig = async function(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const ivaPct = Number(form.elements.iva_pct.value || 16);
+    const lockHours = Number(form.elements.lock_hours.value || 24);
+    const socialLimit = Number(form.elements.social_daily_individual_limit.value || 20);
+    try {
+      await db.saveSocialDailyLimitRemote(socialLimit);
+      db.updateSettings({
+        iva_alicuota: Math.max(0, ivaPct) / 100,
+        horas_bloqueo_temporal: Math.max(1, lockHours),
+        social_daily_individual_limit: Math.max(1, socialLimit)
+      });
+      if (db.supabase) {
+        await Promise.allSettled([
+          db.supabase.from('settings').upsert({ clave: 'iva', valor: { alicuota: Math.max(0, ivaPct) / 100 } }),
+          db.supabase.from('settings').upsert({ clave: 'general', valor: { ...(db.getSettings() || {}), horas_bloqueo_temporal: Math.max(1, lockHours) } })
+        ]);
+      }
+      await refreshLiveCatalogAndFrontend('Configuración global guardada y sincronizada en vivo.');
+      await renderAdminPanel();
+    } catch (error) {
+      showAdminToast(translateAuthError(error), 'error');
+    }
+  };
+
   function renderAdminSettings() {
     const hours = db.getBusinessHours();
-    const sundayHour = hours.find(h => h.day === 0);
-    const isSundayOpen = Boolean(sundayHour && sundayHour.abierto);
+    const monHour = hours.find(h => h.day === 1) || { open: 8, close: 21, abierto: true };
+    const satHour = hours.find(h => h.day === 6) || { open: 9, close: 20, abierto: true };
+    const sunHour = hours.find(h => h.day === 0) || { open: 9, close: 18, abierto: false };
+    const isSundayOpen = Boolean(sunHour && sunHour.abierto);
+
+    const settings = db.getSettings() || {};
+    const ivaPct = Math.round((Number(settings.iva_alicuota != null ? settings.iva_alicuota : 0.16)) * 100);
+    const lockHours = Number(settings.horas_bloqueo_temporal || 24);
+    const socialLimit = Number(db.getSocialDailyIndividualLimit() || 20);
+
     const rules = db.getPricingRules();
     const spaces = db.getSpaces(false);
     const eligibleIds = db.getEligibleCreditSpaceIds();
     const ruleLabels = { lun_vie: 'Lunes a viernes', sabado: 'Sábados', domingo_feriado: 'Domingos', feriado: 'Feriados' };
+    const expandedRateId = state.adminExpanded ? state.adminExpanded.rates : '';
 
     const rulesHtml = spaces.map(space => {
       const meta = getAdminAccentMeta('space', space);
@@ -9307,149 +10658,226 @@ document.addEventListener('DOMContentLoaded', () => {
         ? allSpaceRules
         : allSpaceRules.filter(rule => rule.tipo_dia !== 'domingo_feriado');
       const hasHiddenSundayRule = !isSundayOpen && allSpaceRules.some(rule => rule.tipo_dia === 'domingo_feriado');
-      return `
-        <section class="admin-settings-space admin-styled-card ${meta.cls}">
-          <div class="admin-card-header">
-            <img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(space.nombre)}" class="admin-card-thumb" loading="lazy" />
-            <div class="admin-card-header-meta">
-              <div class="admin-card-title-row">
-                <h4>${htmlEscape(space.nombre)}</h4>
-                <span class="admin-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
-                <span class="admin-active-pill ${space.activo ? 'is-on' : 'is-off'}">${space.activo ? 'Activo' : 'Inactivo'}</span>
+      const isExpanded = expandedRateId === space.id;
+      const thumbHtml = meta.thumb
+        ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(space.nombre)}" class="adm-crud-thumb" loading="lazy" />`
+        : `<div class="adm-crud-icon ${meta.cls}" aria-hidden="true">🏛️</div>`;
+
+      if (!isExpanded) {
+        return `
+          <article class="adm-crud-card is-collapsed ${meta.cls}">
+            <div class="adm-crud-identity">
+              ${thumbHtml}
+              <div>
+                <h2 class="adm-collapsed-title">${htmlEscape(space.nombre)}</h2>
+                <p class="adm-crud-sub">${visibleRules.length ? `${visibleRules.length} reglas de tarifa por día configuradas` : 'Comercializado por planes (sin tarifa por hora)'}</p>
               </div>
-              <small class="admin-card-subtitle">${visibleRules.length ? `${visibleRules.length} reglas de tarifa por día` : 'Comercializado por planes (sin tarifa por hora)'}</small>
             </div>
-          </div>
-          <div class="admin-settings-rows">
-            ${visibleRules.length ? visibleRules.map(rule => `
-              <form class="admin-price-form admin-setting-row" onsubmit="window.adminSavePricingRule(event, '${htmlEscape(space.id)}', '${htmlEscape(rule.tipo_dia)}')">
-                <div class="admin-price-day-title">${ruleLabels[rule.tipo_dia] || htmlEscape(rule.tipo_dia)}</div>
-                <div class="admin-price-fields-grid">
-                  <label>1.ª hora<input class="form-control" type="number" min="0" step="0.01" name="tarifa_1h" value="${rule.tarifa_1h == null ? '' : htmlEscape(rule.tarifa_1h)}" /></label>
-                  <label>Umbral N<input class="form-control" type="number" min="1" name="horas_umbral" value="${rule.horas_umbral == null ? '' : htmlEscape(rule.horas_umbral)}" /></label>
-                  <label>Desde N horas<input class="form-control" type="number" min="0" step="0.01" name="tarifa_desde_umbral" value="${rule.tarifa_desde_umbral == null ? '' : htmlEscape(rule.tarifa_desde_umbral)}" /></label>
-                  <label>Tarifa plana USD<input class="form-control" type="number" min="0" step="0.01" name="tarifa_plana" value="${rule.tarifa_plana == null ? '' : htmlEscape(rule.tarifa_plana)}" /></label>
+            <div class="adm-crud-head-actions">
+              <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
+              <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('rates', '${htmlEscape(space.id)}')">Editar tarifas</button>
+            </div>
+          </article>
+        `;
+      }
+
+      return `
+        <section class="adm-crud-card ${meta.cls}">
+          <div class="adm-crud-head">
+            <div class="adm-crud-identity">
+              ${thumbHtml}
+              <div>
+                <div class="adm-crud-title-row">
+                  <h2>${htmlEscape(space.nombre)}</h2>
+                  <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
                 </div>
-                <div class="admin-price-footer-row">
-                  <div class="admin-price-checks">
-                    <label class="admin-editor-check"><input type="checkbox" name="requiere_asesor" ${rule.requiere_asesor ? 'checked' : ''} /> Confirmar con asesor</label>
-                    <label class="admin-editor-check"><input type="checkbox" name="activo" ${rule.activo ? 'checked' : ''} /> Activa</label>
+                <p class="adm-crud-sub">${visibleRules.length ? `${visibleRules.length} reglas de tarifa por día` : 'Comercializado por planes (sin tarifa por hora)'}</p>
+              </div>
+            </div>
+            <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('rates', '${htmlEscape(space.id)}')">Contraer</button>
+          </div>
+          <div class="adm-rates-stack">
+            ${visibleRules.length ? visibleRules.map(rule => `
+              <form class="adm-rate-row" onsubmit="window.adminSavePricingRule(event, '${htmlEscape(space.id)}', '${htmlEscape(rule.tipo_dia)}')">
+                <div class="adm-rate-day">${ruleLabels[rule.tipo_dia] || htmlEscape(rule.tipo_dia)}</div>
+                <div class="adm-rate-inputs">
+                  <label class="adm-field"><span>1.ª hora USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_1h" value="${rule.tarifa_1h == null ? '' : htmlEscape(rule.tarifa_1h)}" /></label>
+                  <label class="adm-field"><span>Umbral N hrs</span><input class="adm-input is-num" type="number" min="1" name="horas_umbral" value="${rule.horas_umbral == null ? '' : htmlEscape(rule.horas_umbral)}" /></label>
+                  <label class="adm-field"><span>Desde N hrs USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_desde_umbral" value="${rule.tarifa_desde_umbral == null ? '' : htmlEscape(rule.tarifa_desde_umbral)}" /></label>
+                  <label class="adm-field"><span>Tarifa plana USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_plana" value="${rule.tarifa_plana == null ? '' : htmlEscape(rule.tarifa_plana)}" /></label>
+                </div>
+                <div class="adm-rate-foot">
+                  <div class="adm-checks-row">
+                    <label class="adm-check"><input type="checkbox" name="requiere_asesor" ${rule.requiere_asesor ? 'checked' : ''} /> Confirmar con asesor</label>
+                    <label class="adm-check"><input type="checkbox" name="activo" ${rule.activo ? 'checked' : ''} /> Activa</label>
                   </div>
-                  <button type="submit" class="btn btn-primary btn-sm">Guardar tarifa</button>
+                  <button type="submit" class="adm-btn-primary is-sm">Guardar tarifa</button>
                 </div>
               </form>
-            `).join('') : '<p class="admin-card-subtitle" style="margin:0;">Este espacio se reserva mediante Day Pass y Membresías en la pestaña Planes.</p>'}
-            ${hasHiddenSundayRule ? '<p class="admin-sunday-closed-note">ℹ️ Domingos cerrados en Horarios de atención. Si habilitas los domingos arriba, podrás editar su tarifa aquí.</p>' : ''}
+            `).join('') : '<p class="adm-crud-sub">Este espacio se reserva mediante Day Pass y Membresías en la pestaña Planes.</p>'}
+            ${hasHiddenSundayRule ? '<p class="adm-sunday-note">Domingos cerrados en Horarios de atención. Si activas el interruptor de Domingo arriba, podrás editar su tarifa aquí.</p>' : ''}
           </div>
         </section>
       `;
     }).join('');
 
     return `
-      <div class="booking-main-card admin-editor-card">
-        <h3>Horarios, tarifas, feriados y Bolsa de Horas</h3>
-        <p>Configura los horarios operativos, tarifas por día, feriados y salas elegibles sincronizados en vivo.</p>
-        <div class="admin-editor-surface">
-          <div class="admin-editor-list">
-            <section class="admin-settings-space admin-styled-card accent-salas">
-              <div class="admin-card-header">
-                <div class="admin-card-icon accent-salas" aria-hidden="true">🎟️</div>
-                <div class="admin-card-header-meta">
-                  <div class="admin-card-title-row">
-                    <h4>Salas elegibles para Bolsa de Horas de Membresías</h4>
-                    <span class="admin-cat-pill accent-salas">Bolsa de Horas</span>
-                    <span class="admin-active-pill is-on">${eligibleIds.length} activas</span>
-                  </div>
-                  <small class="admin-card-subtitle">Por defecto incluye únicamente Sala Beijing y Sala Londres (excluye Tokio, Berlín, Área Social y Metrópolis).</small>
-                </div>
-              </div>
-              <form class="admin-setting-row" onsubmit="window.adminSaveEligibleCreditSpaces(event)" style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center; justify-content:space-between;">
-                <div style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center;">
-                  ${spaces.filter(sp => sp.id !== 'espacio-compartido').map(sp => `
-                    <label class="admin-editor-check">
-                      <input type="checkbox" name="eligible_spaces" value="${htmlEscape(sp.id)}" ${eligibleIds.includes(sp.id) ? 'checked' : ''} />
-                      ${htmlEscape(sp.nombre)}
-                    </label>
-                  `).join('')}
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm">Guardar salas elegibles</button>
-              </form>
-            </section>
-
-            <section class="admin-settings-space admin-styled-card accent-social">
-              <div class="admin-card-header">
-                <div class="admin-card-icon accent-social" aria-hidden="true">👥</div>
-                <div class="admin-card-header-meta">
-                  <div class="admin-card-title-row">
-                    <h4>Tope diario de reservas individuales en Área Social</h4>
-                    <span class="admin-cat-pill accent-social">Aforo Coworking</span>
-                    <span class="admin-active-pill is-on">Límite actual: ${db.getSocialDailyIndividualLimit()}</span>
-                  </div>
-                  <small class="admin-card-subtitle">El día se bloquea para Day Pass / Freelancers solo cuando las reservas individuales superen este límite (&gt; ${db.getSocialDailyIndividualLimit()}).</small>
-                </div>
-              </div>
-              <form class="admin-setting-row" onsubmit="window.adminSaveSocialDailyLimit(event)" style="display:flex; flex-wrap:wrap; gap:1rem; align-items:flex-end; justify-content:space-between;">
-                <label style="min-width:220px;">Límite diario de reservas individuales
-                  <input class="form-control" type="number" min="1" max="200" name="social_daily_individual_limit" value="${htmlEscape(db.getSocialDailyIndividualLimit())}" required />
-                </label>
-                <button type="submit" class="btn btn-primary btn-sm">Guardar límite diario</button>
-              </form>
-            </section>
-
-            <section class="admin-settings-space admin-styled-card accent-oficinas">
-              <div class="admin-card-header">
-                <div class="admin-card-icon accent-oficinas" aria-hidden="true">🕒</div>
-                <div class="admin-card-header-meta">
-                  <div class="admin-card-title-row">
-                    <h4>Horario de atención</h4>
-                    <span class="admin-cat-pill accent-oficinas">Operación semanal</span>
-                    <span class="admin-active-pill is-on">${hours.filter(h => h.abierto).length} días abiertos</span>
-                  </div>
-                  <small class="admin-card-subtitle">Define qué días están abiertos al público y su horario de apertura y cierre (America/Caracas).</small>
-                </div>
-              </div>
-              <div class="admin-settings-rows">
-                ${hours.map(hour => `
-                  <form class="admin-hours-form admin-setting-row" onsubmit="window.adminSaveBusinessHour(event, ${hour.day})">
-                    <strong class="admin-hours-day-name">${htmlEscape(hour.name)}</strong>
-                    <div class="admin-hours-inputs-group">
-                      <label>Desde (0–23h)<input class="form-control" type="number" min="0" max="23" name="open" value="${htmlEscape(hour.open)}" required /></label>
-                      <label>Hasta (1–24h)<input class="form-control" type="number" min="1" max="24" name="close" value="${htmlEscape(hour.close)}" required /></label>
-                    </div>
-                    <div class="admin-hours-actions-group">
-                      <label class="admin-editor-check"><input type="checkbox" name="abierto" ${hour.abierto ? 'checked' : ''} /> Abierto al público</label>
-                      <button type="submit" class="btn btn-primary btn-sm">Guardar horario</button>
-                    </div>
-                  </form>
-                `).join('')}
-              </div>
-            </section>
-
-            <div class="admin-settings-rules">
-              ${rulesHtml}
-            </div>
-
-            <section class="admin-holidays admin-styled-card accent-eventos">
-              <div class="admin-card-header">
-                <div class="admin-card-icon accent-eventos" aria-hidden="true">📅</div>
-                <div class="admin-card-header-meta">
-                  <div class="admin-card-title-row">
-                    <h4>Días feriados y bloqueos especiales</h4>
-                    <span class="admin-cat-pill accent-eventos">Calendario</span>
-                    <span class="admin-active-pill is-on">${db.getHolidays().length} registrados</span>
-                  </div>
-                  <small class="admin-card-subtitle">Los domingos permanecen cerrados por defecto. Agrega o elimina feriados nacionales.</small>
-                </div>
-              </div>
-              <form class="admin-holiday-add-form admin-setting-row" onsubmit="window.adminSaveHoliday(event)">
-                <label>Fecha<input class="form-control" type="date" name="fecha" required /></label>
-                <label>Descripción<input class="form-control" name="descripcion" placeholder="Ej. Feriado nacional" required /></label>
-                <button type="submit" class="btn btn-primary btn-sm">Agregar feriado</button>
-              </form>
-              <ul class="admin-holidays-list">${db.getHolidays().map(date => `<li class="admin-setting-row"><span><strong>${htmlEscape(date)}</strong></span> <button type="button" class="btn btn-outline btn-sm" onclick="window.adminDeleteHoliday('${htmlEscape(date)}')">Eliminar</button></li>`).join('')}</ul>
-            </section>
+      <div class="adm-section">
+        <div class="adm-tab-header">
+          <div>
+            <h1 class="adm-tab-title">Horarios y tarifas</h1>
+            <p class="adm-tab-sub">Configura los horarios operativos, reglas globales, tarifas por espacio y días feriados en vivo.</p>
           </div>
         </div>
+
+        <!-- Panel principal 2 columnas (Stitch V1) -->
+        <div class="adm-settings-split">
+          <!-- Izquierda: Horarios de atención -->
+          <form class="adm-split-col" onsubmit="window.adminSaveGroupedHours(event)">
+            <div class="adm-split-col-body">
+              <h2 class="adm-split-title">Horarios de atención</h2>
+              <div class="adm-hours-list">
+                <!-- Lunes a Viernes -->
+                <div class="adm-hour-row ${monHour.abierto ? '' : 'is-closed'}">
+                  <div class="adm-hour-left">
+                    ${renderAdminSwitch(monHour.abierto, "window.adminToggleDayGroupOpen('weekdays')", 'Lunes a Viernes activo', false)}
+                    <span class="adm-hour-day">Lunes a Viernes</span>
+                  </div>
+                  ${monHour.abierto ? `
+                    <div class="adm-hour-range">
+                      <input type="text" name="wd_open" value="${formatHHMM(monHour.open)}" aria-label="Hora apertura lunes a viernes" class="adm-time-input" />
+                      <span class="adm-hour-sep">a</span>
+                      <input type="text" name="wd_close" value="${formatHHMM(monHour.close)}" aria-label="Hora cierre lunes a viernes" class="adm-time-input" />
+                    </div>
+                  ` : '<span class="adm-closed-pill">Cerrado</span>'}
+                </div>
+
+                <!-- Sábado -->
+                <div class="adm-hour-row ${satHour.abierto ? '' : 'is-closed'}">
+                  <div class="adm-hour-left">
+                    ${renderAdminSwitch(satHour.abierto, "window.adminToggleDayGroupOpen('saturday')", 'Sábado activo', false)}
+                    <span class="adm-hour-day">Sábado</span>
+                  </div>
+                  ${satHour.abierto ? `
+                    <div class="adm-hour-range">
+                      <input type="text" name="sat_open" value="${formatHHMM(satHour.open)}" aria-label="Hora apertura sábado" class="adm-time-input" />
+                      <span class="adm-hour-sep">a</span>
+                      <input type="text" name="sat_close" value="${formatHHMM(satHour.close)}" aria-label="Hora cierre sábado" class="adm-time-input" />
+                    </div>
+                  ` : '<span class="adm-closed-pill">Cerrado</span>'}
+                </div>
+
+                <!-- Domingo -->
+                <div class="adm-hour-row ${sunHour.abierto ? '' : 'is-closed'}">
+                  <div class="adm-hour-left">
+                    ${renderAdminSwitch(sunHour.abierto, "window.adminToggleDayGroupOpen('sunday')", 'Domingo activo', false)}
+                    <span class="adm-hour-day ${sunHour.abierto ? '' : 'is-muted'}">Domingo</span>
+                  </div>
+                  ${sunHour.abierto ? `
+                    <div class="adm-hour-range">
+                      <input type="text" name="sun_open" value="${formatHHMM(sunHour.open)}" aria-label="Hora apertura domingo" class="adm-time-input" />
+                      <span class="adm-hour-sep">a</span>
+                      <input type="text" name="sun_close" value="${formatHHMM(sunHour.close)}" aria-label="Hora cierre domingo" class="adm-time-input" />
+                    </div>
+                  ` : '<span class="adm-closed-pill">Cerrado</span>'}
+                </div>
+              </div>
+            </div>
+            <div class="adm-split-foot">
+              <button type="submit" class="adm-btn-primary">Guardar horarios</button>
+            </div>
+          </form>
+
+          <!-- Derecha: Reglas globales y planes -->
+          <form class="adm-split-col" onsubmit="window.adminSaveGlobalConfig(event)">
+            <div class="adm-split-col-body">
+              <h2 class="adm-split-title">Reglas globales y planes</h2>
+              <div class="adm-rules-list">
+                <div class="adm-rule-row">
+                  <label for="regla-iva">IVA vigente (%)</label>
+                  <input id="regla-iva" name="iva_pct" type="number" min="0" max="50" step="1" value="${htmlEscape(ivaPct)}" class="adm-input adm-rule-input is-num" required />
+                </div>
+                <div class="adm-rule-row">
+                  <label for="regla-bloqueo">Bloqueo temporal pre-reserva (horas)</label>
+                  <input id="regla-bloqueo" name="lock_hours" type="number" min="1" max="168" step="1" value="${htmlEscape(lockHours)}" class="adm-input adm-rule-input is-num" required />
+                </div>
+                <div class="adm-rule-row">
+                  <label for="regla-tope">Tope reservas individuales Área Social/día</label>
+                  <input id="regla-tope" name="social_daily_individual_limit" type="number" min="1" max="200" step="1" value="${htmlEscape(socialLimit)}" class="adm-input adm-rule-input is-num" required />
+                </div>
+              </div>
+            </div>
+            <div class="adm-split-foot">
+              <button type="submit" class="adm-btn-primary">Guardar configuración</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Salas elegibles para Bolsa de Horas -->
+        <section class="adm-crud-card accent-salas">
+          <div class="adm-crud-head">
+            <div class="adm-crud-identity">
+              <div class="adm-crud-icon accent-salas" aria-hidden="true">🎟️</div>
+              <div>
+                <div class="adm-crud-title-row">
+                  <h2>Salas elegibles para Bolsa de Horas</h2>
+                  <span class="adm-cat-pill accent-salas">${eligibleIds.length} activas</span>
+                </div>
+                <p class="adm-crud-sub">Por defecto incluye únicamente Sala Beijing y Sala Londres (excluye Tokio, Berlín, Área Social y Metrópolis).</p>
+              </div>
+            </div>
+          </div>
+          <form class="adm-inline-form" onsubmit="window.adminSaveEligibleCreditSpaces(event)">
+            <div class="adm-checks-row">
+              ${spaces.filter(sp => sp.id !== 'espacio-compartido').map(sp => `
+                <label class="adm-check">
+                  <input type="checkbox" name="eligible_spaces" value="${htmlEscape(sp.id)}" ${eligibleIds.includes(sp.id) ? 'checked' : ''} />
+                  ${htmlEscape(sp.nombre)}
+                </label>
+              `).join('')}
+            </div>
+            <button type="submit" class="adm-btn-primary is-sm">Guardar salas elegibles</button>
+          </form>
+        </section>
+
+        <!-- Tarifas por espacio (colapsables) -->
+        <div class="adm-subblock">
+          <h2 class="adm-subblock-title">Tarifas por espacio</h2>
+          <div class="adm-cards-stack">
+            ${rulesHtml}
+          </div>
+        </div>
+
+        <!-- Días feriados y bloqueos especiales -->
+        <section class="adm-crud-card accent-eventos">
+          <div class="adm-crud-head">
+            <div class="adm-crud-identity">
+              <div class="adm-crud-icon accent-eventos" aria-hidden="true">📅</div>
+              <div>
+                <div class="adm-crud-title-row">
+                  <h2>Días feriados y bloqueos especiales</h2>
+                  <span class="adm-cat-pill accent-eventos">${db.getHolidays().length} registrados</span>
+                </div>
+                <p class="adm-crud-sub">Los domingos permanecen cerrados por defecto. Agrega o elimina feriados nacionales.</p>
+              </div>
+            </div>
+          </div>
+          <form class="adm-holiday-form" onsubmit="window.adminSaveHoliday(event)">
+            <label class="adm-field"><span>Fecha</span><input class="adm-input" type="date" name="fecha" required /></label>
+            <label class="adm-field"><span>Descripción</span><input class="adm-input" name="descripcion" placeholder="Ej. Feriado nacional" required /></label>
+            <button type="submit" class="adm-btn-primary is-sm">Agregar feriado</button>
+          </form>
+          ${db.getHolidays().length ? `
+            <div class="adm-holidays-chips">
+              ${db.getHolidays().map(date => `
+                <span class="adm-holiday-chip">
+                  <strong>${htmlEscape(date)}</strong>
+                  <button type="button" aria-label="Eliminar feriado ${htmlEscape(date)}" onclick="window.adminDeleteHoliday('${htmlEscape(date)}')">×</button>
+                </span>
+              `).join('')}
+            </div>
+          ` : ''}
+        </section>
       </div>
     `;
   }
@@ -9753,10 +11181,13 @@ document.addEventListener('DOMContentLoaded', () => {
         prefillCustomerFromProfile();
       }
       syncUserHeader();
+      state._sessionRestored = true;
       if (state.currentView === 'reservations') renderReservations();
       if (state.currentView === 'admin') renderAdminPanel();
     } catch (error) {
+      state._sessionRestored = true;
       console.error('No se pudo restaurar la sesión de METRO-HUB:', error);
+      if (state.currentView === 'admin') renderAdminPanel();
     }
 
     db.onAuthStateChange(async (event, session) => {
