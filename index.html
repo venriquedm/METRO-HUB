@@ -19,19 +19,20 @@
   <link rel="stylesheet" href="assets/css/main.css" />
   <link rel="stylesheet" href="assets/css/booking.css" />
 </head>
-<body>
+<body class="has-hero-header" data-view="home">
 
-  <!-- HEADER FIJO CON LOGO OFICIAL DEL MANUAL -->
+  <!-- HEADER FLOTANTE TRANSPARENTE SOBRE HERO / SÓLIDO AL HACER SCROLL -->
   <header class="site-header" id="site-header">
     <div class="container header-container">
-      <!-- Logo oficial respetando área de seguridad (0.7 cm) -->
+      <!-- Logotipo oficial METRO-HUB (blanco sobre fotografía, color al hacer scroll) -->
       <a href="#inicio" class="header-logo-link" data-nav="home" aria-label="METRO-HUB Inicio">
-        <img src="assets/img/logo-metrohub-orange.svg" alt="Logo oficial METRO-HUB Coworking Space" class="site-logo-img" />
+        <img src="assets/img/logo-metrohub-white.svg" alt="METRO-HUB" class="site-logo-img site-logo-white" />
+        <img src="assets/img/logo-metrohub-orange.svg" alt="" aria-hidden="true" class="site-logo-img site-logo-color" />
       </a>
 
-      <!-- Navegación desktop -->
+      <!-- Navegación desktop limpia -->
       <nav class="nav-desktop" aria-label="Navegación principal">
-        <a href="#inicio" class="nav-link" data-nav="home">Inicio</a>
+        <a href="#inicio" class="nav-link active" data-nav="home">Inicio</a>
         <a href="#galeria" class="nav-link" data-nav="gallery">Galería</a>
         <a href="#ubicacion" class="nav-link" data-nav="location">Ubicación</a>
         <a href="#contacto" class="nav-link" data-nav="contact">Contacto</a>
@@ -40,13 +41,11 @@
       <!-- Acciones de cabecera -->
       <div class="header-actions">
         <button class="btn-my-reservations" data-nav="reservations" title="Ver mis reservas registradas">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           <span>Mis Reservas</span>
         </button>
         <div class="header-profile-menu" id="header-profile-menu" hidden>
           <button type="button" class="header-profile-trigger" id="header-profile-trigger" aria-haspopup="true" aria-expanded="false" aria-label="Menú de perfil">
-            <span class="header-profile-avatar" id="header-profile-initials">MH</span>
-            <svg class="header-profile-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <span class="header-profile-avatar" id="header-profile-initials">VM</span>
           </button>
           <div class="header-profile-dropdown" id="header-profile-dropdown" role="menu" hidden>
             <div class="header-profile-dropdown-head">
@@ -126,10 +125,10 @@
   </aside>
 
   <!-- ========================================== -->
-  <!-- VISTA 1: LANDING PAGE COMPLETA             -->
+  <!-- VISTA 1: LANDING PAGE COMPLETA (STITCH V1) -->
   <!-- ========================================== -->
   <main id="view-landing">
-    <!-- HERO FOTOGRÁFICO FULL-BLEED (SLIDESHOW CROSSFADE LENTO) -->
+    <!-- 1. HERO FOTOGRÁFICO FULL-BLEED -->
     <section class="hero-photo-section" id="hero">
       <div class="hero-photo-media" id="hero-slideshow-layers" aria-hidden="true">
         <div class="hero-slide-layer is-active">
@@ -139,13 +138,8 @@
       <div class="hero-photo-scrim" aria-hidden="true"></div>
       <div class="container hero-photo-inner">
         <div class="hero-photo-content">
-          <div class="hero-location-eyebrow">
-            <span class="hero-location-dot" aria-hidden="true"></span>
-            <span>PASEO LAS MERCEDES · CARACAS</span>
-          </div>
-          <h1 class="hero-photo-title">
-            TU CENTRO DE <span class="hero-accent-word">OPERACIONES</span>
-          </h1>
+          <span class="hero-location-eyebrow">PASEO LAS MERCEDES · CARACAS</span>
+          <h1 class="hero-photo-title">TU CENTRO DE OPERACIONES</h1>
           <p class="hero-photo-subtitle">
             Tú traes las ideas. Nosotros creamos el espacio.
           </p>
@@ -153,8 +147,9 @@
             <button type="button" class="btn-hero-pill" data-nav="home" data-section="section-spaces">
               Reserva tu espacio
             </button>
-            <button type="button" class="hero-secondary-link" data-nav="home" data-section="section-editorial-rooms">
-              Explorar espacios <span aria-hidden="true">↓</span>
+            <button type="button" class="hero-secondary-link" data-nav="home" data-section="section-spaces">
+              <span>Explorar espacios</span>
+              <span aria-hidden="true">↓</span>
             </button>
           </div>
         </div>
@@ -162,118 +157,83 @@
       <div class="hero-slide-indicators" id="hero-slide-indicators" role="tablist" aria-label="Galería de portada METRO-HUB"></div>
     </section>
 
-    <!-- FRANJA MINIMALISTA DE DATOS CLAVE (1 SOLA LÍNEA) -->
-    <section class="metrics-line-strip" aria-label="Horarios y capacidad del espacio">
-      <div class="container">
-        <div class="metrics-line-grid">
-          <div class="metrics-line-item">
-            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <span class="metrics-line-text"><strong>Lun–Vie</strong> · <span id="stat-weekdays-hours">8:00 am – 9:00 pm</span></span>
-          </div>
-          <div class="metrics-line-item">
-            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-            <span class="metrics-line-text"><strong id="stat-saturday-hours">Sáb · 9:00 am – 8:00 pm</strong> <em class="metrics-line-muted">(<span id="stat-sunday-status">Domingos cerrado</span>)</em></span>
-          </div>
-          <div class="metrics-line-item">
-            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-            <span class="metrics-line-text"><strong>Área Social</strong> · Hasta <span id="stat-social-cap">25</span> pers.</span>
-          </div>
-          <div class="metrics-line-item">
-            <svg class="metrics-line-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
-            <span class="metrics-line-text"><strong>Gran Salón</strong> · Hasta <span id="stat-salon-cap">190</span> pers.</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECCIÓN 1: NUESTROS ESPACIOS (4 TARJETAS FOTOGRÁFICAS CON HOVER REVEAL) -->
+    <!-- 2. SECCIÓN: NUESTROS ESPACIOS (Sobre #FAF6F1) -->
     <section class="section-home-areas" id="section-spaces">
       <div class="container">
-        <header class="section-header section-header-architectural reveal-on-scroll">
-          <h2 class="section-title section-title-brand">NUESTROS ESPACIOS</h2>
-          <span class="brand-underline" aria-hidden="true"></span>
+        <header class="editorial-section-head reveal-on-scroll">
+          <h2 class="editorial-section-title">Nuestros espacios</h2>
         </header>
 
         <div class="home-areas-grid" id="spaces-cards-grid" aria-label="Nuestros espacios">
-          <!-- 4 tarjetas fotográficas renderizadas dinámicamente desde Supabase -->
+          <!-- 4 tarjetas fotográficas verticales renderizadas dinámicamente desde Supabase -->
         </div>
       </div>
     </section>
 
-    <!-- SECCIÓN 2: ESCAPARATE EDITORIAL EN 2 COLUMNAS — SALAS Y EVENTOS -->
-    <section class="section-editorial-rooms" id="section-editorial-rooms">
-      <div class="container">
-        <header class="section-header section-header-architectural reveal-on-scroll">
-          <h2 class="section-title section-title-brand">CONECTA. COLABORA. CRECE.</h2>
-          <span class="brand-underline" aria-hidden="true"></span>
-        </header>
-
-        <div class="editorial-rooms-tabs" id="editorial-rooms-filter" role="tablist" aria-label="Filtrar salas y eventos">
-          <button type="button" class="editorial-tab-btn active" role="tab" aria-selected="true" data-editorial-filter="all">Todas</button>
-          <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="salas">Salas de Reunión</button>
-          <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="eventos">Eventos</button>
-        </div>
-
-        <div class="mh-carousel-shell" id="editorial-carousel-shell">
-          <button type="button" class="mh-carousel-arrow prev" id="editorial-carousel-prev" onclick="window.stepEditorialCarousel(-1)" aria-label="Ver áreas anteriores">‹</button>
-          <div class="mh-carousel-viewport" id="editorial-carousel-viewport">
-            <div class="mh-carousel-track" id="editorial-rooms-grid" aria-label="Salas de reunión y espacios para eventos">
-              <!-- Páginas del carrusel editorial (2 por vista) renderizadas desde Supabase -->
-            </div>
-          </div>
-          <button type="button" class="mh-carousel-arrow next" id="editorial-carousel-next" onclick="window.stepEditorialCarousel(1)" aria-label="Ver siguientes áreas">›</button>
-        </div>
-        <div class="mh-carousel-dots" id="editorial-carousel-dots" role="tablist" aria-label="Páginas de salas y eventos"></div>
-      </div>
-    </section>
-
-    <!-- SERVICIOS INCLUIDOS: EXHIBIDOR EDITORIAL LUMINOSO -->
-    <!-- Fotos y textos de los 3 servicios se centralizan en EXPERIENCE_PILLARS dentro de assets/js/app.js -->
+    <!-- 3. SECCIÓN: TU JORNADA EN METRO-HUB (Sobre #F4EFE8) -->
     <section class="svc-section" id="section-experience" aria-labelledby="experience-heading">
       <div class="container">
-        <header class="svc-header reveal-on-scroll">
-          <span class="svc-eyebrow">TODO INCLUIDO EN TU JORNADA</span>
-          <h2 class="svc-heading" id="experience-heading">Pensado para tu ritmo diario.</h2>
+        <header class="editorial-section-head editorial-section-head-row reveal-on-scroll">
+          <h2 class="editorial-section-title" id="experience-heading">Tu jornada en METRO-HUB</h2>
+          <button type="button" class="editorial-inline-link" onclick="window.openGalleryFromExperience('all')">
+            <span>Ver recorrido en Galería</span>
+            <span aria-hidden="true">→</span>
+          </button>
         </header>
-        <div class="svc-layout" id="svc-showcase"></div>
+
+        <!-- Tira minimalista con los 4 datos clave en vivo desde Supabase -->
+        <div class="journey-metrics-strip" aria-label="Cifras y horarios del espacio">
+          <span class="journey-metric-item"><span id="stat-rooms-count">4</span> Salas Ejecutivas</span>
+          <span class="journey-metric-item">Área Social · <span id="stat-social-cap">25</span> personas</span>
+          <span class="journey-metric-item">Gran Salón · <span id="stat-salon-cap">190</span> personas</span>
+          <span class="journey-metric-item" id="stat-open-days">Lun–Sáb</span>
+        </div>
+
+        <!-- 3 bloques fotográficos interactivos conectados con Galería -->
+        <div class="svc-bento-grid" id="svc-showcase"></div>
       </div>
     </section>
-    <!-- SECCIÓN: PLANES Y MEMBRESÍAS -->
-    <section class="section-plans" id="section-plans">
+
+    <!-- 4. SECCIÓN: SALAS DE REUNIÓN Y GRAN SALÓN (Sobre #FAF6F1) -->
+    <section class="section-editorial-rooms" id="section-editorial-rooms">
       <div class="container">
-        <header class="section-header section-header-architectural reveal-on-scroll">
-          <span class="section-tag">FLEXIBILIDAD FINANCIERA</span>
-          <h2 class="section-title section-title-brand">PLANES Y MEMBRESÍAS</h2>
-          <span class="brand-underline" aria-hidden="true"></span>
-          <p class="section-subtitle">
-            Modalidades flexibles para profesionales y equipos.
-          </p>
-          <p style="font-size: 0.82rem; color: var(--color-neutral-muted); font-style: italic; margin-top: 0.45rem;">
-            *Nuestros precios no incluyen IVA (16%)*
-          </p>
+        <header class="editorial-section-head editorial-section-head-row reveal-on-scroll">
+          <h2 class="editorial-section-title">Salas de reunión y Gran Salón</h2>
+
+          <div class="editorial-underline-tabs" id="editorial-rooms-filter" role="tablist" aria-label="Filtrar salas y eventos">
+            <button type="button" class="editorial-tab-btn active" role="tab" aria-selected="true" data-editorial-filter="all">Todas</button>
+            <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="salas">Salas de Reunión</button>
+            <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="eventos">Eventos</button>
+          </div>
         </header>
 
-        <!-- Filtro de modalidades de planes -->
-        <div class="plans-toggle-container">
-          <div class="segmented-control plan-profile-tabs" role="tablist" aria-label="Filtrar planes por perfil">
-            <button class="segmented-btn active" data-plan-type="all" aria-pressed="true">Todos</button>
-            <button class="segmented-btn" data-plan-type="day" aria-pressed="false">Por Día (Day Pass)</button>
-            <button class="segmented-btn" data-plan-type="freelancers" aria-pressed="false">Freelancers</button>
-            <button class="segmented-btn" data-plan-type="offices" aria-pressed="false">Puesto Fijo y Oficinas</button>
+        <div class="editorial-rooms-grid" id="editorial-rooms-grid" aria-label="Salas de reunión y espacios para eventos">
+          <!-- Cuadrícula amplia de 2 columnas renderizada dinámicamente desde Supabase -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. SECCIÓN: PLANES Y MEMBRESÍAS (Sobre #FFFFFF) -->
+    <section class="section-plans" id="section-plans">
+      <div class="container">
+        <header class="editorial-section-head editorial-section-head-row reveal-on-scroll">
+          <h2 class="editorial-section-title">Planes y membresías</h2>
+
+          <!-- Pestañas limpias de filtro -->
+          <div class="editorial-underline-tabs plan-profile-tabs" role="tablist" aria-label="Filtrar planes por perfil">
+            <button type="button" class="segmented-btn editorial-tab-btn active" data-plan-type="all" aria-pressed="true">Todos</button>
+            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="day" aria-pressed="false">Por Día</button>
+            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="freelancers" aria-pressed="false">Freelancers</button>
+            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="offices" aria-pressed="false">Puesto Fijo y Oficinas</button>
           </div>
+        </header>
+
+        <!-- Cuadrícula comparativa limpia de planes desde Supabase -->
+        <div class="plans-comparative-grid" id="plans-cards-grid" aria-label="Planes disponibles">
+          <!-- Tarjetas comparativas renderizadas dinámicamente desde Supabase -->
         </div>
 
-        <!-- Catálogo de planes comerciales en carrusel manual paginado (3 por vista) -->
-        <div class="mh-carousel-shell" id="plans-carousel-shell">
-          <button type="button" class="mh-carousel-arrow prev" id="plans-carousel-prev" onclick="window.stepPlansCarousel(-1)" aria-label="Ver planes anteriores">‹</button>
-          <div class="mh-carousel-viewport" id="plans-carousel-viewport">
-            <div class="mh-carousel-track" id="plans-cards-grid" aria-label="Planes disponibles">
-              <!-- Páginas del carrusel de planes (3 por vista) renderizadas desde Supabase -->
-            </div>
-          </div>
-          <button type="button" class="mh-carousel-arrow next" id="plans-carousel-next" onclick="window.stepPlansCarousel(1)" aria-label="Ver siguientes planes">›</button>
-        </div>
-        <div class="mh-carousel-dots" id="plans-carousel-dots" role="tablist" aria-label="Páginas de planes y membresías"></div>
+        <p class="plans-vat-footnote">Precios no incluyen IVA (16%).</p>
       </div>
     </section>
 
@@ -607,59 +567,75 @@
     </div>
   </section>
 
-  <!-- FOOTER OFICIAL DE MARCA -->
+  <!-- 6. FOOTER ARQUITECTÓNICO COMPACTO (#1C1917) -->
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
-        <!-- Columna 1: Logo oficial blanco y propósito -->
-        <div>
-          <div class="footer-logo-wrap">
-            <img src="assets/img/logo-metrohub-white.svg" alt="METRO-HUB Logotipo oficial versión blanca" class="footer-logo-img" />
-          </div>
+        <!-- Columna 1: Marca -->
+        <div class="footer-col">
+          <a href="#inicio" class="footer-logo-wrap" data-nav="home" aria-label="METRO-HUB Inicio">
+            <img src="assets/img/logo-metrohub-white.svg" alt="METRO-HUB" class="footer-logo-img" />
+          </a>
           <p class="footer-brand-desc">
-            Tu centro de operaciones en Caracas. Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela.
+            Coworking arquitectónico en Caracas.
           </p>
-          <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.4rem;">
-            <a href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">
-              @metrohub.ccs
-            </a>
-            <span style="color: rgba(255,255,255,0.3);">·</span>
-            <a href="mailto:info@metrohubs.net" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">
-              info@metrohubs.net
-            </a>
-          </div>
-          <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
-            <a href="tel:+582129944327" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">+58 212 994 4327</a>
-            <span style="color: rgba(255,255,255,0.3);">/</span>
-            <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary-light); font-size: 0.85rem; font-weight: 600;">+58 424 283 8757</a>
+          <div class="footer-social-links">
+            <a href="https://instagram.com/metrohub.ccs" target="_blank" rel="noopener noreferrer" class="footer-link">@metrohub.ccs</a>
+            <span class="footer-sep" aria-hidden="true">·</span>
+            <a href="mailto:info@metrohubs.net" class="footer-link">info@metrohubs.net</a>
           </div>
         </div>
 
-        <div>
-          <h4 class="footer-heading">Navegación</h4>
+        <!-- Columna 2: Navegación -->
+        <nav class="footer-col" aria-label="Navegación del pie de página">
+          <span class="footer-heading">Navegación</span>
           <ul class="footer-links-list">
             <li><a href="#inicio" class="footer-link" data-nav="home">Inicio</a></li>
             <li><a href="#galeria" class="footer-link" data-nav="gallery">Galería</a></li>
             <li><a href="#ubicacion" class="footer-link" data-nav="location">Ubicación</a></li>
             <li><a href="#contacto" class="footer-link" data-nav="contact">Contacto</a></li>
+            <li><a href="#planes" class="footer-link" data-nav="home" data-section="section-plans">Planes</a></li>
           </ul>
-          <a href="javascript:void(0)" onclick="window.openTermsModal()" class="footer-link" style="text-decoration: underline;">Términos y Condiciones</a>
+        </nav>
+
+        <!-- Columna 3: Ubicación -->
+        <div class="footer-col">
+          <span class="footer-heading">Ubicación</span>
+          <p class="footer-text">
+            C.C. Paseo Las Mercedes, Piso 2, Local 154<br />Caracas, Venezuela
+          </p>
+          <div class="footer-social-links">
+            <a href="tel:+582129944327" class="footer-link">+58 212 994 4327</a>
+            <span class="footer-sep" aria-hidden="true">·</span>
+            <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="footer-link">+58 424 283 8757</a>
+          </div>
+        </div>
+
+        <!-- Columna 4: Horarios -->
+        <div class="footer-col">
+          <span class="footer-heading">Horarios</span>
+          <p class="footer-text footer-hours-live" id="footer-live-hours">
+            Lun–Vie: 8:00 am – 9:00 pm<br />Sábados: 9:00 am – 8:00 pm
+          </p>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <div>
-          © 2026 METRO-HUB Coworking Space C.A. Todos los derechos reservados.
-        </div>
-        <div class="footer-vat-notice">
-          *Nuestros precios no incluyen IVA (16%)*
-        </div>
-        <div>
-          <a href="javascript:void(0)" onclick="window.openTermsModal()" class="footer-link">Términos y Condiciones</a>
+        <p>© 2026 METRO-HUB Coworking Space C.A. Todos los derechos reservados.</p>
+        <div class="footer-bottom-right">
+          <span>Precios expresados en USD. No incluyen IVA (16%).</span>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <a href="javascript:void(0)" onclick="window.openTermsModal()" class="footer-link footer-terms-link">Términos y Condiciones</a>
         </div>
       </div>
     </div>
   </footer>
+
+  <!-- BOTÓN FLOTANTE DISCRETO DE WHATSAPP -->
+  <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="whatsapp-float-btn" id="whatsapp-float-btn" aria-label="Escríbenos por WhatsApp">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.301-.15-1.782-.879-2.058-.98-.276-.1-.476-.15-.677.15-.2.301-.776.98-.952 1.18-.175.201-.351.226-.652.075-.3-.151-1.27-.468-2.42-1.493-.895-.798-1.5-1.784-1.675-2.085-.176-.3-.019-.463.132-.613.135-.135.3-.351.451-.527.15-.176.2-.301.3-.502.1-.201.05-.376-.025-.526-.075-.151-.677-1.632-.928-2.234-.244-.587-.492-.507-.677-.516-.175-.008-.376-.01-.577-.01-.2 0-.526.075-.802.376-.275.301-1.052 1.029-1.052 2.508 0 1.48 1.077 2.909 1.228 3.11.15.201 2.12 3.238 5.136 4.542.717.31 1.277.496 1.713.634.72.229 1.375.197 1.893.119.578-.087 1.782-.728 2.033-1.43.25-.702.25-1.304.175-1.43-.075-.125-.276-.2-.577-.35zM12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.176L2 22l4.982-1.408A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18.2a8.17 8.17 0 0 1-4.22-1.168l-.303-.18-2.96.837.842-2.885-.198-.316A8.18 8.18 0 0 1 3.8 12c0-4.522 3.678-8.2 8.2-8.2 4.522 0 8.2 3.678 8.2 8.2 0 4.522-3.678 8.2-8.2 8.2z"/></svg>
+    <span>Escríbenos</span>
+  </a>
 
   <!-- Capa de Datos (Base de Datos Real Supabase v2) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

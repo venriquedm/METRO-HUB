@@ -335,9 +335,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const hash = route === 'admin' ? 'admin' : (hashByRoute[route] || '');
       window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname);
     }
+    document.body.dataset.view = route;
+    document.body.classList.toggle('has-hero-header', route === 'home' || route === 'gallery');
+    if (typeof window.__syncHeaderScroll === 'function') {
+      window.__syncHeaderScroll();
+    }
     document.querySelectorAll('[data-nav]').forEach(link => {
       const target = aliases[link.getAttribute('data-nav')] || link.getAttribute('data-nav');
-      link.classList.toggle('active', target === route);
+      const hasSection = link.hasAttribute('data-section');
+      link.classList.toggle('active', !hasSection && target === route);
     });
     closeMobileDrawer();
   }
@@ -858,6 +864,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const salonSpace = db.getSpace('gran-salon');
     if (socialCapEl && socialSpace) socialCapEl.textContent = String(socialSpace.capacidad_max || socialSpace.cap_maxima || 25);
     if (salonCapEl && salonSpace) salonCapEl.textContent = String(salonSpace.capacidad_max || salonSpace.cap_maxima || 190);
+
+    const roomsCountEl = document.getElementById('stat-rooms-count');
+    if (roomsCountEl) {
+      const execRoomsCount = db.getSpaces(true).filter(s => s.categoria === 'salas').length;
+      roomsCountEl.textContent = String(execRoomsCount || 4);
+    }
+
+    const openDaysEl = document.getElementById('stat-open-days');
+    if (openDaysEl) {
+      const isSunOpen = Boolean(sun && sun.abierto);
+      const isSatOpen = Boolean(sat && sat.abierto);
+      openDaysEl.textContent = isSunOpen ? 'Lun–Dom' : (isSatOpen ? 'Lun–Sáb' : 'Lun–Vie');
+      openDaysEl.title = summary;
+    }
+
+    const footerHoursEl = document.getElementById('footer-live-hours');
+    if (footerHoursEl) {
+      const weekdayLine = `Lun–Vie: ${mon ? formatRange(mon) : '8:00 am – 9:00 pm'}`;
+      const satLine = sat && sat.abierto ? `Sábados: ${formatRange(sat)}` : 'Sábados: Cerrado';
+      const sunLine = sun && sun.abierto ? `<br />Domingos: ${formatRange(sun)}` : '';
+      footerHoursEl.innerHTML = `${htmlEscape(weekdayLine)}<br />${htmlEscape(satLine)}${sunLine}`;
+    }
   }
 
   function setPlansFilterButtons(filter) {
@@ -1556,7 +1584,33 @@ document.addEventListener('DOMContentLoaded', () => {
     return valid.length ? Math.min(...valid) : 10;
   }
 
-  function renderEditorialRoomsShowcase(filter = state.editorialRoomsFilter || 'all', preservePage = false) {
+  window.openRoomCardLightbox = function(spaceId) {
+    const space = db.getSpace(spaceId);
+    if (!space) return;
+    const photos = getSpacePhotos(space);
+    if (!photos.length) return;
+    const isAreaSocial = space.id === 'area-social';
+    const displayName = isAreaSocial ? 'Área Social · Eventos' : space.nombre;
+    const maxCap = Number(space.capacidad_max || space.cap_maxima || 0);
+    const capText = maxCap
+      ? (isAreaSocial || space.id === 'gran-salon' ? `Hasta ${maxCap} pers.` : `Máx. ${maxCap} pers.`)
+      : '';
+    const items = photos.map((src, i) => ({
+      src,
+      title: photos.length > 1 ? `${displayName} · Toma ${i + 1}` : displayName,
+      spaceName: displayName,
+      description: space.descripcion || '',
+      capacity: capText,
+      categoryLabel: isAreaSocial || space.id === 'gran-salon' ? 'Salas y Eventos' : 'Salas de Reunión',
+      navType: 'space',
+      navId: space.id,
+      bookingSpaceId: space.id
+    }));
+    state.lightbox = { open: true, items, index: 0 };
+    renderLightboxModal();
+  };
+
+  function renderEditorialRoomsShowcase(filter = state.editorialRoomsFilter || 'all') {
     const container = document.getElementById('editorial-rooms-grid');
     if (!container) return;
 
@@ -1564,8 +1618,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const allSpaces = db.getSpaces(true).filter(s => s.id !== 'espacio-compartido');
     const byId = id => allSpaces.find(s => s.id === id);
 
-    // Orden editorial curado: 4 Salas de Reunión + Área Social (Eventos) + Metrópolis + nuevas salas creadas en #admin
-    const orderedIds = ['beijing', 'londres', 'tokio', 'berlin', 'area-social', 'gran-salon'];
+    // Orden editorial curado: 4 Salas de Reunión + Gran Salón Metrópolis + Área Social (Eventos) + nuevas salas en #admin
+    const orderedIds = ['beijing', 'londres', 'tokio', 'berlin', 'gran-salon', 'area-social'];
     const showcaseList = [];
     const seen = new Set();
 
@@ -1584,39 +1638,43 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const visible = showcaseList.filter(entry => filter === 'all' || entry.group === filter);
-    const perPage = getEditorialPerPage();
-    const pages = chunkArray(visible, perPage);
 
-    const pageHtmlList = pages.map(pageEntries => `
-      <div class="carousel-page carousel-page-editorial" data-page-count="${pageEntries.length}">
-        ${pageEntries.map(({ space }) => {
-          const photo = getSpacePhotos(space)[0] || 'assets/img/espacios/sala-beijing/sala-beijing-2.jpg';
-          const maxCap = Number(space.capacidad_max || space.cap_maxima || 0);
-          const isAreaSocial = space.id === 'area-social';
-          const pillTitle = isAreaSocial ? 'Área Social · Eventos' : space.nombre;
-          const pillText = maxCap ? `${pillTitle} · Hasta ${maxCap} pers.` : pillTitle;
-          const purposeLine = EDITORIAL_PURPOSE_COPY[space.id] || space.descripcion || 'Un espacio pensado para impulsar tu próxima reunión.';
+    container.innerHTML = visible.map(({ space, group }) => {
+      const photo = getSpacePhotos(space)[0] || 'assets/img/espacios/sala-beijing/sala-beijing-2.jpg';
+      const maxCap = Number(space.capacidad_max || space.cap_maxima || 0);
+      const isAreaSocial = space.id === 'area-social';
+      const isWideEvent = isAreaSocial || space.id === 'gran-salon' || group === 'eventos';
+      const displayTitle = isAreaSocial ? 'Área Social · Eventos' : space.nombre;
+      const badgeText = maxCap ? `${isWideEvent ? 'Hasta' : 'Máx.'} ${maxCap} pers.` : '';
 
-          return `
-            <article class="editorial-room-piece"
-              data-space-id="${htmlEscape(space.id)}"
-              data-editorial-action="${isAreaSocial ? 'area-social-events' : 'space-detail'}"
-              role="link" tabindex="0">
-              <div class="editorial-room-media">
-                <img src="${htmlEscape(photo)}" alt="${htmlEscape(pillTitle)}" class="editorial-room-img" loading="lazy" />
-                <span class="editorial-room-pill">${htmlEscape(pillText)}</span>
-              </div>
-              <div class="editorial-room-caption">
-                <p class="editorial-room-purpose">${htmlEscape(purposeLine)}</p>
-                <span class="editorial-room-cta">CONSULTAR DISPONIBILIDAD <span class="editorial-cta-arrow" aria-hidden="true">&gt;</span></span>
-              </div>
-            </article>
-          `;
-        }).join('')}
-      </div>
-    `);
+      return `
+        <article class="editorial-room-piece"
+          data-room-card
+          data-room-category="${htmlEscape(group)}"
+          data-space-id="${htmlEscape(space.id)}">
+          <div class="editorial-room-media"
+            role="button"
+            tabindex="0"
+            aria-label="Ampliar fotografías de ${htmlEscape(displayTitle)}"
+            onclick="window.openRoomCardLightbox('${htmlEscape(space.id)}')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openRoomCardLightbox('${htmlEscape(space.id)}');}">
+            <img src="${htmlEscape(photo)}" alt="${htmlEscape(displayTitle)}" class="editorial-room-img" loading="lazy" />
+            ${badgeText ? `<span class="editorial-room-pill">${htmlEscape(badgeText)}</span>` : ''}
+          </div>
+          <div class="editorial-room-footer">
+            <h3 class="editorial-room-name"
+              onclick="window.startBookingRoom('${htmlEscape(space.id)}', 'home-rooms')">${htmlEscape(displayTitle)}</h3>
+            <button type="button"
+              class="editorial-room-cta"
+              onclick="window.startBookingRoom('${htmlEscape(space.id)}', 'home-rooms')">
+              <span>Ver disponibilidad</span>
+              <span class="editorial-cta-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </article>
+      `;
+    }).join('');
 
-    mountInfiniteCarousel('editorial', pageHtmlList, preservePage);
     observeRevealElements();
   }
 
@@ -1626,7 +1684,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. Renderizar carrusel fotográfico lento del Hero con 4 fotos horizontales curadas
     renderHeroSlideshow();
 
-    // 2. Renderizar las 4 grandes áreas fotográficas con Hover Reveal
+    // 2. Renderizar las 4 tarjetas fotográficas verticales de "Nuestros espacios"
     const areaSocial = db.getSpace('area-social');
     const container = document.getElementById('spaces-cards-grid');
     if (container) {
@@ -1652,72 +1710,55 @@ document.addEventListener('DOMContentLoaded', () => {
       const fourAreas = [
         {
           id: 'area-social',
-          title: 'ÁREA SOCIAL',
+          title: 'Área Social',
           photo: areaSocial ? getSpacePhotos(areaSocial)[0] : 'assets/img/espacios/area-social/img-4241.jpg',
-          tagline: 'Coworking flexible, café ilimitado y eventos privados a tu ritmo.',
-          price: `DESDE $${dayPrice} / DÍA + IVA`,
-          mobilePrice: `Desde $${dayPrice}/día`,
+          priceLabel: `Desde $${dayPrice} / día`,
           onclick: "window.openSpaceDetail('space','area-social')"
         },
         {
           id: 'oficinas-privadas',
-          title: 'OFICINAS PRIVADAS',
+          title: 'Oficinas Privadas',
           photo: officePhoto,
-          tagline: 'Espacios cerrados con privacidad, branding y horas de sala incluidas.',
-          price: `DESDE $${minOfficePrice} / MES + IVA`,
-          mobilePrice: `Desde $${minOfficePrice}/mes`,
+          priceLabel: `Desde $${minOfficePrice} / mes`,
           onclick: "window.openSpaceDetail('office-catalog')"
         },
         {
           id: 'escritorios-fijos',
-          title: 'ESCRITORIOS FIJOS',
+          title: 'Escritorios Fijos',
           photo: sharedPhoto,
-          tagline: 'Tu estación dedicada en zona compartida con huella biométrica.',
-          price: `DESDE $${deskPrice} / MES + IVA`,
-          mobilePrice: `Desde $${deskPrice}/mes`,
+          priceLabel: `Desde $${deskPrice} / mes`,
           onclick: "window.openSpaceDetail('fixed-desks')"
         },
         {
           id: 'salas-y-eventos',
-          title: 'SALAS Y EVENTOS',
+          title: 'Salas y Eventos',
           photo: roomsPhoto,
-          tagline: 'Salas ejecutivas y gran salón para tus acuerdos y conferencias.',
-          price: `DESDE $${minRoomRate} / HORA + IVA`,
-          mobilePrice: `Desde $${minRoomRate}/hora`,
+          priceLabel: `Desde $${minRoomRate} / hora`,
           onclick: "window.scrollToEditorialRooms()"
         }
       ];
 
       container.innerHTML = fourAreas.map((area, idx) => `
         <article class="home-area-card reveal-on-scroll"
-          style="transition-delay: ${idx * 70}ms;"
+          style="transition-delay: ${idx * 60}ms;"
           data-area-id="${htmlEscape(area.id)}"
           role="link" tabindex="0"
           onclick="${area.onclick}"
           onkeydown="window.handleCatalogCardKeydown(event)">
-          <div class="home-area-media">
-            <img src="${htmlEscape(area.photo)}" alt="${htmlEscape(area.title)}" class="home-area-img" loading="lazy" />
-            <div class="home-area-gradient" aria-hidden="true"></div>
-            <span class="home-area-mobile-price" aria-hidden="true">${htmlEscape(area.mobilePrice)}</span>
-            <div class="home-area-hover-overlay">
-              <div class="home-area-hover-inner">
-                <p class="home-area-hover-copy">${htmlEscape(area.tagline)}</p>
-                <span class="home-area-hover-price">${htmlEscape(area.price)}</span>
-              </div>
+          <img src="${htmlEscape(area.photo)}" alt="${htmlEscape(area.title)} en METRO-HUB" class="home-area-img" loading="lazy" />
+          <div class="home-area-gradient" aria-hidden="true"></div>
+          <div class="home-area-label">
+            <div class="home-area-copy">
+              <h3 class="home-area-title">${htmlEscape(area.title)}</h3>
+              <p class="home-area-price">${htmlEscape(area.priceLabel)}</p>
             </div>
-            <div class="home-area-label">
-              <div class="home-area-label-left">
-                <span class="home-area-accent" aria-hidden="true"></span>
-                <h3 class="home-area-title">${htmlEscape(area.title)}</h3>
-              </div>
-              <span class="home-area-arrow" aria-hidden="true">→</span>
-            </div>
+            <span class="home-area-arrow" aria-hidden="true">→</span>
           </div>
         </article>
       `).join('');
     }
 
-    // 3. Renderizar el escaparate editorial 2 columnas (Salas y Eventos)
+    // 3. Renderizar cuadrícula de 2 columnas "Salas de reunión y Gran Salón"
     renderEditorialRoomsShowcase(state.editorialRoomsFilter || 'all');
     observeRevealElements();
   }
@@ -1756,18 +1797,16 @@ document.addEventListener('DOMContentLoaded', () => {
       id: 'internet',
       num: '01',
       tabLabel: '01 Internet',
-      shortTitle: 'Conexión sin cortes',
-      title: 'Conexión sin cortes',
+      shortTitle: 'Internet de Alta Velocidad',
+      title: 'Internet de Alta Velocidad',
       badge: 'Fibra óptica · Todas las áreas',
       description: 'Wi-Fi de alta velocidad pensado para videollamadas en HD, archivos pesados y equipos trabajando en simultáneo sin caídas.',
-      // Toma real de zona de escritorios de trabajo (1600×1200)
-      shortDesc: 'Fibra óptica dedicada y Wi-Fi estable en todas las áreas para videollamadas y equipos sin cortes.',
+      shortDesc: 'Fibra óptica en todas las áreas',
       image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/8a4302cc-6de9-443c-9d18-8478e96a3829.webp',
       imageAlt: 'Área de escritorios equipados con conexión Wi-Fi de fibra óptica en METRO-HUB',
       imagePosition: '50% 45%',
       galleryChapter: 'trabajo',
-      ctaLabel: 'Ver ambiente en Galería',
-      iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>'
+      ctaLabel: 'Ver en Galería'
     },
     {
       id: 'coffee',
@@ -1777,14 +1816,12 @@ document.addEventListener('DOMContentLoaded', () => {
       title: 'Coffee Bar & Hidratación',
       badge: 'Café e hidratación ilimitados',
       description: 'Nuestra estación de café y agua siempre lista durante toda tu jornada para mantener tu energía y recibir bien a tus invitados.',
-      // Toma real de la estación de café METRO-HUB (reemplazar aquí cuando llegue foto horizontal definitiva)
-      shortDesc: 'Estación de café e hidratación ilimitados durante toda tu jornada para ti y tus invitados.',
+      shortDesc: 'Café y agua ilimitados toda tu jornada',
       image: 'assets/img/espacios/lobbys-y-recepcion/img-4238.jpg',
       imageAlt: 'Estación de Coffee Bar e hidratación ilimitada en METRO-HUB',
       imagePosition: '50% 30%',
       galleryChapter: 'bienvenida',
-      ctaLabel: 'Ver ambiente en Galería',
-      iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>'
+      ctaLabel: 'Ver en Galería'
     },
     {
       id: 'lounge',
@@ -1794,14 +1831,12 @@ document.addEventListener('DOMContentLoaded', () => {
       title: 'Área Lounge & Comedor',
       badge: 'Pausa, almuerzo & networking',
       description: 'Un espacio cómodo fuera del escritorio para almorzar tranquilo, despejar la mente o conectar de forma natural con la comunidad.',
-      // Toma real amplia de Área Social con mesas comedor y sofás lounge (1600×1200)
-      shortDesc: 'Un espacio cómodo fuera del escritorio para almorzar tranquilo, despejar la mente o hacer networking.',
+      shortDesc: 'Espacio cómodo para almorzar y conectar',
       image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp',
       imageAlt: 'Área Lounge y comedor del Área Social de METRO-HUB',
       imagePosition: '50% 56%',
       galleryChapter: 'bienvenida',
-      ctaLabel: 'Ver ambiente en Galería',
-      iconSvg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4"></path><path d="M2 11a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z"></path><line x1="6" y1="18" x2="6" y2="20"></line><line x1="18" y1="18" x2="18" y2="20"></line></svg>'
+      ctaLabel: 'Ver en Galería'
     }
   ];
 
@@ -1841,86 +1876,59 @@ document.addEventListener('DOMContentLoaded', () => {
     state.activeExperienceIndex = safeIndex;
     const root = document.getElementById('svc-showcase');
     if (!root) return;
-    root.querySelectorAll('.svc-item').forEach((el, i) => {
+    root.querySelectorAll('.svc-bento-card').forEach((el, i) => {
       const on = i === safeIndex;
       el.classList.toggle('is-active', on);
-      el.setAttribute('aria-selected', String(on));
     });
-    root.querySelectorAll('.svc-slide').forEach((el, i) => el.classList.toggle('is-active', i === safeIndex));
-    root.querySelectorAll('.svc-tab').forEach((el, i) => {
-      const on = i === safeIndex;
-      el.classList.toggle('is-active', on);
-      el.setAttribute('aria-selected', String(on));
-    });
-    const p = EXPERIENCE_PILLARS[safeIndex];
-    const desc = root.querySelector('.svc-mobile-desc');
-    const link = root.querySelector('.svc-mobile-detail .svc-link');
-    if (desc) desc.textContent = p.shortDesc || p.description;
-    if (link) link.dataset.chapter = p.galleryChapter;
   }
 
   function renderExperienceSection() {
     const root = document.getElementById('svc-showcase');
     if (!root) return;
     const activeIdx = Math.max(0, Math.min(state.activeExperienceIndex || 0, EXPERIENCE_PILLARS.length - 1));
-    const linkHtml = (p) => `
-      <button type="button" class="svc-link" data-chapter="${htmlEscape(p.galleryChapter)}">
-        <span>EXPLORAR EN GALERÍA</span><span class="svc-link-arrow" aria-hidden="true">›</span>
-      </button>`;
 
-    root.innerHTML = `
-      <div class="svc-index" role="tablist" aria-label="Servicios incluidos">
-        ${EXPERIENCE_PILLARS.map((p, i) => `
-          <div class="svc-item ${i === activeIdx ? 'is-active' : ''}" role="tab" tabindex="0" aria-selected="${i === activeIdx}" data-i="${i}">
-            <span class="svc-num">${htmlEscape(p.num)}</span>
-            <div class="svc-copy">
-              <h3 class="svc-title">${htmlEscape(p.title)}</h3>
-              <div class="svc-more"><div class="svc-more-inner">
-                <p class="svc-desc">${htmlEscape(p.shortDesc || p.description)}</p>
-                ${linkHtml(p)}
-              </div></div>
-            </div>
-          </div>`).join('')}
-      </div>
-      <div class="svc-visual">
-        <div class="svc-photo">
-          ${EXPERIENCE_PILLARS.map((p, i) => `
-            <div class="svc-slide ${i === activeIdx ? 'is-active' : ''}">
-              <img src="${htmlEscape(p.image)}" alt="${htmlEscape(p.imageAlt)}" style="object-position:${htmlEscape(p.imagePosition || '50% 50%')}" loading="${i === activeIdx ? 'eager' : 'lazy'}" decoding="async" draggable="false" />
-            </div>`).join('')}
+    root.innerHTML = EXPERIENCE_PILLARS.map((p, i) => `
+      <article class="svc-bento-card ${i === activeIdx ? 'is-active' : ''}"
+        data-i="${i}"
+        data-chapter="${htmlEscape(p.galleryChapter)}"
+        role="link"
+        tabindex="0"
+        aria-label="${htmlEscape(p.title)} — ${htmlEscape(p.ctaLabel)}">
+        <img src="${htmlEscape(p.image)}"
+          alt="${htmlEscape(p.imageAlt)}"
+          class="svc-bento-img"
+          style="object-position: ${htmlEscape(p.imagePosition || '50% 50%')};"
+          loading="${i === 0 ? 'eager' : 'lazy'}"
+          decoding="async"
+          draggable="false" />
+        <div class="svc-bento-scrim" aria-hidden="true"></div>
+        <div class="svc-bento-body">
+          <span class="svc-bento-num">${htmlEscape(p.num)}</span>
+          <h3 class="svc-bento-title">${htmlEscape(p.title)}</h3>
+          <p class="svc-bento-desc">${htmlEscape(p.shortDesc)}</p>
         </div>
-        <div class="svc-tabs" role="tablist" aria-label="Servicios incluidos (móvil)">
-          ${EXPERIENCE_PILLARS.map((p, i) => `<button type="button" class="svc-tab ${i === activeIdx ? 'is-active' : ''}" role="tab" aria-selected="${i === activeIdx}" data-i="${i}">${htmlEscape(p.tabLabel)}</button>`).join('')}
-        </div>
-        <div class="svc-mobile-detail">
-          <p class="svc-mobile-desc">${htmlEscape(EXPERIENCE_PILLARS[activeIdx].shortDesc || EXPERIENCE_PILLARS[activeIdx].description)}</p>
-          <button type="button" class="svc-link" data-chapter="${htmlEscape(EXPERIENCE_PILLARS[activeIdx].galleryChapter)}">
-            <span>EXPLORAR EN GALERÍA</span><span class="svc-link-arrow" aria-hidden="true">›</span>
-          </button>
-        </div>
-        <p class="svc-extras">
-          <span>Acceso biométrico L–S</span><i aria-hidden="true"></i><span>Cabina telefónica privada</span><i aria-hidden="true"></i><span>Paseo Las Mercedes, Piso 2</span>
-        </p>
-      </div>`;
+      </article>
+    `).join('');
 
-    const canHover = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches;
-    root.querySelectorAll('.svc-item').forEach((el) => {
+    const canHover = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 960px)').matches;
+    root.querySelectorAll('.svc-bento-card').forEach((el) => {
       const i = Number(el.dataset.i);
-      if (canHover) el.addEventListener('mouseenter', () => setActiveExperiencePillar(i));
-      el.addEventListener('click', (e) => { if (!e.target.closest('.svc-link')) setActiveExperiencePillar(i); });
+      const chapter = el.dataset.chapter || 'all';
+      if (canHover) {
+        el.addEventListener('mouseenter', () => setActiveExperiencePillar(i));
+      }
       el.addEventListener('focus', () => setActiveExperiencePillar(i));
+      el.addEventListener('click', () => {
+        setActiveExperiencePillar(i);
+        window.openGalleryFromExperience(chapter);
+      });
       el.addEventListener('keydown', (e) => {
-        if (e.target.closest('.svc-link')) return;
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveExperiencePillar(i); }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); const n = root.querySelectorAll('.svc-item')[(i + 1) % EXPERIENCE_PILLARS.length]; n.focus(); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); const n = root.querySelectorAll('.svc-item')[(i - 1 + EXPERIENCE_PILLARS.length) % EXPERIENCE_PILLARS.length]; n.focus(); }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          window.openGalleryFromExperience(chapter);
+        }
       });
     });
-    root.querySelectorAll('.svc-tab').forEach((el) => el.addEventListener('click', () => setActiveExperiencePillar(Number(el.dataset.i))));
-    root.querySelectorAll('.svc-link').forEach((el) => el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      window.openGalleryFromExperience(el.dataset.chapter || 'all');
-    }));
   }
 
   function isV3SubfolderPhotoPath(p) {
@@ -3137,7 +3145,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const current = lb.items[lb.index];
     window.closeLightbox();
     if (!current) return;
-    if (current.navType) {
+    if (current.bookingSpaceId) {
+      window.startBookingRoom(current.bookingSpaceId, 'home-rooms');
+    } else if (current.navType) {
       window.openSpaceDetail(current.navType, current.navId);
     } else {
       navigateTo('home', 'section-spaces');
@@ -4204,53 +4214,50 @@ document.addEventListener('DOMContentLoaded', () => {
     goToInfiniteCarouselPage('plans', pageIndex);
   };
 
-  function renderPlansCatalog(filter = state.homePlanFilter || 'all', preservePage = false) {
+  function renderPlansCatalog(filter = state.homePlanFilter || 'all') {
     const container = document.getElementById('plans-cards-grid');
     if (!container) return;
 
-    const filterChanged = filter !== state.homePlanFilter;
     state.homePlanFilter = filter;
     const plans = getPlansForFilter(filter);
-    const perPage = getPlansPerPage();
-    const pages = chunkArray(plans, perPage);
 
-    const pageHtmlList = pages.map(pagePlans => `
-      <div class="carousel-page carousel-page-plans" data-page-count="${pagePlans.length}">
-        ${pagePlans.map(plan => {
-          const isRecommended = plan.id === 'espacio-compartido-fijo';
-          const isNew = plan.id === 'escritorio-fijo-oficina-privada';
-          const hasDesdePrefix = plan.id === 'oficinas-privadas' || plan.precio_prefijo === 'Desde';
-          const price = plan.precio == null
-            ? 'Consultar con un asesor'
-            : `${hasDesdePrefix ? '<span class="plan-price-period">Desde </span>' : ''}$${Number(plan.precio).toFixed(0)} <span class="plan-price-period">/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'}</span>`;
-          const benefits = (plan.beneficios || plan.benefits || []).slice(0, 6);
-          const scopeTag = getPlanShortScopeTag(plan);
+    container.innerHTML = plans.map(plan => {
+      const isRecommended = plan.id === 'espacio-compartido-fijo';
+      const isNew = plan.id === 'escritorio-fijo-oficina-privada';
+      const hasDesdePrefix = plan.id === 'oficinas-privadas' || plan.precio_prefijo === 'Desde';
+      const periodLabel = plan.tipo === 'por_dia' ? 'día' : 'mes';
+      const priceHtml = plan.precio == null
+        ? 'Consultar con un asesor'
+        : `${hasDesdePrefix ? 'Desde ' : ''}$${Number(plan.precio).toFixed(0)} / ${periodLabel}`;
+      const benefits = (plan.beneficios || plan.benefits || []).slice(0, 5);
+      const badgeLabel = isRecommended ? 'Más elegido' : (isNew ? 'Nuevo' : '');
 
-          return `
-            <article class="plan-card landing-plan-card" data-plan-id="${htmlEscape(plan.id)}"
-              role="link" tabindex="0">
-              <header class="plan-card-header">
-                <div class="selectable-card-title-row">
-                  <h3 class="plan-name">${htmlEscape(plan.nombre)}</h3>
-                  ${isRecommended ? '<span class="plan-inline-badge">Más elegido</span>' : (isNew ? '<span class="plan-inline-badge">Nuevo</span>' : '')}
-                </div>
-              </header>
-              <div class="plan-price-block">${price}</div>
-              <p class="plan-vat-note">*Nuestros precios no incluyen IVA (16%)*</p>
-              <ul class="plan-benefits-list">
-                ${benefits.map(benefit => `<li>${getIcon('check', 16)} <span>${htmlEscape(benefit)}</span></li>`).join('')}
-              </ul>
-              <div class="plan-card-footer-clean">
-                <span class="plan-card-scope-tag">${htmlEscape(scopeTag)}</span>
-                <span class="plan-card-action-link">Ver disponibilidad <span class="action-arrow" aria-hidden="true">→</span></span>
-              </div>
-            </article>
-          `;
-        }).join('')}
-      </div>
-    `);
-
-    mountInfiniteCarousel('plans', pageHtmlList, preservePage && !filterChanged);
+      return `
+        <article class="plan-card landing-plan-card"
+          data-plan-card
+          data-plan-id="${htmlEscape(plan.id)}"
+          role="link"
+          tabindex="0"
+          onclick="window.openPlanVisualPreview('${htmlEscape(plan.id)}')"
+          onkeydown="window.handleCatalogCardKeydown(event)">
+          <div class="plan-card-main">
+            <header class="plan-card-header">
+              ${badgeLabel ? `<span class="plan-inline-badge">${htmlEscape(badgeLabel)}</span>` : ''}
+              <h3 class="plan-name">${htmlEscape(plan.nombre)}</h3>
+              <p class="plan-price-block">${htmlEscape(priceHtml)}</p>
+            </header>
+            <ul class="plan-benefits-list">
+              ${benefits.map(benefit => `<li>${getIcon('check', 16)}<span>${htmlEscape(benefit)}</span></li>`).join('')}
+            </ul>
+          </div>
+          <footer class="plan-card-footer-clean">
+            <button type="button" class="plan-card-pill-btn" tabindex="-1">
+              Consultar disponibilidad
+            </button>
+          </footer>
+        </article>
+      `;
+    }).join('');
   }
 
   window.contactPlan = function(planId) {
@@ -4325,9 +4332,11 @@ document.addEventListener('DOMContentLoaded', () => {
     navigateTo('booking');
   };
 
-  window.startBookingAreaSocialEvent = function() {
+  window.startBookingAreaSocialEvent = function(source = 'space-detail') {
     const initDate = getInitialDate();
-    state.returnTo = { type: 'space-detail', detailType: 'space', spaceId: 'area-social', officeId: null };
+    state.returnTo = source === 'home-rooms'
+      ? { type: 'home-rooms', detailType: null, spaceId: 'area-social', officeId: null }
+      : { type: 'space-detail', detailType: 'space', spaceId: 'area-social', officeId: null };
     state.booking.activeCredit = null;
     state.booking.bookingMode = 'hourly';
     state.booking.rentalType = 'hour';
@@ -4345,13 +4354,15 @@ document.addEventListener('DOMContentLoaded', () => {
     navigateTo('booking');
   };
 
-  window.startBookingRoom = function(spaceId) {
+  window.startBookingRoom = function(spaceId, source = 'space-detail') {
     if (spaceId === 'area-social') {
-      window.startBookingAreaSocialEvent();
+      window.startBookingAreaSocialEvent(source);
       return;
     }
     const initDate = getInitialDate();
-    state.returnTo = { type: 'space-detail', detailType: 'space', spaceId, officeId: null };
+    state.returnTo = source === 'home-rooms'
+      ? { type: 'home-rooms', detailType: null, spaceId, officeId: null }
+      : { type: 'space-detail', detailType: 'space', spaceId, officeId: null };
     state.booking.activeCredit = null;
     state.booking.bookingMode = 'hourly';
     state.booking.rentalType = 'hour';
@@ -4415,6 +4426,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ret = state.returnTo || { type: 'home-spaces' };
     if (ret.type === 'space-detail') return '← Volver al detalle del espacio';
     if (ret.type === 'home-plans') return '← Volver a Planes y Membresías';
+    if (ret.type === 'home-rooms') return '← Volver a Salas y Eventos';
     return '← Volver a Nuestros Espacios';
   };
 
@@ -4440,6 +4452,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (ret.type === 'home-plans') {
       navigateTo('home', 'section-plans');
+      return;
+    }
+    if (ret.type === 'home-rooms') {
+      navigateTo('home', 'section-editorial-rooms');
       return;
     }
     navigateTo('home', 'section-spaces');
@@ -9118,33 +9134,9 @@ document.addEventListener('DOMContentLoaded', () => {
     db.remoteDeskAvailability = {};
     db.remoteSocialCalendar = {};
     await db.hydrateCatalogFromSupabase();
-    // Recalcular páginas de los carruseles al cambiar breakpoint (resize con debounce)
-  if (typeof window.addEventListener === 'function') {
-    let lastPlansPerPage = getPlansPerPage();
-    let lastEditorialPerPage = getEditorialPerPage();
-    let resizeDebounce = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeDebounce);
-      resizeDebounce = setTimeout(() => {
-        const nextPlans = getPlansPerPage();
-        const nextEd = getEditorialPerPage();
-        if (nextPlans !== lastPlansPerPage) {
-          lastPlansPerPage = nextPlans;
-          renderPlansCatalog(state.homePlanFilter || 'all', false);
-        }
-        if (nextEd !== lastEditorialPerPage) {
-          lastEditorialPerPage = nextEd;
-          renderEditorialRoomsShowcase(state.editorialRoomsFilter || 'all', false);
-          if (state.currentView === 'space-detail' && state.spaceDetailType === 'office-catalog') {
-            renderSpaceDetailView();
-          }
-        }
-      }, 160);
-    }, { passive: true });
-  }
-
-  renderBusinessHoursSummary();
+    renderBusinessHoursSummary();
     renderSpacesCatalog(state.homeSpaceFilter || 'all');
+    renderExperienceSection();
     renderPlansCatalog(state.homePlanFilter || 'all');
     renderGalleryView();
     if (state.spaceDetailType) renderSpaceDetailView();
@@ -10005,34 +9997,28 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Transición sutil del Header al hacer scroll (preservando área de seguridad del logo)
+  // Transición suave del Header flotante al hacer scroll
   const siteHeaderEl = document.getElementById('site-header');
   if (siteHeaderEl && typeof window.addEventListener === 'function') {
     const syncHeaderScroll = () => {
       const y = typeof window.scrollY === 'number' ? window.scrollY : 0;
-      siteHeaderEl.classList.toggle('is-scrolled', y > 24);
+      siteHeaderEl.classList.toggle('is-scrolled', y > 32);
     };
+    window.__syncHeaderScroll = syncHeaderScroll;
     window.addEventListener('scroll', syncHeaderScroll, { passive: true });
     syncHeaderScroll();
   }
 
-  // Recalcular páginas de los carruseles al cambiar breakpoint (resize con debounce)
+  // Recalcular catálogo de oficinas al cambiar breakpoint (resize con debounce)
   if (typeof window.addEventListener === 'function') {
-    let lastPlansPerPage = getPlansPerPage();
     let lastEditorialPerPage = getEditorialPerPage();
     let resizeDebounce = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeDebounce);
       resizeDebounce = setTimeout(() => {
-        const nextPlans = getPlansPerPage();
         const nextEd = getEditorialPerPage();
-        if (nextPlans !== lastPlansPerPage) {
-          lastPlansPerPage = nextPlans;
-          renderPlansCatalog(state.homePlanFilter || 'all', false);
-        }
         if (nextEd !== lastEditorialPerPage) {
           lastEditorialPerPage = nextEd;
-          renderEditorialRoomsShowcase(state.editorialRoomsFilter || 'all', false);
           if (state.currentView === 'space-detail' && state.spaceDetailType === 'office-catalog') {
             renderSpaceDetailView();
           }
@@ -10053,33 +10039,9 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const hydrated = await db.hydrateCatalogFromSupabase();
       if (hydrated) {
-        // Recalcular páginas de los carruseles al cambiar breakpoint (resize con debounce)
-  if (typeof window.addEventListener === 'function') {
-    let lastPlansPerPage = getPlansPerPage();
-    let lastEditorialPerPage = getEditorialPerPage();
-    let resizeDebounce = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeDebounce);
-      resizeDebounce = setTimeout(() => {
-        const nextPlans = getPlansPerPage();
-        const nextEd = getEditorialPerPage();
-        if (nextPlans !== lastPlansPerPage) {
-          lastPlansPerPage = nextPlans;
-          renderPlansCatalog(state.homePlanFilter || 'all', false);
-        }
-        if (nextEd !== lastEditorialPerPage) {
-          lastEditorialPerPage = nextEd;
-          renderEditorialRoomsShowcase(state.editorialRoomsFilter || 'all', false);
-          if (state.currentView === 'space-detail' && state.spaceDetailType === 'office-catalog') {
-            renderSpaceDetailView();
-          }
-        }
-      }, 160);
-    }, { passive: true });
-  }
-
-  renderBusinessHoursSummary();
+        renderBusinessHoursSummary();
         renderSpacesCatalog(state.homeSpaceFilter || 'all');
+        renderExperienceSection();
         renderPlansCatalog(state.homePlanFilter || 'all');
         renderGalleryView();
         if (state.currentView === 'space-detail') renderSpaceDetailView();
