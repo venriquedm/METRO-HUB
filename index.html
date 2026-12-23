@@ -605,7 +605,7 @@
   <section class="tab-view legal-view" id="view-terms" style="display: none;">
     <div class="legal-page-container">
       <div class="legal-page-toolbar">
-        <a href="#inicio" class="legal-back-link" data-nav="home" data-i18n="legal.back_home">← Volver al inicio</a>
+        <a href="#inicio" class="legal-back-link" data-legal-back onclick="event.preventDefault(); window.returnFromLegalView();" data-i18n="legal.back_home">← Volver al inicio</a>
         <div class="mh-lang-switch is-footer" role="group" data-lang-group aria-label="Selector de idioma">
           <button type="button" class="mh-lang-btn is-active" data-lang-btn="es" aria-pressed="true" aria-label="Cambiar idioma a Español" onclick="window.setLang('es')">ES</button>
           <span class="mh-lang-sep" aria-hidden="true">|</span>
@@ -664,7 +664,7 @@
   <section class="tab-view legal-view" id="view-privacy" style="display: none;">
     <div class="legal-page-container">
       <div class="legal-page-toolbar">
-        <a href="#inicio" class="legal-back-link" data-nav="home" data-i18n="legal.back_home">← Volver al inicio</a>
+        <a href="#inicio" class="legal-back-link" data-legal-back onclick="event.preventDefault(); window.returnFromLegalView();" data-i18n="legal.back_home">← Volver al inicio</a>
         <div class="mh-lang-switch is-footer" role="group" data-lang-group aria-label="Selector de idioma">
           <button type="button" class="mh-lang-btn is-active" data-lang-btn="es" aria-pressed="true" aria-label="Cambiar idioma a Español" onclick="window.setLang('es')">ES</button>
           <span class="mh-lang-sep" aria-hidden="true">|</span>

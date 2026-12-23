@@ -89,6 +89,8 @@
       'footer.terms_link': 'Términos y Condiciones',
       'footer.privacy_link': 'Política de Privacidad',
       'legal.back_home': '← Volver al inicio',
+      'legal.back_previous': '← Volver',
+      'legal.back_booking': '← Volver a la reserva',
       'wa.float_label': 'Escríbenos',
       'wa.float_aria': 'Escríbenos por WhatsApp',
       'wa.default_greeting': 'Hola METRO-HUB, me gustaría recibir información sobre sus espacios y disponibilidad en Paseo Las Mercedes.',
@@ -277,6 +279,42 @@
       'gx.work.fixed_desc': 'Estación dedicada con división, archivador y acceso biométrico L–S.',
       'gx.rooms.events_suffix': 'Eventos',
       'gx.rooms.default_desc': 'Sala equipada con pantalla, pizarrón, Wi-Fi y climatización.',
+      'gx.stage.lounge_title': 'Lounge & Comedor',
+      'gx.stage.lounge_full': 'Lounge & Comedor · Atmósfera METRO-HUB',
+      'gx.stage.lounge_desc': 'Mesas de madera, sofás tipo booth y luz cálida para pausar, almorzar o conversar.',
+      'gx.stage.colab_suffix': 'Colaboración',
+      'gx.stage.colab_full_suffix': 'Colaboración & Cabina',
+      'gx.stage.colab_desc': 'Colaboración activa junto a la cabina telefónica privada.',
+      'gx.stage.community_suffix': 'Comunidad',
+      'gx.stage.community_full_suffix': 'Comunidad Viva',
+      'gx.stage.community_desc': 'Encuentros reales y energía colaborativa en Paseo Las Mercedes.',
+      'gx.stage.offices_title': 'Oficinas Ejecutivas',
+      'gx.stage.offices_full': 'Oficinas Privadas Equipadas · Llave en Mano',
+      'gx.stage.offices_cap': '{{count}} oficinas privadas',
+      'gx.stage.offices_desc': 'Espacios cerrados listos para operar, con acceso biométrico y horas de sala incluidas.',
+      'gx.stage.beijing_full_suffix': 'Ejecutiva',
+      'gx.stage.beijing_desc': 'Smart TV, soundbar y pizarrón para reuniones ejecutivas.',
+      'gx.stage.metro_train_suffix': 'Formación',
+      'gx.stage.metro_train_full_suffix': 'Montaje Formación',
+      'gx.stage.metro_train_desc': 'Aforo modular para formaciones, talleres y conferencias.',
+      'gx.stage.metro_ev_full_suffix': 'Eventos & Masterclasses',
+      'gx.stage.metro_ev_desc': 'Lanzamientos, conferencias y masterclasses en vivo.',
+      'home.rooms.purpose_beijing': 'Cuando las decisiones clave necesitan un espacio privado.',
+      'home.rooms.purpose_londres': 'Cuando tu presentación exige diseño, luz y versatilidad.',
+      'home.rooms.purpose_tokio': 'Cuando tu equipo se reúne para capacitar, idear y avanzar.',
+      'home.rooms.purpose_berlin': 'Cuando las juntas directivas y talleres marcan el rumbo.',
+      'home.rooms.purpose_area_social': 'Cuando tu encuentro privado merece cercanía, diseño y estilo.',
+      'home.rooms.purpose_gran_salon': 'Cuando tu conferencia o evento corporativo es el protagonista.',
+      'carousel.page_aria': 'Página {{current}} de {{total}}',
+      'booking.dp.day_selected_aria': ', seleccionado',
+      'booking.dp.day_full_aria': ', sin cupo disponible',
+      'booking.dp.day_closed_aria': ', cerrado',
+      'booking.dp.day_event_aria': ', con evento programado en Área Social',
+      'booking.er.occ_tip': 'Ocupada {{ranges}}',
+      'contact.err_incomplete': 'Completa todos los campos antes de enviar.',
+      'contact.saved_html': 'Mensaje guardado correctamente para <strong>info@metrohubs.net</strong>.<br>Gracias, {{name}}. Recibimos tu consulta de {{email}}.',
+      'contact.copied': 'Correo copiado: info@metrohubs.net',
+      'contact.copy_failed': 'No se pudo copiar automáticamente. Usa info@metrohubs.net.',
 
       // Lightbox
       'lbx.viewer_aria': 'Visor de imágenes',
@@ -951,8 +989,11 @@
       'booking.q.label_modality': 'Modalidad',
       'booking.q.monthly_membership': 'Membresía mensual',
       'booking.q.monthly_fee': 'Mensualidad ({{months}} × ${{price}} USD)',
+      'booking.q.extra_daypass_line': 'Días adicionales Day Pass ({{count}} × ${{price}} · {{months}})',
       'booking.q.included_room_hours': 'Bolsa de horas de sala incluidas ({{hours}}h · Beijing o Londres)',
       'booking.q.included_zero': 'Incluido ($0.00)',
+      'booking.q.total_usd': 'Total USD',
+      'booking.q.plan_not_found': 'No se encontró el plan seleccionado.',
 
       // Paso 4 — Tus Datos y Validaciones
       'booking.s4.summary_aria': 'Resumen de reserva',
@@ -1049,6 +1090,382 @@
       'auth.signing_in': 'Iniciando sesión...',
       'auth.created_confirm_email': 'Cuenta creada. Revisa tu correo para confirmar tu cuenta y luego inicia sesión.',
 
+      // Área de Cliente: Mis Reservas, Bolsas de Horas y Modal de Canje Multi-Día
+      'res.hero_back': '← Volver al inicio',
+      'res.hero_title': 'MIS RESERVAS',
+      'res.auth_title': 'Mis Reservas y Bolsa de Horas',
+      'res.auth_sub': 'Inicia sesión o crea tu cuenta METRO-HUB para consultar tus solicitudes, ver tu Bolsa de Horas de Sala y canjear horas al instante.',
+      'res.loading': 'Cargando tus reservas y tu Bolsa de Horas...',
+      'res.lookup_not_found': 'No encontramos ninguna reserva con ese código y correo.',
+      'res.wallets_aria': 'Tus bolsas de horas',
+      'res.wallets_eyebrow': 'TUS BOLSAS DE HORAS',
+      'res.total_avail': 'Total disponible: {{count}} {{unit}}',
+      'res.new_booking_btn': '+ Nueva reserva',
+      'res.wallet_default_plan': 'Membresía METRO-HUB',
+      'res.wallet_valid_until': 'Hasta {{date}}',
+      'res.wallet_avail_of': 'disponibles de {{total}}h',
+      'res.wallet_used': '{{used}}h usadas',
+      'res.wallet_progress_aria': '{{remaining}} de {{total}} horas disponibles',
+      'res.wallet_valid_in': 'Válido en: {{rooms}}',
+      'res.wallet_redeem_btn': 'Canjear horas →',
+      'res.wallets_empty_title': 'Aún no tienes horas de sala confirmadas',
+      'res.wallets_empty_desc': 'Cuando nuestro equipo confirme tu membresía mensual, tus horas de sala abonadas aparecerán automáticamente aquí para canjearlas a costo $0.',
+      'res.history_aria': 'Historial de reservas',
+      'res.filter_aria': 'Filtrar reservas',
+      'res.tab_all': 'Todas',
+      'res.tab_active': 'Activas y pendientes',
+      'res.tab_exchange': 'Canjes de sala',
+      'res.tab_finished': 'Finalizadas',
+      'res.status_pendiente': 'Pendiente',
+      'res.status_confirmada': 'Confirmada',
+      'res.status_cancelada': 'Cancelada',
+      'res.status_rechazada': 'Rechazada',
+      'res.type_canje': 'Canje de bolsa',
+      'res.type_mensual': 'Membresía mensual',
+      'res.type_puntual': 'Alquiler puntual',
+      'res.from_wallet_code': 'Bolsa de {{code}}',
+      'res.included_wallet': '· Bolsa incluida: {{hours}}h',
+      'res.team_note': 'Nota del equipo: {{note}}',
+      'res.canje_included': 'Incluido en tu plan',
+      'res.includes_vat': 'Incluye IVA (16%)',
+      'res.filter_empty_title': 'No hay reservas en esta categoría',
+      'res.filter_empty_desc': 'Cambia de pestaña para revisar el resto de tu historial.',
+      'res.empty_title': 'No tienes solicitudes registradas aún',
+      'res.empty_desc': 'Explora nuestros espacios y planes para crear tu primera reserva en METRO-HUB.',
+      'res.explore_spaces_btn': 'Explorar espacios',
+
+      // Modal de Canje Multi-Día
+      'wallet.pill': 'BOLSA DE HORAS',
+      'wallet.title': 'Reservar sala con mis horas',
+      'wallet.sub': '{{plan}} · {{remaining}} de {{total}} horas disponibles · Vigencia hasta {{date}}',
+      'wallet.step1': '1. Elige la sala',
+      'wallet.room_cap_beijing': 'Máx. {{cap}} personas · Mesa ejecutiva',
+      'wallet.room_cap_londres': 'Máx. {{cap}} personas · Montaje configurable',
+      'wallet.step2': '2. Selecciona uno o varios días',
+      'wallet.step3': '3. Bloques horarios',
+      'wallet.closed': 'Cerrado',
+      'wallet.loading_slots': 'Consultando disponibilidad en vivo...',
+      'wallet.closed_sunday': 'Cerrado los domingos. Elige otra fecha.',
+      'wallet.selected_count_one': '{{selected}} de {{remaining}} hora seleccionada',
+      'wallet.selected_count_many': '{{selected}} de {{remaining}} horas seleccionadas',
+      'wallet.clear_btn': 'Limpiar selección',
+      'wallet.confirming': 'Confirmando canje...',
+      'wallet.confirm_btn': 'Confirmar canje ({{count}} {{unit}} · $0.00)',
+      'wallet.err_limit': 'Has alcanzado el límite de tu bolsa ({{remaining}} {{unit}}). Desmarca algún bloque si deseas elegir otro.',
+      'wallet.avail_unit_one': 'hora disponible',
+      'wallet.avail_unit_many': 'horas disponibles',
+      'wallet.err_pick_slot': 'Selecciona al menos 1 bloque horario disponible en el calendario.',
+      'wallet.success_notice': '¡Canje confirmado! Código {{code}} · {{space}} ({{hours}} {{hourUnit}} en {{days}} {{dayUnit}}) · $0.00 USD.',
+
+      // Acceso privado #admin
+      'admin.gate.panel_eyebrow': 'PANEL ADMINISTRATIVO',
+      'admin.gate.verifying_title': 'Verificando sesión...',
+      'admin.gate.verifying_desc': 'Cargando credenciales de acceso desde Supabase.',
+      'admin.gate.login_title': 'Iniciar sesión · Equipo',
+      'admin.gate.login_desc': 'Usa el acceso unificado de METRO-HUB con tu cuenta de administrador o asesor.',
+      'admin.gate.enter_btn': 'Ingresar al panel',
+      'admin.gate.back_public': '← Volver al sitio público',
+
+      // Panel Administrativo (#admin) — Barra superior, pestañas y común
+      'admin.loading_live': 'Cargando datos en vivo desde Supabase...',
+      'admin.topbar.view_public': 'Ver sitio público ↗',
+      'admin.topbar.logout': 'Cerrar sesión',
+      'admin.subnav.aria': 'Secciones de administración',
+      'admin.tab.reservations': 'Reservas',
+      'admin.tab.salas': 'Salas',
+      'admin.tab.oficinas': 'Oficinas privadas',
+      'admin.tab.compartidas': 'Áreas compartidas',
+      'admin.tab.plans': 'Planes',
+      'admin.tab.settings': 'Horarios y tarifas',
+      'admin.common.active': 'Activo',
+      'admin.common.inactive': 'Inactivo',
+      'admin.common.edit': 'Editar',
+      'admin.common.collapse': 'Contraer',
+      'admin.common.delete': 'Eliminar',
+      'admin.common.cancel': 'Cancelar',
+      'admin.common.close': 'Cerrar',
+      'admin.common.back': 'Volver',
+      'admin.common.save_changes': 'Guardar cambios',
+      'admin.common.processing': 'Procesando...',
+      'admin.common.close_toast_aria': 'Cerrar aviso',
+      'admin.common.new_record': 'Nuevo registro',
+      'admin.common.available_for_booking': 'Disponible para reserva',
+
+      // Panel #admin — Pestaña Reservas, KPIs, filtros, tabla y modales
+      'admin.res.title': 'Gestión de reservas',
+      'admin.res.sub': 'Supervisa solicitudes entrantes, abono automático de horas y estado operativo en vivo.',
+      'admin.res.export_csv': 'Exportar CSV',
+      'admin.res.manual_btn': '+ Reserva manual / Bloquear horario',
+      'admin.kpi.pending_label': 'Pendientes por aprobar',
+      'admin.kpi.pending_meta': 'Requieren revisión de asesor',
+      'admin.kpi.confirmed_label': 'Confirmadas este mes',
+      'admin.kpi.confirmed_meta': '{{count}} confirmadas en total',
+      'admin.kpi.subtotal_label': 'Ingresos Subtotal',
+      'admin.kpi.subtotal_meta': 'Base imponible USD',
+      'admin.kpi.vat_label': 'IVA Recaudado (16%)',
+      'admin.kpi.vat_meta': 'Total facturado ${{total}}',
+      'admin.res.search_placeholder': 'Buscar por código, cliente, correo o espacio...',
+      'admin.res.filter_status_aria': 'Filtrar por estado',
+      'admin.res.all_statuses': 'Todos los estados',
+      'admin.res.filter_space_aria': 'Filtrar por espacio',
+      'admin.res.all_spaces': 'Todos los espacios',
+      'admin.res.table_aria': 'Tabla de reservas',
+      'admin.res.th_code': 'CÓDIGO',
+      'admin.res.th_client': 'CLIENTE',
+      'admin.res.th_space': 'ESPACIO Y FECHA',
+      'admin.res.th_total': 'TOTAL / HORAS',
+      'admin.res.th_actions': 'ACCIONES',
+      'admin.res.badge_canje': 'Canje CH',
+      'admin.res.space_fallback': 'Espacio',
+      'admin.res.redemption_sub': 'Canje · Incluido',
+      'admin.res.hours_incl_short': '+{{hours}}h sala incl.',
+      'admin.res.sub_short': 'Sub ${{amount}}',
+      'admin.res.btn_confirm': 'Confirmar',
+      'admin.res.btn_confirm_credit_title': 'Confirmar y abonar {{hours}}h',
+      'admin.res.btn_confirm_title': 'Confirmar reserva',
+      'admin.res.btn_reject': 'Rechazar',
+      'admin.res.btn_reject_title': 'Rechazar solicitud',
+      'admin.res.btn_cancel': 'Cancelar',
+      'admin.res.btn_cancel_title': 'Cancelar reserva confirmada',
+      'admin.res.btn_note': 'Nota',
+      'admin.res.btn_view': 'Ver',
+      'admin.res.btn_detail_title': 'Ver detalle y nota interna',
+      'admin.res.closed_final': 'Cerrada · Definitiva',
+      'admin.res.cancelled_final': 'Cancelada · Definitiva',
+      'admin.res.empty_filter': 'No hay reservas que coincidan con el filtro actual.',
+
+      // Modales de confirmación, detalle y reserva manual
+      'admin.confirm.badge': 'ACCIÓN DEFINITIVA',
+      'admin.confirm.cancel_title': '¿Cancelar reserva confirmada {{code}}?',
+      'admin.confirm.reject_title': '¿Rechazar solicitud {{code}}?',
+      'admin.confirm.cancel_body': 'El espacio se liberará inmediatamente en el calendario y la reserva quedará cerrada de forma definitiva.',
+      'admin.confirm.reject_body': 'El espacio se liberará inmediatamente en el calendario. Esta acción es definitiva y la solicitud no podrá volver a confirmarse.',
+      'admin.confirm.wallet_warn': 'Las horas restantes de la Bolsa de Horas asociada también quedarán desactivadas.',
+      'admin.confirm.cancel_note_label': 'Motivo / nota interna (opcional)',
+      'admin.confirm.reject_note_label': 'Nota interna (opcional)',
+      'admin.confirm.cancel_note_ph': 'Ej. Cancelación solicitada por el cliente...',
+      'admin.confirm.reject_note_ph': 'Ej. Sin comprobante de pago / cliente desistió...',
+      'admin.confirm.cancel_btn': 'Sí, cancelar reserva',
+      'admin.confirm.reject_btn': 'Sí, rechazar',
+      'admin.detail.close_aria': 'Cerrar detalle',
+      'admin.detail.status': 'Estado actual',
+      'admin.detail.type': 'Tipo',
+      'admin.detail.client': 'Cliente',
+      'admin.detail.email': 'Correo',
+      'admin.detail.phone': 'Teléfono',
+      'admin.detail.date_period': 'Fecha / Periodo',
+      'admin.detail.subtotal': 'Subtotal',
+      'admin.detail.total_vat': 'Total (con IVA)',
+      'admin.detail.included_plan': 'Incluido en plan',
+      'admin.detail.credit_notice_html': 'Al confirmar se abonarán automáticamente <strong>{{hours}} horas de sala</strong> a la Bolsa de Horas del cliente.',
+      'admin.detail.note_label': 'Nota interna del asesor (opcional)',
+      'admin.detail.note_ph': 'Ej. Pago verificado por Zelle / transferencia...',
+      'admin.manual.eyebrow': 'RESERVA MANUAL / BLOQUEO',
+      'admin.manual.title': 'Selecciona qué deseas reservar o bloquear',
+      'admin.manual.desc': 'Se abrirá el flujo de reserva con tu sesión de staff para registrar la pre-reserva o bloqueo directamente en Supabase.',
+      'admin.manual.hourly_cta': 'Reservar / bloquear por horas →',
+      'admin.manual.monthly_cta': 'Reservar / bloquear mensual →',
+      'admin.manual.offices_title': 'Oficinas Privadas',
+      'admin.manual.desks_title': 'Escritorios Fijos',
+
+      // CSV & Toasts de Reservas
+      'admin.csv.headers': 'Código,Estado,Tipo,Cliente,Correo,Teléfono,Espacio,Unidad,Inicio,Fin,Subtotal USD,IVA USD,Total USD,Nota',
+      'admin.toast.csv_exported': 'CSV exportado correctamente ({{count}} {{unit}}).',
+      'admin.toast.res_word_one': 'reserva',
+      'admin.toast.res_word_many': 'reservas',
+      'admin.toast.already_closed_confirm': 'Esta reserva ya está cerrada de forma definitiva y no puede volver a confirmarse.',
+      'admin.toast.confirmed_credit': 'Reserva confirmada y {{hours}}h abonadas a la Bolsa de Horas ({{plan}}).',
+      'admin.toast.confirmed_ok': 'Reserva confirmada correctamente.',
+      'admin.toast.already_closed': 'Esta reserva ya está cerrada de forma definitiva.',
+      'admin.toast.only_reject_pending': 'Solo se pueden rechazar solicitudes en estado pendiente.',
+      'admin.toast.only_cancel_confirmed': 'Solo se pueden cancelar reservas confirmadas.',
+      'admin.toast.rejected_ok': 'Reserva {{code}} rechazada. El espacio ya está disponible nuevamente.',
+      'admin.toast.cancelled_ok': 'Reserva {{code}} cancelada. El espacio ya está disponible nuevamente.',
+      'admin.toast.status_updated': 'Reserva actualizada a estado "{{status}}".',
+      'admin.toast.membership_confirmed': 'Membresía {{code}} confirmada: se abonaron {{hours}} horas de sala a {{email}}.',
+
+      // Gestor visual de fotos
+      'admin.photo.title': 'Galería y portada (Supabase Storage)',
+      'admin.photo.uploading': 'Subiendo fotos...',
+      'admin.photo.upload_btn': '+ Subir fotos desde tu PC',
+      'admin.photo.grid_aria': 'Galería y selector de portada',
+      'admin.photo.alt': 'Fotografía {{num}}',
+      'admin.photo.remove_aria': 'Quitar fotografía {{num}}',
+      'admin.photo.current_cover': 'Portada actual',
+      'admin.photo.set_cover': 'Poner como portada',
+      'admin.photo.empty': 'Sin fotos cargadas todavía. Usa "+ Subir fotos desde tu PC" para agregar imágenes.',
+      'admin.photo.toast_uploaded': '{{count}} {{unit}} y guardada(s) en vivo.',
+      'admin.photo.unit_one': 'foto subida',
+      'admin.photo.unit_many': 'fotos subidas',
+      'admin.photo.confirm_remove': '¿Quitar esta fotografía de la galería de este espacio?',
+      'admin.photo.toast_removed': 'Fotografía eliminada y galería actualizada en vivo.',
+      'admin.photo.toast_cover_ok': 'Portada actualizada y sincronizada en vivo.',
+
+      // Categorías / Badges CRUD
+      'admin.cat.salas': 'Salas de Reuniones',
+      'admin.cat.social': 'Área Social',
+      'admin.cat.eventos': 'Metrópolis / Eventos',
+      'admin.cat.coworking': 'Coworking',
+      'admin.cat.coworking_full': 'Zona Compartida / Coworking',
+      'admin.cat.fixed_desk': 'Escritorio Fijo',
+      'admin.cat.exec_office': 'Oficina Privada Ejecutiva',
+      'admin.cat.new_plan': 'Nuevo Plan',
+      'admin.cat.offices': 'Oficinas Privadas',
+      'admin.cat.desks': 'Escritorios Fijos',
+      'admin.cat.day_social': 'Por Día / Área Social',
+      'admin.cat.freelancer': 'Membresía Freelancer',
+
+      // Pestaña Oficinas Privadas
+      'admin.off.title': 'Oficinas privadas',
+      'admin.off.sub': 'Edita precios, escritorios físicos y fotografías. Los cambios se reflejan en vivo en toda la web.',
+      'admin.off.add_btn': '+ Agregar oficina',
+      'admin.off.new_title': 'Nueva Oficina Privada',
+      'admin.off.new_sub': 'Crea una nueva oficina privada en Supabase; luego podrás subir sus fotos locales.',
+      'admin.off.create_btn': 'Crear oficina en Supabase',
+      'admin.off.pill_flex': 'Oficina Privada · Flexible',
+      'admin.off.pill_excl': 'Oficina Privada · Exclusiva',
+      'admin.off.sub_flex': 'Modo dual: alquiler completo o por escritorios fijos individuales',
+      'admin.off.sub_excl': 'Uso exclusivo · ${{price}}/mes · {{min}}–{{max}} pers.',
+      'admin.off.collapsed_sub': '{{name}} · {{mode}} · ${{price}}/mes · {{min}}–{{max}} pers.',
+      'admin.off.mode_flex': 'Flexible',
+      'admin.off.mode_excl': 'Uso exclusivo',
+      'admin.off.type_priv': 'Oficina Privada',
+      'admin.off.type_exec4': 'Oficina Ejecutiva (4 pers.)',
+      'admin.off.type_exec68': 'Oficina Ejecutiva (6–8 pers.)',
+      'admin.off.f_name': 'Nombre',
+      'admin.off.f_name_ph': 'Ej. Oficina 12',
+      'admin.off.f_id': 'ID único (opcional)',
+      'admin.off.f_id_ph': 'ej. oficina-12',
+      'admin.off.f_price': 'Precio completa USD',
+      'admin.off.f_desks': 'Escritorios físicos',
+      'admin.off.f_cap_min': 'Capacidad mín.',
+      'admin.off.f_cap_max': 'Capacidad máx.',
+      'admin.off.f_type': 'Tipo de oficina',
+      'admin.off.f_desc': 'Descripción breve',
+      'admin.off.chk_fixed': 'Permite Escritorio Fijo ($200/mes)',
+      'admin.off.chk_team4': 'Permite Plan Equipo 4p ($780/mes)',
+      'admin.off.toast_created': 'Oficina "{{name}}" creada en Supabase.',
+      'admin.off.confirm_delete': '¿Eliminar permanentemente "{{name}}" de Supabase? Esta acción no se puede deshacer.',
+      'admin.off.toast_deleted': 'Oficina "{{name}}" eliminada permanentemente.',
+      'admin.off.toast_saved': 'Oficina "{{name}}" guardada (${{price}}/mes · {{desks}} escritorios).',
+
+      // Pestañas Salas y Áreas Compartidas
+      'admin.sp.salas_title': 'Salas de reuniones',
+      'admin.sp.salas_sub': 'Edita capacidades, equipamiento y fotografías de las salas ejecutivas en vivo.',
+      'admin.sp.comp_title': 'Áreas compartidas y eventos',
+      'admin.sp.comp_sub': 'Gestiona Área Social, Zona Compartida y Metrópolis. Los cambios se reflejan en vivo en toda la web.',
+      'admin.sp.add_sala': '+ Agregar sala',
+      'admin.sp.add_area': '+ Agregar área',
+      'admin.sp.new_sala': 'Nueva Sala de Reuniones',
+      'admin.sp.new_area': 'Nueva Área Compartida / Eventos',
+      'admin.sp.new_sub': 'Se creará en Supabase; luego podrás subir sus fotos locales y configurar tarifas.',
+      'admin.sp.create_btn': 'Crear en Supabase',
+      'admin.sp.f_name_ph_sala': 'Ej. Sala Madrid',
+      'admin.sp.f_name_ph_area': 'Ej. Terraza Coworking',
+      'admin.sp.f_id_ph_sala': 'ej. madrid',
+      'admin.sp.f_id_ph_area': 'ej. terraza',
+      'admin.sp.f_cap_max_full': 'Capacidad máxima',
+      'admin.sp.f_tables': 'Mesas',
+      'admin.sp.f_tables_ph': 'Ej. 1 mesa ejecutiva',
+      'admin.sp.f_chairs': 'Sillas',
+      'admin.sp.f_chairs_ph': 'Ej. 10 sillas',
+      'admin.sp.f_cat': 'Categoría',
+      'admin.sp.f_equip': 'Equipamiento (separado por comas)',
+      'admin.sp.chk_wallet': 'Elegible para Bolsa de Horas',
+      'admin.sp.chk_wallet_full': 'Elegible para Bolsa de Horas de Membresías',
+      'admin.sp.chk_published': 'Publicado y reservable',
+      'admin.sp.collapsed_meta': '{{cat}} · Máx. {{max}} pers.{{desks}}{{wallet}}',
+      'admin.sp.meta_desks': ' · {{count}} escritorios',
+      'admin.sp.meta_desks_phys': ' · {{count}} escritorios físicos',
+      'admin.sp.meta_wallet': ' · Bolsa de Horas',
+      'admin.sp.meta_wallet_full': ' · Elegible para Bolsa de Horas',
+      'admin.sp.expanded_meta': 'Máx. {{max}} personas{{desks}}{{wallet}}',
+      'admin.sp.toast_created': '"{{name}}" creado en Supabase.',
+      'admin.sp.toast_deleted': '"{{name}}" eliminado permanentemente.',
+      'admin.sp.toast_saved': 'Espacio "{{name}}" actualizado en vivo.',
+
+      // Pestaña Planes
+      'admin.plan.title': 'Planes y membresías',
+      'admin.plan.sub': 'Los precios se expresan en USD (+IVA 16%). Edita beneficios, precios y horas abonadas en vivo.',
+      'admin.plan.add_btn': '+ Nuevo plan',
+      'admin.plan.new_title': 'Crear nuevo plan',
+      'admin.plan.new_sub': 'Completa los campos para agregar un plan comercial en Supabase.',
+      'admin.plan.create_btn': 'Crear plan en Supabase',
+      'admin.plan.hours_per_mo': '{{hours}}h de sala/mes',
+      'admin.plan.f_id': 'ID único',
+      'admin.plan.f_id_ph': 'ej. plan-corporativo',
+      'admin.plan.f_type': 'Tipo',
+      'admin.plan.type_day': 'Por día',
+      'admin.plan.type_month': 'Mensual',
+      'admin.plan.f_price': 'Precio USD',
+      'admin.plan.f_freq': 'Frecuencia',
+      'admin.plan.f_space': 'Espacio incluido',
+      'admin.plan.f_hours_text': 'Texto horas de sala',
+      'admin.plan.f_hours_num': 'Horas abonadas/mes',
+      'admin.plan.f_badge': 'Etiqueta',
+      'admin.plan.f_benefits': 'Beneficios (separados por comas)',
+      'admin.plan.toast_saved': 'Plan "{{name}}" guardado y sincronizado en vivo.',
+      'admin.plan.confirm_delete': '¿Eliminar permanentemente el plan "{{name}}" de Supabase? Esta acción no se puede deshacer.',
+      'admin.plan.toast_deleted': 'Plan "{{name}}" eliminado permanentemente.',
+      'admin.plan.toast_toggle': 'Plan "{{name}}": {{status}}.',
+
+      // Pestaña Horarios y Tarifas
+      'admin.set.title': 'Horarios y tarifas',
+      'admin.set.sub': 'Configura los horarios operativos, reglas globales, tarifas por espacio y días feriados en vivo.',
+      'admin.set.hours_title': 'Horarios de atención',
+      'admin.set.weekdays': 'Lunes a Viernes',
+      'admin.set.saturday': 'Sábado',
+      'admin.set.sunday': 'Domingo',
+      'admin.set.to_sep': 'a',
+      'admin.set.closed': 'Cerrado',
+      'admin.set.open': 'Abierto',
+      'admin.set.save_hours': 'Guardar horarios',
+      'admin.set.global_title': 'Reglas globales y planes',
+      'admin.set.vat_label': 'IVA vigente (%)',
+      'admin.set.lock_label': 'Bloqueo temporal pre-reserva (horas)',
+      'admin.set.social_limit_label': 'Tope reservas individuales Área Social/día',
+      'admin.set.save_config': 'Guardar configuración',
+      'admin.set.eligible_title': 'Salas elegibles para Bolsa de Horas',
+      'admin.set.eligible_count': '{{count}} activas',
+      'admin.set.eligible_sub': 'Por defecto incluye únicamente Sala Beijing y Sala Londres (excluye Tokio, Berlín, Área Social y Metrópolis).',
+      'admin.set.save_eligible': 'Guardar salas elegibles',
+      'admin.set.rates_title': 'Tarifas por espacio',
+      'admin.set.edit_rates': 'Editar tarifas',
+      'admin.set.rules_count': '{{count}} reglas de tarifa por día configuradas',
+      'admin.set.rules_count_short': '{{count}} reglas de tarifa por día',
+      'admin.set.plans_only_sub': 'Comercializado por planes (sin tarifa por hora)',
+      'admin.set.plans_only_note': 'Este espacio se reserva mediante Day Pass y Membresías en la pestaña Planes.',
+      'admin.set.sunday_hidden_note': 'Domingos cerrados en Horarios de atención. Si activas el interruptor de Domingo arriba, podrás editar su tarifa aquí.',
+      'admin.set.rule_weekdays': 'Lunes a viernes',
+      'admin.set.rule_saturday': 'Sábados',
+      'admin.set.rule_sunday': 'Domingos',
+      'admin.set.rule_holiday': 'Feriados',
+      'admin.set.f_rate_1h': '1.ª hora USD',
+      'admin.set.f_threshold': 'Umbral N hrs',
+      'admin.set.f_rate_th': 'Desde N hrs USD',
+      'admin.set.f_flat': 'Tarifa plana USD',
+      'admin.set.chk_advisor': 'Confirmar con asesor',
+      'admin.set.chk_active_fem': 'Activa',
+      'admin.set.save_rate': 'Guardar tarifa',
+      'admin.set.holidays_title': 'Días feriados y bloqueos especiales',
+      'admin.set.holidays_count': '{{count}} registrados',
+      'admin.set.holidays_sub': 'Los domingos permanecen cerrados por defecto. Agrega o elimina feriados nacionales.',
+      'admin.set.f_date': 'Fecha',
+      'admin.set.f_desc': 'Descripción',
+      'admin.set.f_desc_ph': 'Ej. Feriado nacional',
+      'admin.set.add_holiday': 'Agregar feriado',
+      'admin.set.del_holiday_aria': 'Eliminar feriado {{date}}',
+      'admin.set.toast_hours_toggled': 'Horario actualizado ({{status}}).',
+      'admin.set.err_close_after_open': 'La hora de cierre debe ser posterior a la hora de apertura.',
+      'admin.set.toast_hours_saved': 'Horarios de atención guardados y sincronizados en vivo.',
+      'admin.set.toast_config_saved': 'Configuración global guardada y sincronizada en vivo.',
+      'admin.set.toast_social_limit': 'Tope diario de Área Social actualizado a {{limit}} reservas.',
+      'admin.set.toast_eligible_saved': 'Salas elegibles actualizadas en vivo.',
+      'admin.set.toast_rate_saved': 'Tarifa guardada y sincronizada en vivo.',
+      'admin.set.toast_hour_saved': 'Horario de atención guardado en vivo.',
+      'admin.set.toast_holiday_added': 'Feriado agregado en vivo.',
+      'admin.set.toast_holiday_deleted': 'Feriado eliminado en vivo.',
+
       // Modal Términos y Condiciones
       'terms.eyebrow': 'TÉRMINOS Y CONDICIONES',
       'terms.title': 'Términos y Condiciones Generales (Versión 1.1)',
@@ -1138,6 +1555,8 @@
       'footer.terms_link': 'Terms & Conditions',
       'footer.privacy_link': 'Privacy Policy',
       'legal.back_home': '← Back to home',
+      'legal.back_previous': '← Back',
+      'legal.back_booking': '← Back to booking',
       'wa.float_label': 'Chat with us',
       'wa.float_aria': 'Message us on WhatsApp',
       'wa.default_greeting': 'Hello METRO-HUB, I would like information about your workspaces and availability at Paseo Las Mercedes.',
@@ -1326,6 +1745,42 @@
       'gx.work.fixed_desc': 'Assigned workstation with privacy divider, storage pedestal, and Mon–Sat biometric access.',
       'gx.rooms.events_suffix': 'Events',
       'gx.rooms.default_desc': 'Equipped room with display, whiteboard, high-speed Wi-Fi, and A/C.',
+      'gx.stage.lounge_title': 'Lounge & Dining',
+      'gx.stage.lounge_full': 'Lounge & Dining · METRO-HUB Atmosphere',
+      'gx.stage.lounge_desc': 'Wooden tables, booth seating, and warm lighting to take a break, have lunch, or chat.',
+      'gx.stage.colab_suffix': 'Collaboration',
+      'gx.stage.colab_full_suffix': 'Collaboration & Booth',
+      'gx.stage.colab_desc': 'Active collaboration next to the private phone booth.',
+      'gx.stage.community_suffix': 'Community',
+      'gx.stage.community_full_suffix': 'Vibrant Community',
+      'gx.stage.community_desc': 'Real connections and collaborative energy at Paseo Las Mercedes.',
+      'gx.stage.offices_title': 'Executive Offices',
+      'gx.stage.offices_full': 'Turnkey Private Offices · Ready to Move In',
+      'gx.stage.offices_cap': '{{count}} private offices',
+      'gx.stage.offices_desc': 'Enclosed offices ready to operate, with biometric access and included meeting room hours.',
+      'gx.stage.beijing_full_suffix': 'Executive',
+      'gx.stage.beijing_desc': 'Smart TV, soundbar, and whiteboard for executive meetings.',
+      'gx.stage.metro_train_suffix': 'Training',
+      'gx.stage.metro_train_full_suffix': 'Training Setup',
+      'gx.stage.metro_train_desc': 'Modular seating for training sessions, workshops, and conferences.',
+      'gx.stage.metro_ev_full_suffix': 'Events & Masterclasses',
+      'gx.stage.metro_ev_desc': 'Launches, conferences, and live masterclasses.',
+      'home.rooms.purpose_beijing': 'When key decisions call for a private room.',
+      'home.rooms.purpose_londres': 'When your presentation demands design, light, and versatility.',
+      'home.rooms.purpose_tokio': 'When your team gathers to train, ideate, and move forward.',
+      'home.rooms.purpose_berlin': 'When board meetings and workshops set the direction.',
+      'home.rooms.purpose_area_social': 'When your private gathering deserves warmth, design, and style.',
+      'home.rooms.purpose_gran_salon': 'When your conference or corporate event takes center stage.',
+      'carousel.page_aria': 'Page {{current}} of {{total}}',
+      'booking.dp.day_selected_aria': ', selected',
+      'booking.dp.day_full_aria': ', no spots available',
+      'booking.dp.day_closed_aria': ', closed',
+      'booking.dp.day_event_aria': ', private event scheduled in Social Area',
+      'booking.er.occ_tip': 'Booked {{ranges}}',
+      'contact.err_incomplete': 'Please complete all fields before submitting.',
+      'contact.saved_html': 'Message saved successfully for <strong>info@metrohubs.net</strong>.<br>Thank you, {{name}}. We received your inquiry from {{email}}.',
+      'contact.copied': 'Email copied: info@metrohubs.net',
+      'contact.copy_failed': 'Could not copy automatically. Please use info@metrohubs.net.',
 
       // Lightbox
       'lbx.viewer_aria': 'Image viewer',
@@ -2000,8 +2455,11 @@
       'booking.q.label_modality': 'Modality',
       'booking.q.monthly_membership': 'Monthly membership',
       'booking.q.monthly_fee': 'Monthly fee ({{months}} × ${{price}} USD)',
+      'booking.q.extra_daypass_line': 'Extra Day Pass days ({{count}} × ${{price}} · {{months}})',
       'booking.q.included_room_hours': 'Included meeting room hours ({{hours}}h · Beijing or London)',
       'booking.q.included_zero': 'Included ($0.00)',
+      'booking.q.total_usd': 'Total USD',
+      'booking.q.plan_not_found': 'Selected plan was not found.',
 
       // Step 4 — Your Details & Live Validation
       'booking.s4.summary_aria': 'Booking summary',
@@ -2097,6 +2555,382 @@
       'auth.creating': 'Creating account...',
       'auth.signing_in': 'Signing in...',
       'auth.created_confirm_email': 'Account created. Please check your inbox to confirm your email and then sign in.',
+
+      // Client Area: My Bookings, Hour Wallets & Multi-Day Redemption Modal
+      'res.hero_back': '← Back to home',
+      'res.hero_title': 'MY BOOKINGS',
+      'res.auth_title': 'My Bookings & Hour Wallet',
+      'res.auth_sub': 'Sign in or create your METRO-HUB account to view your requests, check your Meeting Room Hour Wallet, and redeem hours instantly.',
+      'res.loading': 'Loading your bookings and Hour Wallet...',
+      'res.lookup_not_found': 'No booking was found with that code and email.',
+      'res.wallets_aria': 'Your hour wallets',
+      'res.wallets_eyebrow': 'YOUR HOUR WALLETS',
+      'res.total_avail': 'Total available: {{count}} {{unit}}',
+      'res.new_booking_btn': '+ New booking',
+      'res.wallet_default_plan': 'METRO-HUB Membership',
+      'res.wallet_valid_until': 'Valid until {{date}}',
+      'res.wallet_avail_of': 'available of {{total}}h',
+      'res.wallet_used': '{{used}}h used',
+      'res.wallet_progress_aria': '{{remaining}} of {{total}} hours available',
+      'res.wallet_valid_in': 'Valid in: {{rooms}}',
+      'res.wallet_redeem_btn': 'Redeem hours →',
+      'res.wallets_empty_title': 'You have no confirmed room hours yet',
+      'res.wallets_empty_desc': 'Once our team confirms your monthly membership, your included meeting room hours will appear here automatically to redeem at $0.',
+      'res.history_aria': 'Booking history',
+      'res.filter_aria': 'Filter bookings',
+      'res.tab_all': 'All',
+      'res.tab_active': 'Active & pending',
+      'res.tab_exchange': 'Room redemptions',
+      'res.tab_finished': 'Completed',
+      'res.status_pendiente': 'Pending',
+      'res.status_confirmada': 'Confirmed',
+      'res.status_cancelada': 'Cancelled',
+      'res.status_rechazada': 'Rejected',
+      'res.type_canje': 'Hour redemption',
+      'res.type_mensual': 'Monthly membership',
+      'res.type_puntual': 'On-demand booking',
+      'res.from_wallet_code': 'Wallet {{code}}',
+      'res.included_wallet': '· Included wallet: {{hours}}h',
+      'res.team_note': 'Team note: {{note}}',
+      'res.canje_included': 'Included in your plan',
+      'res.includes_vat': 'Includes 16% VAT',
+      'res.filter_empty_title': 'No bookings in this category',
+      'res.filter_empty_desc': 'Switch tabs to view the rest of your history.',
+      'res.empty_title': 'You have no bookings yet',
+      'res.empty_desc': 'Explore our workspaces and plans to make your first booking at METRO-HUB.',
+      'res.explore_spaces_btn': 'Explore spaces',
+
+      // Multi-Day Redemption Modal
+      'wallet.pill': 'HOUR WALLET',
+      'wallet.title': 'Book a room with my hours',
+      'wallet.sub': '{{plan}} · {{remaining}} of {{total}} hours available · Valid until {{date}}',
+      'wallet.step1': '1. Choose a room',
+      'wallet.room_cap_beijing': 'Max. {{cap}} people · Executive table',
+      'wallet.room_cap_londres': 'Max. {{cap}} people · Configurable layout',
+      'wallet.step2': '2. Select one or more days',
+      'wallet.step3': '3. Time slots',
+      'wallet.closed': 'Closed',
+      'wallet.loading_slots': 'Checking live availability...',
+      'wallet.closed_sunday': 'Closed on Sundays. Please pick another date.',
+      'wallet.selected_count_one': '{{selected}} of {{remaining}} hour selected',
+      'wallet.selected_count_many': '{{selected}} of {{remaining}} hours selected',
+      'wallet.clear_btn': 'Clear selection',
+      'wallet.confirming': 'Confirming redemption...',
+      'wallet.confirm_btn': 'Confirm redemption ({{count}} {{unit}} · $0.00)',
+      'wallet.err_limit': 'You have reached your wallet limit ({{remaining}} {{unit}}). Uncheck a slot to pick another.',
+      'wallet.avail_unit_one': 'hour available',
+      'wallet.avail_unit_many': 'hours available',
+      'wallet.err_pick_slot': 'Please select at least 1 available time slot on the calendar.',
+      'wallet.success_notice': 'Redemption confirmed! Code {{code}} · {{space}} ({{hours}} {{hourUnit}} across {{days}} {{dayUnit}}) · $0.00 USD.',
+
+      // Private #admin Login Gate
+      'admin.gate.panel_eyebrow': 'ADMIN PANEL',
+      'admin.gate.verifying_title': 'Verifying session...',
+      'admin.gate.verifying_desc': 'Loading access credentials from Supabase.',
+      'admin.gate.login_title': 'Team Sign In',
+      'admin.gate.login_desc': 'Use your unified METRO-HUB administrator or advisor account.',
+      'admin.gate.enter_btn': 'Enter panel',
+      'admin.gate.back_public': '← Back to public site',
+
+      // Admin Panel (#admin) — Topbar, tabs & common
+      'admin.loading_live': 'Loading live data from Supabase...',
+      'admin.topbar.view_public': 'View public site ↗',
+      'admin.topbar.logout': 'Sign out',
+      'admin.subnav.aria': 'Admin sections',
+      'admin.tab.reservations': 'Bookings',
+      'admin.tab.salas': 'Meeting Rooms',
+      'admin.tab.oficinas': 'Private Offices',
+      'admin.tab.compartidas': 'Shared Areas',
+      'admin.tab.plans': 'Plans',
+      'admin.tab.settings': 'Hours & Rates',
+      'admin.common.active': 'Active',
+      'admin.common.inactive': 'Inactive',
+      'admin.common.edit': 'Edit',
+      'admin.common.collapse': 'Collapse',
+      'admin.common.delete': 'Delete',
+      'admin.common.cancel': 'Cancel',
+      'admin.common.close': 'Close',
+      'admin.common.back': 'Back',
+      'admin.common.save_changes': 'Save changes',
+      'admin.common.processing': 'Processing...',
+      'admin.common.close_toast_aria': 'Dismiss notice',
+      'admin.common.new_record': 'New record',
+      'admin.common.available_for_booking': 'Available for booking',
+
+      // Admin Panel — Bookings tab, KPIs, filters, table & modals
+      'admin.res.title': 'Booking management',
+      'admin.res.sub': 'Monitor incoming requests, automatic hour credits, and live operational status.',
+      'admin.res.export_csv': 'Export CSV',
+      'admin.res.manual_btn': '+ Manual booking / Block time',
+      'admin.kpi.pending_label': 'Pending approval',
+      'admin.kpi.pending_meta': 'Requires advisor review',
+      'admin.kpi.confirmed_label': 'Confirmed this month',
+      'admin.kpi.confirmed_meta': '{{count}} confirmed total',
+      'admin.kpi.subtotal_label': 'Subtotal revenue',
+      'admin.kpi.subtotal_meta': 'Taxable base USD',
+      'admin.kpi.vat_label': 'VAT collected (16%)',
+      'admin.kpi.vat_meta': 'Total billed ${{total}}',
+      'admin.res.search_placeholder': 'Search by code, client, email, or space...',
+      'admin.res.filter_status_aria': 'Filter by status',
+      'admin.res.all_statuses': 'All statuses',
+      'admin.res.filter_space_aria': 'Filter by space',
+      'admin.res.all_spaces': 'All spaces',
+      'admin.res.table_aria': 'Bookings table',
+      'admin.res.th_code': 'CODE',
+      'admin.res.th_client': 'CLIENT',
+      'admin.res.th_space': 'SPACE & DATE',
+      'admin.res.th_total': 'TOTAL / HOURS',
+      'admin.res.th_actions': 'ACTIONS',
+      'admin.res.badge_canje': 'Redemption CH',
+      'admin.res.space_fallback': 'Space',
+      'admin.res.redemption_sub': 'Redemption · Included',
+      'admin.res.hours_incl_short': '+{{hours}}h room incl.',
+      'admin.res.sub_short': 'Sub ${{amount}}',
+      'admin.res.btn_confirm': 'Confirm',
+      'admin.res.btn_confirm_credit_title': 'Confirm & credit {{hours}}h',
+      'admin.res.btn_confirm_title': 'Confirm booking',
+      'admin.res.btn_reject': 'Reject',
+      'admin.res.btn_reject_title': 'Reject request',
+      'admin.res.btn_cancel': 'Cancel',
+      'admin.res.btn_cancel_title': 'Cancel confirmed booking',
+      'admin.res.btn_note': 'Note',
+      'admin.res.btn_view': 'View',
+      'admin.res.btn_detail_title': 'View details & internal note',
+      'admin.res.closed_final': 'Closed · Final',
+      'admin.res.cancelled_final': 'Cancelled · Final',
+      'admin.res.empty_filter': 'No bookings match the current filter.',
+
+      // Confirmation, Detail & Manual Booking Modals
+      'admin.confirm.badge': 'FINAL ACTION',
+      'admin.confirm.cancel_title': 'Cancel confirmed booking {{code}}?',
+      'admin.confirm.reject_title': 'Reject request {{code}}?',
+      'admin.confirm.cancel_body': 'The space will be released immediately on the calendar and the booking will be permanently closed.',
+      'admin.confirm.reject_body': 'The space will be released immediately on the calendar. This action is permanent and cannot be confirmed again.',
+      'admin.confirm.wallet_warn': 'Any remaining hours in the associated Hour Wallet will also be deactivated.',
+      'admin.confirm.cancel_note_label': 'Reason / internal note (optional)',
+      'admin.confirm.reject_note_label': 'Internal note (optional)',
+      'admin.confirm.cancel_note_ph': 'E.g. Cancellation requested by client...',
+      'admin.confirm.reject_note_ph': 'E.g. No payment receipt / client withdrew...',
+      'admin.confirm.cancel_btn': 'Yes, cancel booking',
+      'admin.confirm.reject_btn': 'Yes, reject',
+      'admin.detail.close_aria': 'Close details',
+      'admin.detail.status': 'Current status',
+      'admin.detail.type': 'Type',
+      'admin.detail.client': 'Client',
+      'admin.detail.email': 'Email',
+      'admin.detail.phone': 'Phone',
+      'admin.detail.date_period': 'Date / Period',
+      'admin.detail.subtotal': 'Subtotal',
+      'admin.detail.total_vat': 'Total (incl. VAT)',
+      'admin.detail.included_plan': 'Included in plan',
+      'admin.detail.credit_notice_html': 'Confirming will automatically credit <strong>{{hours}} room hours</strong> to the client\'s Hour Wallet.',
+      'admin.detail.note_label': 'Advisor internal note (optional)',
+      'admin.detail.note_ph': 'E.g. Payment verified via Zelle / wire transfer...',
+      'admin.manual.eyebrow': 'MANUAL BOOKING / BLOCK',
+      'admin.manual.title': 'Select what you want to book or block',
+      'admin.manual.desc': 'This opens the booking flow under your staff session to register the booking or time block directly in Supabase.',
+      'admin.manual.hourly_cta': 'Book / block by the hour →',
+      'admin.manual.monthly_cta': 'Book / block monthly →',
+      'admin.manual.offices_title': 'Private Offices',
+      'admin.manual.desks_title': 'Dedicated Desks',
+
+      // CSV & Bookings Toasts
+      'admin.csv.headers': 'Code,Status,Type,Client,Email,Phone,Space,Unit,Start,End,Subtotal USD,VAT USD,Total USD,Note',
+      'admin.toast.csv_exported': 'CSV exported successfully ({{count}} {{unit}}).',
+      'admin.toast.res_word_one': 'booking',
+      'admin.toast.res_word_many': 'bookings',
+      'admin.toast.already_closed_confirm': 'This booking is permanently closed and cannot be confirmed again.',
+      'admin.toast.confirmed_credit': 'Booking confirmed and {{hours}}h credited to Hour Wallet ({{plan}}).',
+      'admin.toast.confirmed_ok': 'Booking confirmed successfully.',
+      'admin.toast.already_closed': 'This booking is already permanently closed.',
+      'admin.toast.only_reject_pending': 'Only pending requests can be rejected.',
+      'admin.toast.only_cancel_confirmed': 'Only confirmed bookings can be cancelled.',
+      'admin.toast.rejected_ok': 'Booking {{code}} rejected. The space is available again.',
+      'admin.toast.cancelled_ok': 'Booking {{code}} cancelled. The space is available again.',
+      'admin.toast.status_updated': 'Booking updated to "{{status}}".',
+      'admin.toast.membership_confirmed': 'Membership {{code}} confirmed: {{hours}} room hours credited to {{email}}.',
+
+      // Visual Photo Manager
+      'admin.photo.title': 'Gallery & cover (Supabase Storage)',
+      'admin.photo.uploading': 'Uploading...',
+      'admin.photo.upload_btn': '+ Upload photos from PC',
+      'admin.photo.grid_aria': 'Gallery & cover selector',
+      'admin.photo.alt': 'Photo {{num}}',
+      'admin.photo.remove_aria': 'Remove photo {{num}}',
+      'admin.photo.current_cover': 'Current cover',
+      'admin.photo.set_cover': 'Set as cover',
+      'admin.photo.empty': 'No photos uploaded yet. Use "+ Upload photos from PC" to add images.',
+      'admin.photo.toast_uploaded': '{{count}} {{unit}} and saved live.',
+      'admin.photo.unit_one': 'photo uploaded',
+      'admin.photo.unit_many': 'photos uploaded',
+      'admin.photo.confirm_remove': 'Remove this photo from this space\'s gallery?',
+      'admin.photo.toast_removed': 'Photo removed and gallery updated live.',
+      'admin.photo.toast_cover_ok': 'Cover updated and synced live.',
+
+      // CRUD Categories / Badges
+      'admin.cat.salas': 'Meeting Rooms',
+      'admin.cat.social': 'Social Area',
+      'admin.cat.eventos': 'Metropolis / Events',
+      'admin.cat.coworking': 'Coworking',
+      'admin.cat.coworking_full': 'Shared Zone / Coworking',
+      'admin.cat.fixed_desk': 'Dedicated Desk',
+      'admin.cat.exec_office': 'Executive Private Office',
+      'admin.cat.new_plan': 'New Plan',
+      'admin.cat.offices': 'Private Offices',
+      'admin.cat.desks': 'Dedicated Desks',
+      'admin.cat.day_social': 'Daily / Social Area',
+      'admin.cat.freelancer': 'Freelancer Membership',
+
+      // Private Offices Tab
+      'admin.off.title': 'Private Offices',
+      'admin.off.sub': 'Edit prices, physical desks, and photos. Saved changes reflect live across the site.',
+      'admin.off.add_btn': '+ Add office',
+      'admin.off.new_title': 'New Private Office',
+      'admin.off.new_sub': 'Create a new private office in Supabase; you can upload local photos right after.',
+      'admin.off.create_btn': 'Create office in Supabase',
+      'admin.off.pill_flex': 'Private Office · Flexible',
+      'admin.off.pill_excl': 'Private Office · Exclusive',
+      'admin.off.sub_flex': 'Dual mode: full office rental or individual dedicated desks',
+      'admin.off.sub_excl': 'Exclusive use · ${{price}}/mo · {{min}}–{{max}} ppl',
+      'admin.off.collapsed_sub': '{{name}} · {{mode}} · ${{price}}/mo · {{min}}–{{max}} ppl',
+      'admin.off.mode_flex': 'Flexible',
+      'admin.off.mode_excl': 'Exclusive use',
+      'admin.off.type_priv': 'Private Office',
+      'admin.off.type_exec4': 'Executive Office (4 ppl)',
+      'admin.off.type_exec68': 'Executive Office (6–8 ppl)',
+      'admin.off.f_name': 'Name',
+      'admin.off.f_name_ph': 'E.g. Office 12',
+      'admin.off.f_id': 'Unique ID (optional)',
+      'admin.off.f_id_ph': 'e.g. office-12',
+      'admin.off.f_price': 'Full office price USD',
+      'admin.off.f_desks': 'Physical desks',
+      'admin.off.f_cap_min': 'Min. capacity',
+      'admin.off.f_cap_max': 'Max. capacity',
+      'admin.off.f_type': 'Office type',
+      'admin.off.f_desc': 'Short description',
+      'admin.off.chk_fixed': 'Allows Dedicated Desk ($200/mo)',
+      'admin.off.chk_team4': 'Allows 4-Person Team Plan ($780/mo)',
+      'admin.off.toast_created': 'Office "{{name}}" created in Supabase.',
+      'admin.off.confirm_delete': 'Permanently delete "{{name}}" from Supabase? This action cannot be undone.',
+      'admin.off.toast_deleted': 'Office "{{name}}" permanently deleted.',
+      'admin.off.toast_saved': 'Office "{{name}}" saved (${{price}}/mo · {{desks}} desks).',
+
+      // Meeting Rooms & Shared Areas Tabs
+      'admin.sp.salas_title': 'Meeting Rooms',
+      'admin.sp.salas_sub': 'Edit capacities, equipment, and photos for executive meeting rooms live.',
+      'admin.sp.comp_title': 'Shared Areas & Events',
+      'admin.sp.comp_sub': 'Manage Social Area, Shared Zone, and Metropolis. Saved changes reflect live across the site.',
+      'admin.sp.add_sala': '+ Add room',
+      'admin.sp.add_area': '+ Add area',
+      'admin.sp.new_sala': 'New Meeting Room',
+      'admin.sp.new_area': 'New Shared / Event Area',
+      'admin.sp.new_sub': 'Will be created in Supabase; you can upload local photos and configure rates right after.',
+      'admin.sp.create_btn': 'Create in Supabase',
+      'admin.sp.f_name_ph_sala': 'E.g. Madrid Room',
+      'admin.sp.f_name_ph_area': 'E.g. Coworking Terrace',
+      'admin.sp.f_id_ph_sala': 'e.g. madrid',
+      'admin.sp.f_id_ph_area': 'e.g. terrace',
+      'admin.sp.f_cap_max_full': 'Max capacity',
+      'admin.sp.f_tables': 'Tables',
+      'admin.sp.f_tables_ph': 'E.g. 1 executive table',
+      'admin.sp.f_chairs': 'Chairs',
+      'admin.sp.f_chairs_ph': 'E.g. 10 chairs',
+      'admin.sp.f_cat': 'Category',
+      'admin.sp.f_equip': 'Equipment (comma-separated)',
+      'admin.sp.chk_wallet': 'Eligible for Hour Wallet',
+      'admin.sp.chk_wallet_full': 'Eligible for Membership Hour Wallet',
+      'admin.sp.chk_published': 'Published & bookable',
+      'admin.sp.collapsed_meta': '{{cat}} · Max. {{max}} ppl{{desks}}{{wallet}}',
+      'admin.sp.meta_desks': ' · {{count}} desks',
+      'admin.sp.meta_desks_phys': ' · {{count}} physical desks',
+      'admin.sp.meta_wallet': ' · Hour Wallet',
+      'admin.sp.meta_wallet_full': ' · Eligible for Hour Wallet',
+      'admin.sp.expanded_meta': 'Max. {{max}} people{{desks}}{{wallet}}',
+      'admin.sp.toast_created': '"{{name}}" created in Supabase.',
+      'admin.sp.toast_deleted': '"{{name}}" permanently deleted.',
+      'admin.sp.toast_saved': 'Space "{{name}}" updated live.',
+
+      // Plans Tab
+      'admin.plan.title': 'Plans & Memberships',
+      'admin.plan.sub': 'Prices are in USD (+16% VAT). Edit benefits, pricing, and included room hours live.',
+      'admin.plan.add_btn': '+ New plan',
+      'admin.plan.new_title': 'Create new plan',
+      'admin.plan.new_sub': 'Fill in the fields to add a commercial plan in Supabase.',
+      'admin.plan.create_btn': 'Create plan in Supabase',
+      'admin.plan.hours_per_mo': '{{hours}}h room/mo',
+      'admin.plan.f_id': 'Unique ID',
+      'admin.plan.f_id_ph': 'e.g. corporate-plan',
+      'admin.plan.f_type': 'Type',
+      'admin.plan.type_day': 'Daily',
+      'admin.plan.type_month': 'Monthly',
+      'admin.plan.f_price': 'Price USD',
+      'admin.plan.f_freq': 'Frequency',
+      'admin.plan.f_space': 'Included space',
+      'admin.plan.f_hours_text': 'Room hours label',
+      'admin.plan.f_hours_num': 'Included hours/mo',
+      'admin.plan.f_badge': 'Badge',
+      'admin.plan.f_benefits': 'Benefits (comma-separated)',
+      'admin.plan.toast_saved': 'Plan "{{name}}" saved and synced live.',
+      'admin.plan.confirm_delete': 'Permanently delete plan "{{name}}" from Supabase? This action cannot be undone.',
+      'admin.plan.toast_deleted': 'Plan "{{name}}" permanently deleted.',
+      'admin.plan.toast_toggle': 'Plan "{{name}}": {{status}}.',
+
+      // Hours & Rates Tab
+      'admin.set.title': 'Hours & Rates',
+      'admin.set.sub': 'Configure operating hours, global rules, space rates, and holidays live.',
+      'admin.set.hours_title': 'Operating hours',
+      'admin.set.weekdays': 'Monday to Friday',
+      'admin.set.saturday': 'Saturday',
+      'admin.set.sunday': 'Sunday',
+      'admin.set.to_sep': 'to',
+      'admin.set.closed': 'Closed',
+      'admin.set.open': 'Open',
+      'admin.set.save_hours': 'Save hours',
+      'admin.set.global_title': 'Global rules & plans',
+      'admin.set.vat_label': 'Active VAT (%)',
+      'admin.set.lock_label': 'Temporary pre-booking hold (hours)',
+      'admin.set.social_limit_label': 'Daily individual Social Area limit',
+      'admin.set.save_config': 'Save settings',
+      'admin.set.eligible_title': 'Hour Wallet eligible rooms',
+      'admin.set.eligible_count': '{{count}} active',
+      'admin.set.eligible_sub': 'Defaults to Beijing Room and London Room only (excludes Tokyo, Berlin, Social Area, and Metropolis).',
+      'admin.set.save_eligible': 'Save eligible rooms',
+      'admin.set.rates_title': 'Rates by space',
+      'admin.set.edit_rates': 'Edit rates',
+      'admin.set.rules_count': '{{count}} daily rate rules configured',
+      'admin.set.rules_count_short': '{{count}} daily rate rules',
+      'admin.set.plans_only_sub': 'Sold via Plans (no hourly rate)',
+      'admin.set.plans_only_note': 'This space is booked via Day Pass and Memberships under the Plans tab.',
+      'admin.set.sunday_hidden_note': 'Sundays are closed under Operating hours. Enable the Sunday switch above to edit Sunday rates here.',
+      'admin.set.rule_weekdays': 'Monday to Friday',
+      'admin.set.rule_saturday': 'Saturdays',
+      'admin.set.rule_sunday': 'Sundays',
+      'admin.set.rule_holiday': 'Holidays',
+      'admin.set.f_rate_1h': '1st hour USD',
+      'admin.set.f_threshold': 'Threshold N hrs',
+      'admin.set.f_rate_th': 'From N hrs USD',
+      'admin.set.f_flat': 'Flat rate USD',
+      'admin.set.chk_advisor': 'Confirm with advisor',
+      'admin.set.chk_active_fem': 'Active',
+      'admin.set.save_rate': 'Save rate',
+      'admin.set.holidays_title': 'Holidays & special closures',
+      'admin.set.holidays_count': '{{count}} registered',
+      'admin.set.holidays_sub': 'Sundays remain closed by default. Add or remove national holidays.',
+      'admin.set.f_date': 'Date',
+      'admin.set.f_desc': 'Description',
+      'admin.set.f_desc_ph': 'E.g. National holiday',
+      'admin.set.add_holiday': 'Add holiday',
+      'admin.set.del_holiday_aria': 'Remove holiday {{date}}',
+      'admin.set.toast_hours_toggled': 'Operating hours updated ({{status}}).',
+      'admin.set.err_close_after_open': 'Closing time must be later than opening time.',
+      'admin.set.toast_hours_saved': 'Operating hours saved and synced live.',
+      'admin.set.toast_config_saved': 'Global settings saved and synced live.',
+      'admin.set.toast_social_limit': 'Social Area daily limit updated to {{limit}} bookings.',
+      'admin.set.toast_eligible_saved': 'Eligible rooms updated live.',
+      'admin.set.toast_rate_saved': 'Rate saved and synced live.',
+      'admin.set.toast_hour_saved': 'Operating hour saved live.',
+      'admin.set.toast_holiday_added': 'Holiday added live.',
+      'admin.set.toast_holiday_deleted': 'Holiday removed live.',
 
       // Terms & Conditions Modal
       'terms.eyebrow': 'TERMS & CONDITIONS',
@@ -2235,29 +3069,41 @@
     'Sonido básico': 'Basic sound system',
     'Climatización': 'Climate control (A/C)',
     'Montaje configurable': 'Configurable layout',
+    'Mobiliario configurable': 'Configurable furniture',
+    '1 mesa y 6 sillas': '1 table & 6 chairs',
+    '1 mesa ejecutiva y 16–17 sillas': '1 executive table & 16–17 chairs',
     'Branding de la empresa': 'Company branding',
     'Branding de la marca': 'Brand signage',
     'Prioridad de reservas': 'Priority booking',
     // Capacidades de mesas y sillas
     '~10 mesas': '~10 tables',
+    '10 mesas': '10 tables',
     '28 sillas y 6 muebles': '28 chairs & 6 lounge seats',
+    '28 sillas y 4 muebles': '28 chairs & 4 lounge seats',
     '6 escritorios fijos': '6 dedicated desks',
     '6 sillas ergonómicas': '6 ergonomic chairs',
     '1 mesa': '1 table',
     '1 mesa grande': '1 boardroom table',
     '6 sillas': '6 chairs',
     '1 a 6 mesas': '1 to 6 tables',
+    '1 a 6 mesas (según montaje)': '1 to 6 tables (by layout)',
     '0 a 4 mesas': '0 to 4 tables',
+    '0 a 4 mesas (según montaje)': '0 to 4 tables (by layout)',
     '12 a 20 sillas': '12 to 20 chairs',
+    '12 a 20 sillas (según montaje)': '12 to 20 chairs (by layout)',
     '10 a 15 sillas': '10 to 15 chairs',
+    '10 a 15 sillas (según montaje)': '10 to 15 chairs (by layout)',
     '16 a 17 sillas': '16 to 17 chairs',
     'Hasta 190 sillas': 'Up to 190 chairs',
+    'Hasta 190 sillas según montaje': 'Up to 190 chairs (by layout)',
     'Según montaje': 'Custom layout',
-    // Beneficios, frecuencias y alcances de planes
+    'Según montaje del evento': 'Custom event layout',
+    // Beneficios, frecuencias y alcances de planes (mock-data + schema.sql + migrations)
     'Acceso puntual por día': 'Single-day flexible access',
     'Área Social (puestos flexibles)': 'Social Area (flexible desks)',
     'No incluye salas (0h sala)': 'Meeting rooms not included (0h)',
     'Acceso a los espacios (Área Social)': 'Workspace access (Social Area)',
+    'Acceso a Área Social': 'Access to Social Area',
     '12 días al mes (Lun–Sáb)': '12 days per month (Mon–Sat)',
     '12 días al mes en Área Social': '12 days per month in Social Area',
     'Wi-Fi e hidratación ilimitada': 'Unlimited Wi-Fi & hydration',
@@ -2265,6 +3111,11 @@
     'Acceso Lunes a Sábado (L–S)': 'Monday to Saturday access (Mon–Sat)',
     'Acceso L–S en Área Social': 'Mon–Sat access in Social Area',
     'Acceso L–S a escritorio fijo compartido': 'Mon–Sat access to dedicated desk in Shared Zone',
+    'Acceso L–S a escritorio fijo en oficina privada': 'Mon–Sat access to dedicated desk in private office',
+    'Acceso L–S a oficina privada cerrada': 'Mon–Sat access to turnkey private office',
+    'Escritorio fijo asignado en espacio compartido': 'Assigned dedicated desk in Shared Zone',
+    'Escritorio fijo en oficina privada': 'Dedicated desk in private office',
+    'Oficina privada cerrada': 'Turnkey private office',
     'Zona Compartida con Escritorios Fijos': 'Shared Zone with Dedicated Desks',
     'Zona Compartida con Escritorios Fijos (hasta 6)': 'Shared Zone with Dedicated Desks (up to 6)',
     'Oficina 10 u Oficina 11 (escritorio fijo)': 'Office 10 or Office 11 (dedicated desk)',
@@ -2274,8 +3125,22 @@
     'Uso exclusivo de oficina privada (L–S)': 'Exclusive use of private office (Mon–Sat)',
     '4 personas · Lunes a Sábado (L–S)': '4 people · Monday to Saturday (Mon–Sat)',
     '4 escritorios fijos en Oficina 10 u 11 (L–S)': '4 dedicated desks in Office 10 or 11 (Mon–Sat)',
+    '6 personas · Lunes a Sábado (L–S)': '6 people · Monday to Saturday (Mon–Sat)',
     'Hasta 6 personas · Lunes a Sábado (L–S)': 'Up to 6 people · Monday to Saturday (Mon–Sat)',
-    'Hasta 6 escritorios fijos en Zona Compartida (L–S)': 'Up to 6 dedicated desks in Shared Zone (Mon–Sat)'
+    'Hasta 6 escritorios fijos en Zona Compartida (L–S)': 'Up to 6 dedicated desks in Shared Zone (Mon–Sat)',
+    'Escritorios fijos compartidos en oficina privada (4 personas)': 'Shared dedicated desks in private office (4 people)',
+    'Escritorios fijos compartidos en oficina privada (4 personas L–S)': 'Shared dedicated desks in private office (4 people, Mon–Sat)',
+    'Escritorios fijos compartidos en un mismo espacio (6 personas)': 'Shared dedicated desks in Shared Zone (6 people)',
+    'Escritorios fijos compartidos en un mismo espacio (6 personas L–S)': 'Shared dedicated desks in Shared Zone (6 people, Mon–Sat)',
+    // Badges de planes
+    'Alquiler puntual': 'On-demand rental',
+    'Recomendado': 'Recommended',
+    'Oficinas 10 y 11': 'Offices 10 & 11',
+    'Corporativo': 'Corporate',
+    'Equipos · Of. 10 y 11': 'Teams · Off. 10 & 11',
+    'Equipos · Zona Compartida': 'Teams · Shared Zone',
+    'Nueva modalidad': 'New option',
+    'Equipos': 'Teams'
   };
 
   const CATEGORY_MAP_EN = {
@@ -2327,30 +3192,88 @@
   };
 
   const DB_TEXT_EXACT_EN = {
-    // Descripciones de espacios (mock-data / Supabase)
+    // Descripciones de espacios (mock-data / schema.sql / migrations)
     'Espacio versátil para coworking individual (Day Pass y Freelancers) o alquiler privado por horas para eventos de hasta 25 personas.':
       'Versatile venue for individual coworking (Day Pass & Freelancers) or private hourly event rentals for up to 25 guests.',
+    'Puestos flexibles para trabajo o estudio con Wi-Fi ilimitado, hidratación ilimitada y cabina telefónica privada mediante Day Pass o membresías.':
+      'Flexible hot desks for work or study with unlimited Wi-Fi, unlimited hydration, and a private phone booth via Day Pass or memberships.',
     'Zona compartida con 6 escritorios fijos dedicados, disponible por escritorio individual ($180/mes) o Plan Equipo hasta 6 personas ($850/mes).':
       'Shared zone with 6 dedicated desks, available per individual desk ($180/mo) or Team Plan for up to 6 people ($850/mo).',
+    'Zona compartida con 6 escritorios fijos dedicados, ideal para alquiler individual ($180/escritorio/mes) o Plan Equipo hasta 6 personas ($850/mes).':
+      'Shared zone with 6 dedicated desks, ideal for individual desk rental ($180/desk/mo) or Team Plan for up to 6 people ($850/mo).',
+    'Sala privada para reuniones ejecutivas, entrevistas y asesorías de hasta 6 personas.':
+      'Private room for executive meetings, interviews, and consultations of up to 6 people.',
     'Sala privada para reuniones ejecutivas, entrevistas y asesorías de hasta 6 personas. Elegible para Bolsa de Horas.':
       'Private room for executive meetings, interviews, and consultations of up to 6 people. Eligible for Hour Wallet.',
+    'Sala ejecutiva configurable para reuniones y presentaciones de hasta 15 personas.':
+      'Configurable executive room for meetings and presentations of up to 15 people.',
     'Sala ejecutiva configurable para reuniones y presentaciones de hasta 15 personas. Elegible para Bolsa de Horas.':
       'Configurable executive room for meetings and presentations of up to 15 people. Eligible for Hour Wallet.',
     'Sala flexible para capacitaciones, reuniones híbridas y dinámicas de equipo.':
       'Flexible room for training sessions, hybrid meetings, and team workshops.',
     'Sala ejecutiva amplia y configurable para talleres y reuniones de hasta 15 personas.':
       'Spacious, configurable executive room for workshops and board meetings of up to 15 people.',
+    'Espacio versátil para reuniones de equipo, presentaciones y talleres hasta 10 personas.':
+      'Versatile room for team meetings, presentations, and workshops for up to 10 people.',
+    'Sala de juntas moderna equipada para sesiones de trabajo colaborativo de hasta 12 personas.':
+      'Modern boardroom equipped for collaborative work sessions of up to 12 people.',
+    'Sala corporativa de gran capacidad ideal para directorios, entrenamientos y lanzamientos.':
+      'Large-capacity corporate room ideal for board meetings, training, and product launches.',
     'Salón versátil para formaciones, conferencias y eventos corporativos con tarifas por aforo (hasta 25, hasta 30 o hasta 190 personas).':
       'Versatile grand hall for training, conferences, and corporate events with tiered capacity rates (up to 25, up to 30, or up to 190 guests).',
-    // Descripciones de oficinas
+    'Espacio corporativo multifuncional ideal para conferencias, talleres, eventos empresariales y lanzamientos.':
+      'Multifunctional corporate venue ideal for conferences, workshops, corporate events, and launches.',
+    'Estaciones de trabajo permanentes en nuestra zona compartida con ambiente enfocado y conectividad garantizada.':
+      'Permanent workstations in our Shared Zone with a focused environment and reliable connectivity.',
+    'Espacio abierto y luminoso para trabajo diario, networking, reuniones informales y eventos corporativos.':
+      'Bright, open space for daily work, networking, informal meetings, and corporate events.',
+    'Recepción y Áreas de Bienvenida': 'Reception & Welcome Areas',
+    // Descripciones de oficinas (mock-data / schema.sql / migrations)
     'Oficina privada cerrada de alquiler completo con acceso L–S, 50 impresiones, 10h de sala y branding.':
       'Turnkey exclusive private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.',
+    'Oficina privada cerrada con acceso L–S, 50 impresiones, 10h de sala y branding.':
+      'Turnkey private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.',
     'Oficina privada amplia de alquiler completo con acceso L–S, 50 impresiones, 10h de sala y branding.':
       'Spacious exclusive private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.',
     'Oficina privada corporativa principal de alquiler completo con acceso L–S, 50 impresiones, 10h de sala y branding.':
       'Flagship corporate private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.',
     'Oficina privada versátil (4 escritorios): disponible como Oficina Completa ($850), Plan Equipo 4p ($780) o Escritorio Fijo individual ($200).':
       'Versatile private office (4 desks): available as Full Office ($850), 4-Person Team Plan ($780), or individual Dedicated Desk ($200).',
+    'Escritorio fijo asignado con división y archivador en zona compartida.':
+      'Assigned dedicated desk with privacy divider and locker in the Shared Zone.',
+    // Descripciones de planes (schema.sql / migrations)
+    'Acceso puntual por día en Área Social con Wi-Fi ilimitado, acceso a los espacios, hidratación ilimitada y cabina telefónica privada (0h sala).':
+      'Single-day flexible access to the Social Area with unlimited Wi-Fi, workspace access, unlimited hydration, and a private phone booth (0h meeting rooms).',
+    'Acceso puntual por día en Área Social con Wi-Fi ilimitado, hidratación ilimitada y cabina telefónica privada (0h sala).':
+      'Single-day flexible access to the Social Area with unlimited Wi-Fi, unlimited hydration, and a private phone booth (0h meeting rooms).',
+    '12 días al mes en Área Social, Wi-Fi ilimitado, hidratación ilimitada, 1h de sala (Beijing/Londres), cabina telefónica privada y acceso biométrico.':
+      '12 days/month in the Social Area, unlimited Wi-Fi & hydration, 1h meeting room (Beijing/London), private phone booth, and biometric access.',
+    '12 días al mes en Área Social, Wi-Fi, hidratación, 1h de sala, cabina telefónica privada y acceso biométrico.':
+      '12 days/month in the Social Area, Wi-Fi, hydration, 1h meeting room, private phone booth, and biometric access.',
+    'Acceso L–S en Área Social, Wi-Fi ilimitado, hidratación ilimitada, 4h de sala (Beijing/Londres), 20 impresiones, cabina telefónica privada y acceso biométrico.':
+      'Mon–Sat access in the Social Area, unlimited Wi-Fi & hydration, 4h meeting room (Beijing/London), 20 prints, private phone booth, and biometric access.',
+    'Acceso L–S en Área Social, Wi-Fi, hidratación, 4h de sala, 20 impresiones, cabina telefónica privada y acceso biométrico.':
+      'Mon–Sat access in the Social Area, Wi-Fi, hydration, 4h meeting room, 20 prints, private phone booth, and biometric access.',
+    '$180 por escritorio/mes + IVA. Acceso L–S, Wi-Fi ilimitado, hidratación ilimitada, 4h de sala/mes (Beijing/Londres) y huella biométrica.':
+      '$180 per desk/month + VAT. Mon–Sat access, unlimited Wi-Fi & hydration, 4h meeting room/mo (Beijing/London), and biometric fingerprint entry.',
+    'Acceso L–S a escritorio fijo en espacio compartido, Wi-Fi, hidratación, 4h de sala y acceso con huella biométrica.':
+      'Mon–Sat access to a dedicated desk in the Shared Zone, Wi-Fi, hydration, 4h meeting room, and biometric fingerprint access.',
+    '$200 por escritorio/mes + IVA. Válido únicamente para Oficinas 10 y 11. Acceso L–S, Wi-Fi, hidratación, 30 impresiones/mes, 8h de sala/mes y huella biométrica.':
+      '$200 per desk/month + VAT. Valid exclusively for Offices 10 and 11. Mon–Sat access, Wi-Fi, hydration, 30 prints/mo, 8h meeting room/mo, and biometric access.',
+    'Acceso L–S a escritorio fijo en oficina privada, Wi-Fi, hidratación, 30 impresiones, 8h de sala y acceso con huella biométrica.':
+      'Mon–Sat access to a dedicated desk in a private office, Wi-Fi, hydration, 30 prints, 8h meeting room, and biometric fingerprint access.',
+    'Desde $550/mes + IVA según oficina. Acceso L–S, Wi-Fi, hidratación, 50 impresiones/mes, 10h de sala/mes (Beijing/Londres), huella biométrica y branding de la empresa.':
+      'From $550/mo + VAT depending on office. Mon–Sat access, Wi-Fi, hydration, 50 prints/mo, 10h meeting room/mo (Beijing/London), biometric entry, and company branding.',
+    'Desde $550/mes + IVA. Acceso L–S, Wi-Fi, hidratación, 50 impresiones, 10h de sala abonadas en Bolsa de Horas, acceso biométrico y branding de la empresa.':
+      'From $550/mo + VAT. Mon–Sat access, Wi-Fi, hydration, 50 prints, 10h meeting room credited to Hour Wallet, biometric access, and company branding.',
+    'Válido únicamente para Oficinas 10 y 11 (reserva los 4 escritorios). Acceso 4 personas L–S, 7h de sala/mes, branding de la marca, prioridad de reservas, Wi-Fi, hidratación y biométrico.':
+      'Valid exclusively for Offices 10 and 11 (reserves all 4 desks). Mon–Sat access for 4 people, 7h meeting room/mo, brand signage, priority booking, Wi-Fi, hydration, and biometric entry.',
+    'Escritorios fijos compartidos en oficina privada para 4 personas L–S, 7h de sala, branding, prioridad de reservas, Wi-Fi, hidratación y acceso biométrico.':
+      'Shared dedicated desks in a private office for 4 people (Mon–Sat), 7h meeting room, branding, priority booking, Wi-Fi, hydration, and biometric access.',
+    'Escritorios fijos compartidos en la zona compartida (hasta 6 personas) L–S, 9h de sala/mes, branding de la marca, prioridad de reservas, Wi-Fi, hidratación y biométrico.':
+      'Shared dedicated desks in the Shared Zone (up to 6 people, Mon–Sat), 9h meeting room/mo, brand signage, priority booking, Wi-Fi, hydration, and biometric entry.',
+    'Escritorios fijos compartidos en un mismo espacio para 6 personas L–S, 9h de sala, branding, prioridad de reservas, Wi-Fi, hidratación y acceso biométrico.':
+      'Shared dedicated desks in one space for 6 people (Mon–Sat), 9h meeting room, branding, priority booking, Wi-Fi, hydration, and biometric access.',
     // Aforos Metrópolis
     'Hasta 25 personas': 'Up to 25 people',
     'Hasta 25 pers.': 'Up to 25 ppl',
@@ -2381,6 +3304,24 @@
     'No tienes permisos para realizar esta acción. Inicia sesión con una cuenta autorizada.':
       'You do not have permission to perform this action. Please sign in with an authorized account.'
   };
+
+  function normalizeDbKey(rawText) {
+    return String(rawText == null ? '' : rawText)
+      .replace(/\*?\s*Nuestros precios no incluyen IVA \(16%\)\s*\*?/gi, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[—–]/g, '–')
+      .trim()
+      .replace(/\.+$/, '');
+  }
+
+  const DB_TEXT_NORM_EN = Object.create(null);
+  Object.entries(DB_TEXT_EXACT_EN).forEach(([k, v]) => {
+    DB_TEXT_NORM_EN[normalizeDbKey(k).toLowerCase()] = v;
+  });
+  Object.entries(AMENITY_EXACT_EN).forEach(([k, v]) => {
+    const nk = normalizeDbKey(k).toLowerCase();
+    if (!DB_TEXT_NORM_EN[nk]) DB_TEXT_NORM_EN[nk] = v;
+  });
 
   // =========================================================================
   // ESTADO Y NÚCLEO DE INTERNACIONALIZACIÓN
@@ -2652,6 +3593,18 @@
         .replace(/\by\b/g, '&');
       return `${m[1]}h meeting room/mo (${rooms})`;
     }
+    if ((m = str.match(/^(\d+)h\s+de\s+sala\s+abonadas?\s+al\s+mes(?:\s*\(([^)]+)\))?$/i))) {
+      if (m[2]) {
+        const rooms = m[2]
+          .replace(/Sala\s+Beijing/gi, 'Beijing Room')
+          .replace(/Sala\s+Londres/gi, 'London Room')
+          .replace(/Londres/gi, 'London')
+          .replace(/\bo\b/g, 'or')
+          .replace(/\by\b/g, '&');
+        return `${m[1]}h meeting room credited/mo (${rooms})`;
+      }
+      return `${m[1]}h meeting room credited/mo`;
+    }
     if ((m = str.match(/^Hasta\s+(\d+)h\s+de\s+sala(?:\/mes)?$/i))) {
       return `Up to ${m[1]}h room/mo`;
     }
@@ -2661,18 +3614,24 @@
     if ((m = str.match(/^Hasta\s+(\d+)\s+impresiones$/i))) {
       return `Up to ${m[1]} prints`;
     }
-    if ((m = str.match(/^(\d+)\s+a\s+(\d+)\s+mesas$/i))) {
-      return `${m[1]} to ${m[2]} tables`;
+    if ((m = str.match(/^(\d+)\s+a\s+(\d+)\s+mesas(?:\s*\(seg[uú]n\s+montaje\))?$/i))) {
+      const byLayout = /seg[uú]n\s+montaje/i.test(str) ? ' (by layout)' : '';
+      return `${m[1]} to ${m[2]} tables${byLayout}`;
     }
     if ((m = str.match(/^~?(\d+)\s+mesas?$/i))) {
       const tilde = str.startsWith('~') ? '~' : '';
       return `${tilde}${m[1]} ${Number(m[1]) === 1 ? 'table' : 'tables'}`;
     }
-    if ((m = str.match(/^(\d+)\s+a\s+(\d+)\s+sillas$/i))) {
-      return `${m[1]} to ${m[2]} chairs`;
+    if ((m = str.match(/^(\d+)\s+a\s+(\d+)\s+sillas(?:\s*\(seg[uú]n\s+montaje\))?$/i))) {
+      const byLayout = /seg[uú]n\s+montaje/i.test(str) ? ' (by layout)' : '';
+      return `${m[1]} to ${m[2]} chairs${byLayout}`;
     }
-    if ((m = str.match(/^Hasta\s+(\d+)\s+sillas$/i))) {
-      return `Up to ${m[1]} chairs`;
+    if ((m = str.match(/^(\d+)\s+sillas\s+y\s+(\d+)\s+muebles$/i))) {
+      return `${m[1]} chairs & ${m[2]} lounge seats`;
+    }
+    if ((m = str.match(/^Hasta\s+(\d+)\s+sillas(?:\s+seg[uú]n\s+montaje)?$/i))) {
+      const byLayout = /seg[uú]n\s+montaje/i.test(str) ? ' (by layout)' : '';
+      return `Up to ${m[1]} chairs${byLayout}`;
     }
     if ((m = str.match(/^(\d+)\s+sillas(?:\s+ergon[oó]micas)?$/i))) {
       const ergo = /ergon[oó]micas/i.test(str) ? ' ergonomic' : '';
@@ -2719,41 +3678,207 @@
     if (!str || !isEn()) return str;
     if (DB_TEXT_EXACT_EN[str]) return DB_TEXT_EXACT_EN[str];
 
+    const norm = normalizeDbKey(str);
+    const normLower = norm.toLowerCase();
+    if (DB_TEXT_NORM_EN[normLower]) return DB_TEXT_NORM_EN[normLower];
+
     // Oferta por umbral generada por db.calculateReservationQuote:
     // "Con 2 h o más, la hora baja a $10 (Ahorras $10.00)"
     let m;
-    if ((m = str.match(/^Con\s+(\d+)\s*h\s+o\s+m[aá]s,\s+la\s+hora\s+baja\s+a\s+\$([\d.]+)\s*\(Ahorras\s+\$([\d.]+)\)$/i))) {
+    if ((m = norm.match(/^Con\s+(\d+)\s*h\s+o\s+m[aá]s,\s+la\s+hora\s+baja\s+a\s+\$([\d.]+)\s*\(Ahorras\s+\$([\d.]+)\)$/i))) {
       return `With ${m[1]}h+, hourly rate drops to $${m[2]} (Save $${m[3]})`;
     }
     // Error de subida desde db.js
-    if ((m = str.match(/^Error\s+subiendo\s+"([^"]+)":\s*(.+)$/i))) {
+    if ((m = norm.match(/^Error\s+subiendo\s+"([^"]+)":\s*(.+)$/i))) {
       return `Error uploading "${m[1]}": ${translateDbText(m[2])}`;
     }
     // Aforos dinámicos "Hasta X personas" / "Hasta X pers." / "Máx. X pers."
-    if ((m = str.match(/^Hasta\s+(\d+)\s+personas$/i))) {
+    if ((m = norm.match(/^Hasta\s+(\d+)\s+personas$/i))) {
       return `Up to ${m[1]} people`;
     }
-    if ((m = str.match(/^Hasta\s+(\d+)\s+pers\.?$/i))) {
+    if ((m = norm.match(/^Hasta\s+(\d+)\s+pers\.?$/i))) {
       return `Up to ${m[1]} ppl`;
     }
-    if ((m = str.match(/^M[aá]x\.?\s+(\d+)\s+pers\.?$/i))) {
+    if ((m = norm.match(/^M[aá]x\.?\s+(\d+)\s+pers\.?$/i))) {
       return `Max. ${m[1]} ppl`;
     }
-    if ((m = str.match(/^(\d+)\s+a\s+(\d+)\s+pers\.?$/i))) {
+    if ((m = norm.match(/^(\d+)\s+a\s+(\d+)\s+pers\.?$/i))) {
       return `${m[1]} to ${m[2]} ppl`;
     }
     // Descripciones dinámicas de oficinas
-    if ((m = str.match(/^Oficina\s+privada\s+cerrada\s+para\s+(\d+)\s+a\s+(\d+)\s+personas\.?$/i))) {
+    if ((m = norm.match(/^Oficina\s+privada\s+cerrada\s+para\s+(\d+)\s+a\s+(\d+)\s+personas$/i))) {
       return `Turnkey private office for ${m[1]} to ${m[2]} people.`;
     }
-    if ((m = str.match(/^Oficina\s+privada\s+cerrada\s+para\s+(\d+)\s+personas\.?$/i))) {
+    if ((m = norm.match(/^Oficina\s+privada\s+cerrada\s+para\s+(\d+)\s+personas?$/i))) {
       return `Turnkey private office for ${m[1]} ${Number(m[1]) === 1 ? 'person' : 'people'}.`;
     }
-    if ((m = str.match(/^Oficina\s+privada\s+ejecutiva\s+para\s+equipo\s+de\s+(\d+)(?:\s+a\s+|–)(\d+)\s+personas\.?$/i))) {
+    if ((m = norm.match(/^Oficina\s+privada\s+ejecutiva\s+para\s+equipo\s+de\s+(\d+)(?:\s+a\s+|–)(\d+)\s+personas$/i))) {
       return `Executive private office for a team of ${m[1]} to ${m[2]} people.`;
     }
 
-    return AMENITY_EXACT_EN[str] || str;
+    return AMENITY_EXACT_EN[str] || translateAmenity(str);
+  }
+
+  function resolveCanonicalSpaceKey(spaceOrId) {
+    if (!spaceOrId) return '';
+    const isObj = typeof spaceOrId === 'object';
+    const candidates = isObj
+      ? [spaceOrId.id, spaceOrId.slug, spaceOrId.nombre, spaceOrId.name]
+      : [spaceOrId];
+    for (const raw of candidates) {
+      const k = String(raw || '').trim().toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (!k) continue;
+      if (k === 'beijing' || k === 'sala-beijing' || k === 'sala beijing') return 'beijing';
+      if (k === 'londres' || k === 'sala-londres' || k === 'sala londres') return 'londres';
+      if (k === 'tokio' || k === 'sala-tokio' || k === 'sala tokio') return 'tokio';
+      if (k === 'berlin' || k === 'sala-berlin' || k === 'sala berlin') return 'berlin';
+      if (k === 'area-social' || k === 'area social') return 'area-social';
+      if (k === 'espacio-compartido' || k === 'zona-compartida-escritorios-fijos' || k.includes('zona compartida')) return 'espacio-compartido';
+      if (k === 'gran-salon' || k === 'gran-salon-metropolis' || k.includes('metropolis')) return 'gran-salon';
+    }
+    return '';
+  }
+
+  function translateSpaceDescription(spaceOrId, fallbackRaw = '') {
+    const isObj = spaceOrId && typeof spaceOrId === 'object';
+    const raw = String((isObj ? (spaceOrId.descripcion || spaceOrId.description) : '') || fallbackRaw || '').trim();
+    if (!isEn()) return raw;
+
+    const canonical = resolveCanonicalSpaceKey(spaceOrId);
+    const maxCap = isObj ? Number(spaceOrId.capacidad_max || spaceOrId.cap_maxima || 0) : 0;
+    const desks = isObj ? Number(spaceOrId.total_desks || 0) : 0;
+    const eligible = isObj ? Boolean(spaceOrId.elegible_bolsa_horas) : false;
+
+    if (canonical) {
+      const looksSpanish = !raw || /[áéíóúñ]|^Sala\b|^Sal[oó]n\b|^Espacio\b|^Zona\b|^Puestos\b/i.test(raw);
+      if (looksSpanish) {
+        if (canonical === 'beijing') {
+          return `Private room for executive meetings, interviews, and consultations of up to ${maxCap || 6} people.${eligible ? ' Eligible for Hour Wallet.' : ''}`;
+        }
+        if (canonical === 'londres') {
+          return `Configurable executive room for meetings and presentations of up to ${maxCap || 15} people.${eligible ? ' Eligible for Hour Wallet.' : ''}`;
+        }
+        if (canonical === 'tokio') {
+          return 'Flexible room for training sessions, hybrid meetings, and team workshops.';
+        }
+        if (canonical === 'berlin') {
+          return `Spacious, configurable executive room for workshops and board meetings of up to ${maxCap || 15} people.`;
+        }
+        if (canonical === 'area-social') {
+          return `Versatile venue for individual coworking (Day Pass & Freelancers) or private hourly event rentals for up to ${maxCap || 25} guests.`;
+        }
+        if (canonical === 'espacio-compartido') {
+          const dCount = desks || 6;
+          return `Shared zone with ${dCount} dedicated desks, available per individual desk ($180/mo) or Team Plan for up to ${dCount} people ($850/mo).`;
+        }
+        if (canonical === 'gran-salon') {
+          return `Versatile grand hall for training, conferences, and corporate events with tiered capacity rates (up to 25, up to 30, or up to ${maxCap || 190} guests).`;
+        }
+      }
+    }
+
+    return translateDbText(raw);
+  }
+
+  function translateSpaceSubtitle(spaceOrId) {
+    const canonical = resolveCanonicalSpaceKey(spaceOrId);
+    const keyMap = {
+      beijing: 'home.rooms.purpose_beijing',
+      londres: 'home.rooms.purpose_londres',
+      tokio: 'home.rooms.purpose_tokio',
+      berlin: 'home.rooms.purpose_berlin',
+      'area-social': 'home.rooms.purpose_area_social',
+      'gran-salon': 'home.rooms.purpose_gran_salon'
+    };
+    return keyMap[canonical] ? t(keyMap[canonical]) : '';
+  }
+
+  function translateUnitDescription(unit) {
+    if (!unit) return '';
+    const raw = String(unit.descripcion || unit.description || '').trim();
+    const minCap = Math.max(Number(unit.capacidad_min) || 1, 1);
+    const maxCap = Math.max(Number(unit.capacidad_max) || minCap, minCap);
+    const rangePhrase = minCap === maxCap
+      ? (maxCap === 1 ? t('offices.cap_one') : t('offices.cap_single', { n: maxCap }))
+      : t('offices.cap_range', { min: minCap, max: maxCap });
+
+    if (!raw || /^Oficina privada cerrada para \d+(?: a \d+)? personas\.?$/i.test(raw)) {
+      return t('offices.desc_closed', { range: rangePhrase });
+    }
+    if (/^Oficina privada ejecutiva para equipo de \d+(?: a \d+|–\d+)? personas\.?$/i.test(raw)) {
+      return t('offices.desc_exec', { range: rangePhrase });
+    }
+    if (!isEn()) return raw;
+
+    const uid = String(unit.id || '').trim().toLowerCase();
+    const looksSpanish = /[áéíóúñ]|^Oficina\b|^Escritorio\b/i.test(raw);
+    if (looksSpanish) {
+      if (unit.supports_fixed_desk || uid === 'oficina-privada-3' || uid === 'oficina-privada-4' || uid === 'oficina-10' || uid === 'oficina-11') {
+        const desks = Number(unit.total_desks || 4);
+        const price = Number(unit.monthly_price || 850);
+        return `Versatile private office (${desks} desks): available as Full Office ($${price}), 4-Person Team Plan ($780), or individual Dedicated Desk ($200).`;
+      }
+      if (uid === 'oficina-privada-2' || uid === 'oficina-5') {
+        return 'Spacious exclusive private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.';
+      }
+      if (uid === 'oficina-1') {
+        return 'Flagship corporate private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.';
+      }
+      if (uid === 'oficina-privada-1' || uid === 'oficina-4' || uid === 'oficina-hong-kong') {
+        return 'Turnkey exclusive private office with Mon–Sat access, 50 prints, 10h meeting room credits, and branding.';
+      }
+    }
+    return translateDbText(raw);
+  }
+
+  function translatePlanDescription(plan) {
+    if (!plan) return '';
+    const raw = String(plan.descripcion || plan.description || '').trim();
+    if (!isEn()) return raw;
+
+    const pid = String(plan.id || '').trim().toLowerCase();
+    const byId = {
+      daypass: 'Single-day flexible access to the Social Area with unlimited Wi-Fi, hydration, and a private phone booth (0h meeting rooms).',
+      'freelancer-flex': '12 days/month in the Social Area, unlimited Wi-Fi & hydration, 1h meeting room/mo (Beijing/London), private phone booth, and biometric access.',
+      'freelancer-pro': 'Mon–Sat access in the Social Area, unlimited Wi-Fi & hydration, 4h meeting room/mo (Beijing/London), 20 prints/mo, private phone booth, and biometric access.',
+      'espacio-compartido-fijo': '$180 per desk/month + VAT. Mon–Sat access to a dedicated desk in the Shared Zone, unlimited Wi-Fi & hydration, 4h meeting room/mo (Beijing/London), and biometric entry.',
+      'escritorio-fijo-oficina-privada': '$200 per desk/month + VAT. Valid for Offices 10 and 11. Mon–Sat access, unlimited Wi-Fi & hydration, 30 prints/mo, 8h meeting room/mo, and biometric entry.',
+      'oficinas-privadas': 'From $550/mo + VAT depending on office. Mon–Sat access, unlimited Wi-Fi & hydration, 50 prints/mo, 10h meeting room/mo (Beijing/London), biometric entry, and company branding.',
+      'equipo-metrohub-4': 'Valid for Offices 10 and 11 (reserves all 4 desks). Mon–Sat access for 4 people, 7h meeting room/mo, brand signage, priority booking, Wi-Fi, hydration, and biometric entry.',
+      'equipo-metrohub-6': 'Shared dedicated desks in the Shared Zone (up to 6 people, Mon–Sat), 9h meeting room/mo, brand signage, priority booking, Wi-Fi, hydration, and biometric entry.'
+    };
+    if (byId[pid] && (!raw || /[áéíóúñ]|Acceso|Escritorio|Válido|Desde|\bmes\b/i.test(raw))) {
+      return byId[pid];
+    }
+    const translated = translateDbText(raw);
+    if (translated !== raw) return translated;
+    const parts = [plan.frecuencia, plan.espacio, plan.horas_sala].filter(Boolean).map(translateAmenity);
+    return parts.length ? `${parts.join('. ')}.` : raw;
+  }
+
+  function translatePlanBenefit(text) {
+    return translateAmenity(text);
+  }
+
+  function translateGalleryCaption(item) {
+    if (!item || typeof item !== 'object') return item;
+    if (!isEn()) return item;
+    const navId = item.navId || item.bookingSpaceId || '';
+    const desc = item.spaceObj
+      ? translateSpaceDescription(item.spaceObj, item.description)
+      : (item.unitObj
+        ? translateUnitDescription(item.unitObj)
+        : (navId && resolveCanonicalSpaceKey(navId)
+          ? translateSpaceDescription({ id: navId, descripcion: item.description }, item.description)
+          : translateDbText(item.description || '')));
+    return Object.assign({}, item, {
+      title: item.title ? translatePlanName(translateSpaceName(item.title, navId)) : '',
+      spaceName: item.spaceName ? translatePlanName(translateSpaceName(item.spaceName, navId)) : '',
+      description: desc,
+      capacity: item.capacity ? translateDbText(item.capacity) : '',
+      categoryLabel: item.categoryLabel ? translateCategory(item.categoryLabel) : (item.category ? translateCategory(item.category) : '')
+    });
   }
 
   // Inicializar traducciones estáticas apenas el DOM esté listo
@@ -2787,11 +3912,17 @@
     syncLangSwitchers,
     renderLangSwitcherHtml,
     translateSpaceName,
+    translateSpaceDescription,
+    translateSpaceSubtitle,
+    translateUnitDescription,
     translatePlanName,
+    translatePlanDescription,
+    translatePlanBenefit,
     translateAmenity,
     translateCategory,
     translateStatus,
-    translateDbText
+    translateDbText,
+    translateGalleryCaption
   };
 
   window.METROHUB_I18N = api;

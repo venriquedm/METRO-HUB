@@ -11,11 +11,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const t = (key, vars) => (i18n ? i18n.t(key, vars) : key);
   const isEn = () => Boolean(i18n && i18n.isEn());
   const trSpace = (spaceOrName, id) => (i18n ? i18n.translateSpaceName(spaceOrName, id) : String((spaceOrName && spaceOrName.nombre) || spaceOrName || ''));
+  const trSpaceDesc = (spaceOrId, fallbackRaw = '') => (i18n ? i18n.translateSpaceDescription(spaceOrId, fallbackRaw) : String((spaceOrId && spaceOrId.descripcion) || fallbackRaw || ''));
+  const trSpaceSub = (spaceOrId) => (i18n ? i18n.translateSpaceSubtitle(spaceOrId) : '');
+  const trUnitDesc = (unit) => (i18n ? i18n.translateUnitDescription(unit) : String((unit && unit.descripcion) || ''));
   const trPlan = (planOrName, id) => (i18n ? i18n.translatePlanName(planOrName, id) : String((planOrName && planOrName.nombre) || planOrName || ''));
+  const trPlanDesc = (plan) => (i18n ? i18n.translatePlanDescription(plan) : String((plan && plan.descripcion) || ''));
+  const trPlanBenefit = (text) => (i18n ? i18n.translatePlanBenefit(text) : String(text == null ? '' : text));
   const trAmenity = (text) => (i18n ? i18n.translateAmenity(text) : String(text == null ? '' : text));
   const trCat = (text) => (i18n ? i18n.translateCategory(text) : String(text == null ? '' : text));
   const trStatus = (status) => (i18n ? i18n.translateStatus(status) : String(status == null ? '' : status));
   const trDb = (text) => (i18n ? i18n.translateDbText(text) : String(text == null ? '' : text));
+  const trGalleryCaption = (item) => (i18n ? i18n.translateGalleryCaption(item) : item);
 
   const state = {
     currentView: 'home',
@@ -48,6 +54,8 @@ document.addEventListener('DOMContentLoaded', () => {
     detailReturnView: 'home',
     pendingPlanContext: null,
     returnTo: { type: 'home-spaces', detailType: null, spaceId: null, officeId: null },
+    legalReturnContext: null,
+    _appInitialized: false,
     pendingAfterAuth: null,
     authMode: 'login',
     authEmail: '',
@@ -353,13 +361,126 @@ document.addEventListener('DOMContentLoaded', () => {
     return icons[name] || '';
   }
 
+  function captureLegalReturnContext() {
+    if (state.currentView === 'terms' || state.currentView === 'privacy') return;
+    if (state.currentView === 'booking' && state.booking.currentStep === 4) {
+      captureBookingStep4FormState();
+    }
+    const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    const subState = {
+      homeSpaceFilter: state.homeSpaceFilter,
+      homePlanFilter: state.homePlanFilter,
+      galleryFilter: state.galleryFilter,
+      editorialRoomsFilter: state.editorialRoomsFilter,
+      officeCatalogFilter: state.officeCatalogFilter,
+      officeCatalogPage: state.officeCatalogPage,
+      spaceDetailType: state.spaceDetailType,
+      selectedDetailSpaceId: state.selectedDetailSpaceId,
+      selectedOfficeUnitId: state.selectedOfficeUnitId,
+      detailReturnView: state.detailReturnView,
+      returnTo: state.returnTo ? { ...state.returnTo } : null,
+      pendingPlanContext: state.pendingPlanContext ? { ...state.pendingPlanContext } : null
+    };
+    const bookingSnapshot = state.currentView === 'booking' ? {
+      step: state.booking.currentStep,
+      selectedSpaceId: state.booking.selectedSpaceId,
+      selectedPlanId: state.booking.selectedPlanId,
+      selectedUnitId: state.booking.selectedUnitId,
+      durationMonths: state.booking.durationMonths,
+      desksCount: state.booking.desksCount,
+      selectedDate: state.booking.selectedDate,
+      peopleCount: state.booking.peopleCount,
+      termsAccepted: Boolean(state.booking.termsAccepted),
+      customer: { ...state.booking.customer }
+    } : null;
+
+    state.legalReturnContext = {
+      view: state.currentView || 'home',
+      scrollY,
+      subState,
+      bookingSnapshot
+    };
+  }
+
+  function syncLegalBackButtons() {
+    const ctx = state.legalReturnContext;
+    let key = 'legal.back_home';
+    if (ctx) {
+      if (ctx.view === 'booking') {
+        key = 'legal.back_booking';
+      } else if (ctx.view !== 'home' || Number(ctx.scrollY || 0) > 20) {
+        key = 'legal.back_previous';
+      }
+    }
+    document.querySelectorAll('[data-legal-back]').forEach(el => {
+      el.textContent = t(key);
+    });
+  }
+
+  function returnFromLegalView(options = {}) {
+    const fromPopstate = Boolean(options && options.fromPopstate);
+    const ctx = state.legalReturnContext;
+    state.legalReturnContext = null;
+
+    if (!ctx || !ctx.view) {
+      navigateTo('home', null, !fromPopstate);
+      return;
+    }
+
+    if (ctx.subState) {
+      const s = ctx.subState;
+      state.homeSpaceFilter = s.homeSpaceFilter;
+      state.homePlanFilter = s.homePlanFilter;
+      state.galleryFilter = s.galleryFilter;
+      state.editorialRoomsFilter = s.editorialRoomsFilter;
+      state.officeCatalogFilter = s.officeCatalogFilter;
+      state.officeCatalogPage = s.officeCatalogPage;
+      state.spaceDetailType = s.spaceDetailType;
+      state.selectedDetailSpaceId = s.selectedDetailSpaceId;
+      state.selectedOfficeUnitId = s.selectedOfficeUnitId;
+      state.detailReturnView = s.detailReturnView;
+      state.returnTo = s.returnTo ? { ...s.returnTo } : state.returnTo;
+      state.pendingPlanContext = s.pendingPlanContext ? { ...s.pendingPlanContext } : null;
+    }
+
+    if (ctx.view === 'booking' && ctx.bookingSnapshot) {
+      state.booking.currentStep = ctx.bookingSnapshot.step;
+      state.booking.termsAccepted = Boolean(ctx.bookingSnapshot.termsAccepted);
+      if (ctx.bookingSnapshot.customer) {
+        state.booking.customer = { ...state.booking.customer, ...ctx.bookingSnapshot.customer };
+      }
+    }
+
+    navigateTo(ctx.view, null, true);
+
+    const targetScrollY = Number(ctx.scrollY || 0);
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetScrollY, behavior: 'auto' });
+      });
+    } else {
+      window.scrollTo(0, targetScrollY);
+    }
+  }
+  window.returnFromLegalView = returnFromLegalView;
+
   // --- ENRUTAMIENTO Y VISTAS ---
   function navigateTo(viewName, scrollIntoSectionId = null, updateHash = true) {
     const aliases = { landing: 'home', spaces: 'home', planes: 'home', contacto: 'contact' };
     const route = aliases[viewName] || viewName;
+    const isLegalRoute = route === 'terms' || route === 'privacy';
+    const wasLegalView = state.currentView === 'terms' || state.currentView === 'privacy';
+
+    if (isLegalRoute) {
+      if (state._appInitialized && !wasLegalView) {
+        captureLegalReturnContext();
+      }
+    } else if (wasLegalView) {
+      state.legalReturnContext = null;
+    }
 
     state.currentView = route;
-    if (route !== 'space-detail' && route !== 'booking') {
+    if (route !== 'space-detail' && route !== 'booking' && !isLegalRoute) {
       state.pendingPlanContext = null;
     }
     const landing = document.getElementById('view-landing');
@@ -403,7 +524,10 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedTab.style.display = 'block';
     }
 
-    if (scrollIntoSectionId && route === 'home') {
+    if (isLegalRoute) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      syncLegalBackButtons();
+    } else if (scrollIntoSectionId && route === 'home') {
       setTimeout(() => {
         const element = document.getElementById(scrollIntoSectionId);
         if (element) element.scrollIntoView({ behavior: 'smooth' });
@@ -415,7 +539,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const hashByRoute = { home: 'inicio', gallery: 'galeria', location: 'ubicacion', contact: 'contacto', terms: 'terminos', privacy: 'privacidad', 'space-detail': 'espacio' };
     if (updateHash) {
       const hash = route === 'admin' ? 'admin' : (hashByRoute[route] || '');
-      window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname);
+      const targetUrl = hash ? `#${hash}` : window.location.pathname;
+      if (isLegalRoute && !wasLegalView && state._appInitialized) {
+        window.history.pushState(null, '', targetUrl);
+      } else {
+        window.history.replaceState(null, '', targetUrl);
+      }
     }
     document.body.dataset.view = route;
     const isStitchSpaceHero = route === 'space-detail' && (
@@ -1270,18 +1399,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function getSpaceCapacityBadgeText(space) {
     const maxCapacity = Number(space.capacidad_max || space.cap_maxima || 0);
     if (!maxCapacity) return '';
-    if (space.id === 'area-social' || space.id === 'gran-salon') return `Hasta ${maxCapacity} pers.`;
-    return `Máx. ${maxCapacity} pers.`;
+    if (space.id === 'area-social' || space.id === 'gran-salon') return t('home.rooms.up_to_ppl', { max: maxCapacity });
+    return t('home.rooms.max_ppl', { max: maxCapacity });
   }
 
-  const EDITORIAL_PURPOSE_COPY = {
-    beijing: 'Cuando las decisiones clave necesitan un espacio privado.',
-    londres: 'Cuando tu presentación exige diseño, luz y versatilidad.',
-    tokio: 'Cuando tu equipo se reúne para capacitar, idear y avanzar.',
-    berlin: 'Cuando las juntas directivas y talleres marcan el rumbo.',
-    'area-social': 'Cuando tu encuentro privado merece cercanía, diseño y estilo.',
-    'gran-salon': 'Cuando tu conferencia o evento corporativo es el protagonista.'
-  };
+  function getEditorialPurposeCopy(spaceOrId) {
+    return trSpaceSub(spaceOrId);
+  }
 
   let homeRevealObserver = null;
   function observeRevealElements() {
@@ -1640,7 +1764,7 @@ document.addEventListener('DOMContentLoaded', () => {
             class="mh-carousel-dot ${i === activeDot ? 'is-active' : ''}"
             role="tab"
             aria-selected="${i === activeDot}"
-            aria-label="Página ${i + 1} de ${safeTotal}"
+            aria-label="${htmlEscape(t('carousel.page_aria', { current: i + 1, total: safeTotal }))}"
             onclick="window.${cfg.goToFn}(${i})">
           </button>
         `).join('');
@@ -1979,14 +2103,14 @@ document.addEventListener('DOMContentLoaded', () => {
       src,
       title: photos.length > 1 ? `${displayName} · ${t('gallery.shot_num', { num: i + 1 })}` : displayName,
       spaceName: displayName,
-      description: trDb(space.descripcion || ''),
+      description: trSpaceDesc(space),
       capacity: capText,
       categoryLabel: trCat(isAreaSocial || space.id === 'gran-salon' ? 'Salas y Eventos' : 'Salas de Reunión'),
       navType: 'space',
       navId: space.id,
       bookingSpaceId: space.id
     }));
-    state.lightbox = { open: true, items, index: 0 };
+    state.lightbox = { open: true, items, index: 0, source: { type: 'room-card', spaceId } };
     renderLightboxModal();
   };
 
@@ -2557,51 +2681,51 @@ document.addEventListener('DOMContentLoaded', () => {
     const areaSocial = db.getSpace('area-social');
     const beijing = db.getSpace('beijing');
     const metro = db.getSpace('gran-salon');
-    const socialName = (areaSocial && areaSocial.nombre) || 'Área Social';
-    const beijingName = (beijing && beijing.nombre) || 'Sala Beijing';
-    const metroName = (metro && metro.nombre) || 'Gran Salón Metrópolis';
+    const socialName = trSpace(areaSocial || 'Área Social', 'area-social');
+    const beijingName = trSpace(beijing || 'Sala Beijing', 'beijing');
+    const metroName = trSpace(metro || 'Gran Salón Metrópolis', 'gran-salon');
     const ordered = [
       gxItem({
-        src: E.ch01LoungeComedor, area: 'Bienvenida & Café', displayTitle: 'Lounge & Comedor',
-        title: 'Lounge & Comedor · Atmósfera METRO-HUB', categoryLabel: '01 · Bienvenida & Café',
-        description: 'Mesas de madera, sofás tipo booth y luz cálida para pausar, almorzar o conversar.',
-        capacity: 'Incluido en todas las modalidades', imagePosition: '50% 56%'
+        src: E.ch01LoungeComedor, area: trCat('Bienvenida & Café'), displayTitle: t('gx.stage.lounge_title'),
+        title: t('gx.stage.lounge_full'), categoryLabel: trCat('01 · Bienvenida & Café'),
+        description: t('gx.stage.lounge_desc'),
+        capacity: t('gx.welcome.1.cap'), imagePosition: '50% 56%'
       }),
       gxItem({
-        src: E.ch02ColabCabina, area: 'Trabajo & Comunidad', displayTitle: `${socialName} · Colaboración`,
-        title: `${socialName} · Colaboración & Cabina`, categoryLabel: '02 · Trabajo & Comunidad',
-        spaceName: socialName, capacity: `Hasta ${gxMaxCap(areaSocial, 25)} pers.`, navType: 'space', navId: 'area-social',
-        description: 'Colaboración activa junto a la cabina telefónica privada.'
+        src: E.ch02ColabCabina, area: trCat('Trabajo & Comunidad'), displayTitle: `${socialName} · ${t('gx.stage.colab_suffix')}`,
+        title: `${socialName} · ${t('gx.stage.colab_full_suffix')}`, categoryLabel: trCat('02 · Trabajo & Comunidad'),
+        spaceName: socialName, capacity: t('home.rooms.up_to_ppl', { max: gxMaxCap(areaSocial, 25) }), navType: 'space', navId: 'area-social',
+        description: t('gx.stage.colab_desc')
       }),
       gxItem({
-        src: E.ch02ComunidadSocial, area: 'Trabajo & Comunidad', displayTitle: `${socialName} · Comunidad`,
-        title: `${socialName} · Comunidad Viva`, categoryLabel: '02 · Trabajo & Comunidad',
-        spaceName: socialName, capacity: `Hasta ${gxMaxCap(areaSocial, 25)} pers.`, navType: 'space', navId: 'area-social',
-        description: 'Encuentros reales y energía colaborativa en Paseo Las Mercedes.'
+        src: E.ch02ComunidadSocial, area: trCat('Trabajo & Comunidad'), displayTitle: `${socialName} · ${t('gx.stage.community_suffix')}`,
+        title: `${socialName} · ${t('gx.stage.community_full_suffix')}`, categoryLabel: trCat('02 · Trabajo & Comunidad'),
+        spaceName: socialName, capacity: t('home.rooms.up_to_ppl', { max: gxMaxCap(areaSocial, 25) }), navType: 'space', navId: 'area-social',
+        description: t('gx.stage.community_desc')
       }),
       gxItem({
-        src: E.ch03OficinaEjecutiva, area: 'Oficinas Privadas', displayTitle: 'Oficinas Ejecutivas',
-        title: 'Oficinas Privadas Equipadas · Llave en Mano', categoryLabel: '03 · Oficinas Privadas',
-        spaceName: 'Oficinas Privadas METRO-HUB', capacity: `${getOfficialOfficeUnits(true).length} oficinas privadas`,
-        navType: 'office-catalog', description: 'Espacios cerrados listos para operar, con acceso biométrico y horas de sala incluidas.'
+        src: E.ch03OficinaEjecutiva, area: trCat('Oficinas Privadas'), displayTitle: t('gx.stage.offices_title'),
+        title: t('gx.stage.offices_full'), categoryLabel: trCat('03 · Oficinas Privadas'),
+        spaceName: trSpace('Oficinas Privadas METRO-HUB'), capacity: t('gx.stage.offices_cap', { count: getOfficialOfficeUnits(true).length }),
+        navType: 'office-catalog', description: t('gx.stage.offices_desc')
       }),
       gxItem({
-        src: E.ch04SalaBeijing, area: 'Salas & Eventos', displayTitle: beijingName,
-        title: `${beijingName} · Ejecutiva`, categoryLabel: '04 · Salas & Eventos', spaceName: beijingName,
-        capacity: `Máx. ${gxMaxCap(beijing, 6)} pers.`, navType: 'space', navId: 'beijing',
-        description: 'Smart TV, soundbar y pizarrón para reuniones ejecutivas.'
+        src: E.ch04SalaBeijing, area: trCat('Salas & Eventos'), displayTitle: beijingName,
+        title: `${beijingName} · ${t('gx.stage.beijing_full_suffix')}`, categoryLabel: trCat('04 · Salas & Eventos'), spaceName: beijingName,
+        capacity: t('home.rooms.max_ppl', { max: gxMaxCap(beijing, 6) }), navType: 'space', navId: 'beijing',
+        description: t('gx.stage.beijing_desc')
       }),
       gxItem({
-        src: E.ch04MetropolisFormacion, area: 'Salas & Eventos', displayTitle: `${metroName} · Formación`,
-        title: `${metroName} · Montaje Formación`, categoryLabel: '04 · Salas & Eventos', spaceName: metroName,
-        capacity: `Hasta ${gxMaxCap(metro, 190)} pers.`, navType: 'space', navId: 'gran-salon', imagePosition: '50% 56%',
-        description: 'Aforo modular para formaciones, talleres y conferencias.'
+        src: E.ch04MetropolisFormacion, area: trCat('Salas & Eventos'), displayTitle: `${metroName} · ${t('gx.stage.metro_train_suffix')}`,
+        title: `${metroName} · ${t('gx.stage.metro_train_full_suffix')}`, categoryLabel: trCat('04 · Salas & Eventos'), spaceName: metroName,
+        capacity: t('home.rooms.up_to_ppl', { max: gxMaxCap(metro, 190) }), navType: 'space', navId: 'gran-salon', imagePosition: '50% 56%',
+        description: t('gx.stage.metro_train_desc')
       }),
       gxItem({
-        src: E.ch04MetropolisEvento, area: 'Salas & Eventos', displayTitle: `${metroName} · Eventos`,
-        title: `${metroName} · Eventos & Masterclasses`, categoryLabel: '04 · Salas & Eventos', spaceName: metroName,
-        capacity: `Hasta ${gxMaxCap(metro, 190)} pers.`, navType: 'space', navId: 'gran-salon',
-        description: 'Lanzamientos, conferencias y masterclasses en vivo.'
+        src: E.ch04MetropolisEvento, area: trCat('Salas & Eventos'), displayTitle: `${metroName} · ${t('gx.rooms.events_suffix')}`,
+        title: `${metroName} · ${t('gx.stage.metro_ev_full_suffix')}`, categoryLabel: trCat('04 · Salas & Eventos'), spaceName: metroName,
+        capacity: t('home.rooms.up_to_ppl', { max: gxMaxCap(metro, 190) }), navType: 'space', navId: 'gran-salon',
+        description: t('gx.stage.metro_ev_desc')
       })
     ];
     // Sala Metrópolis · Eventos abre el recorrido (01/07); el resto avanza un puesto.
@@ -2714,7 +2838,7 @@ document.addEventListener('DOMContentLoaded', () => {
         area: spName, categoryLabel: catLabel,
         capacity: isMetro ? t('home.rooms.up_to_ppl', { max }) : t('home.rooms.max_ppl', { max }),
         navType: 'space', navId: sp ? sp.id : fallbackKey[k],
-        description: (sp && sp.descripcion) ? trDb(sp.descripcion) : t('gx.rooms.default_desc')
+        description: sp ? trSpaceDesc(sp) : t('gx.rooms.default_desc')
       }, extra || {}));
     };
     const metroList = mergeSpacePhotosWithEnhanced(photosOf('gran'), [E.ch04MetropolisFormacion, E.ch04MetropolisEvento], ['assets/img/espacios/metropolis/sala-metropolis.jpg']);
@@ -2766,7 +2890,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.gxOpenLightbox = function(setKey, index) {
     const items = (state._gxSets && state._gxSets[setKey]) || [];
     if (!items.length) return;
-    state.lightbox = { open: true, items, index: Math.max(0, Math.min(Number(index) || 0, items.length - 1)) };
+    state.lightbox = { open: true, items, index: Math.max(0, Math.min(Number(index) || 0, items.length - 1)), source: { type: 'gx', setKey } };
     renderLightboxModal();
   };
 
@@ -3072,7 +3196,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lb = state.lightbox;
     if (!modal || !lb.open || !lb.items.length) return;
 
-    const current = lb.items[lb.index] || lb.items[0];
+    const current = trGalleryCaption(lb.items[lb.index] || lb.items[0]);
     const isReservable = Boolean(current.navType);
     const chapter = trCat(current.categoryLabel || current.category || '');
     const ctaLabel = isReservable ? t('lbx.cta_reservable') : t('lbx.cta_explore');
@@ -3145,7 +3269,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lb = state.lightbox;
     if (!lb.open || !lb.items.length) return;
 
-    const current = lb.items[lb.index] || lb.items[0];
+    const current = trGalleryCaption(lb.items[lb.index] || lb.items[0]);
     const hasMultiple = lb.items.length > 1;
     const isReservable = Boolean(current.navType);
     const chapter = trCat(current.categoryLabel || current.category || '');
@@ -3236,7 +3360,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const items = state._activeDetailLightboxItems || [];
     if (!items.length) return;
     const idx = startIndex != null ? startIndex : (state._activeDetailPhotoIndex || 0);
-    state.lightbox = { open: true, items, index: Math.max(0, Math.min(idx, items.length - 1)) };
+    state.lightbox = { open: true, items, index: Math.max(0, Math.min(idx, items.length - 1)), source: { type: 'detail-gallery' } };
     renderLightboxModal();
   };
 
@@ -3478,7 +3602,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="space-detail-copy">
           <span class="section-tag">${htmlEscape(space.categoria === 'metropolis' || isMetropolis ? t('room.tag_events') : t('room.tag_meeting'))}</span>
           <h1 class="space-detail-title">${htmlEscape(spaceName)}</h1>
-          <p class="space-detail-description">${htmlEscape(trDb(space.descripcion))}</p>
+          <p class="space-detail-description">${htmlEscape(trSpaceDesc(space))}</p>
           <div class="space-detail-spec-grid">
             <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>${htmlEscape(t('room.spec_max_cap'))}</span><strong>${htmlEscape(t('room.spec_people', { max: maxCap }))}</strong></div>
             <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>${htmlEscape(t('room.spec_tables'))}</span><strong>${htmlEscape(trAmenity(space.capacidad_mesa || space.cap_mesa || t('room.custom_layout')))}</strong></div>
@@ -3842,17 +3966,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function getOfficeDynamicDescription(unit) {
-    const minCap = Math.max(Number(unit && unit.capacidad_min) || 1, 1);
-    const maxCap = Math.max(Number(unit && unit.capacidad_max) || minCap, minCap);
-    const raw = String((unit && unit.descripcion) || '').trim();
-    const rangePhrase = formatOfficeCapacityRange(unit);
-    if (!raw || /^Oficina privada cerrada para \d+(?: a \d+)? personas\.?$/i.test(raw)) {
-      return t('offices.desc_closed', { range: rangePhrase });
-    }
-    if (/^Oficina privada ejecutiva para equipo de \d+(?: a \d+|–\d+)? personas\.?$/i.test(raw)) {
-      return t('offices.desc_exec', { range: rangePhrase });
-    }
-    return trDb(raw);
+    return trUnitDesc(unit);
   }
 
   function getDetailBackLabel() {
@@ -4799,8 +4913,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function getPlanCardScope(plan) {
-    const line1 = [plan.espacio, plan.frecuencia].filter(Boolean).map(trAmenity).join(' · ') || trDb(plan.descripcion || '');
-    const line2 = [plan.horas_sala, ...(plan.beneficios || []).slice(0, 2)].filter(Boolean).map(trAmenity).join(' · ');
+    const line1 = [plan.espacio, plan.frecuencia].filter(Boolean).map(trPlanBenefit).join(' · ') || trPlanDesc(plan);
+    const line2 = [plan.horas_sala, ...(plan.beneficios || []).slice(0, 2)].filter(Boolean).map(trPlanBenefit).join(' · ');
     return [line1, line2];
   }
 
@@ -5288,7 +5402,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="selection-radio" aria-hidden="true"></span>
           </div>
           ${capText ? `<div class="picker-card-cap-row">${capText}</div>` : ''}
-          <p class="picker-card-desc-clamp">${htmlEscape(trDb(s.descripcion))}</p>
+          <p class="picker-card-desc-clamp">${htmlEscape(trSpaceDesc(s))}</p>
           <div class="picker-card-equip-line">${htmlEscape(equipText)}</div>
           <div class="picker-card-footer">
             <span class="picker-card-anchor-price">${htmlEscape(anchorPrice)}</span>
@@ -5693,11 +5807,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxCapacity = space.capacidad_max || space.cap_maxima;
     const tableCapacity = space.capacidad_mesa || space.cap_mesa;
     const chairCapacity = space.capacidad_sillas || space.cap_sillas;
-    let capPills = `<span class="cap-badge-chip">${getIcon('users', 14)} Máx. ${htmlEscape(maxCapacity)} pers.</span>`;
-    if (tableCapacity) capPills += `<span class="cap-badge-chip">${getIcon('table', 13)} Mesa: ${htmlEscape(tableCapacity)}</span>`;
-    if (chairCapacity) capPills += `<span class="cap-badge-chip">${getIcon('chair', 13)} Sillas: ${htmlEscape(chairCapacity)}</span>`;
+    let capPills = `<span class="cap-badge-chip">${getIcon('users', 14)} ${htmlEscape(t('home.rooms.max_ppl', { max: maxCapacity }))}</span>`;
+    if (tableCapacity) capPills += `<span class="cap-badge-chip">${getIcon('table', 13)} ${htmlEscape(t('room.spec_tables'))}: ${htmlEscape(trAmenity(tableCapacity))}</span>`;
+    if (chairCapacity) capPills += `<span class="cap-badge-chip">${getIcon('chair', 13)} ${htmlEscape(t('room.spec_chairs'))}: ${htmlEscape(trAmenity(chairCapacity))}</span>`;
 
-    const includesShort = (space.equipamiento || space.incluye || []).map(i => `<span>• ${htmlEscape(i)}</span>`).join(' ');
+    const includesShort = (space.equipamiento || space.incluye || []).map(i => `<span>• ${htmlEscape(trAmenity(i))}</span>`).join(' ');
 
     const credit = state.booking.activeCredit;
     const creditAvailable = credit ? Math.max((credit.hours_total || 0) - (credit.hours_used || 0), 0) : 0;
@@ -8867,9 +8981,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const firstDay = new Date(year, month - 1, 1);
     const daysInMonth = new Date(year, month, 0).getDate();
     const mondayOffset = (firstDay.getDay() + 6) % 7;
-    const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-    const currentMonthLabel = `${monthNames[month - 1]} ${year}`;
+    const weekDays = i18n ? i18n.getWeekdayLabels({ mondayFirst: true }) : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const currentMonthLabel = formatMonthLabel(monthKey);
     const minMonth = minDate.slice(0, 7);
     const maxMonth = maxDate.slice(0, 7);
     const socialDays = (socialStatus && socialStatus.days) || {};
@@ -8894,18 +9007,18 @@ document.addEventListener('DOMContentLoaded', () => {
       const subContent = isOutOfRange
         ? ''
         : (!isBusinessOpen
-          ? '<small>Cerrado</small>'
+          ? `<small>${htmlEscape(t('hours.closed'))}</small>`
           : (isFullCapacity
-            ? '<small>Sin cupo</small>'
-            : (isSelected ? '<small>Incluido</small>' : '')));
+            ? `<small>${htmlEscape(t('booking.dp.no_spots'))}</small>`
+            : (isSelected ? `<small>${htmlEscape(t('booking.dp.included'))}</small>` : '')));
       calendarCells += `
         <button type="button"
           class="daypass-calendar-day ${isPast ? 'is-past-day' : ''} ${isSelected ? 'is-selected' : ''} ${!isOpen ? 'is-closed' : ''} ${isFullCapacity ? 'is-full-capacity' : ''} ${hasEvent ? 'has-social-event' : ''}"
           data-daypass-date="${dateKey}"
           ${isOpen ? `onclick="window.toggleDayPassDate('${dateKey}')"` : 'disabled'}
-          aria-label="${dateKey}${isSelected ? ', seleccionado' : ''}${isFullCapacity ? ', sin cupo disponible' : (!isOutOfRange && !isBusinessOpen ? ', cerrado' : '')}${hasEvent ? ', con evento programado en Área Social' : ''}">
+          aria-label="${htmlEscape(`${dateKey}${isSelected ? t('booking.dp.day_selected_aria') : ''}${isFullCapacity ? t('booking.dp.day_full_aria') : (!isOutOfRange && !isBusinessOpen ? t('booking.dp.day_closed_aria') : '')}${hasEvent ? t('booking.dp.day_event_aria') : ''}`)}">
           <span>${day}</span>
-          ${hasEvent ? '<span class="calendar-event-badge">Evento</span>' : ''}
+          ${hasEvent ? `<span class="calendar-event-badge">${htmlEscape(t('booking.dp.event_badge'))}</span>` : ''}
           ${subContent}
         </button>
       `;
@@ -8917,14 +9030,14 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="date-strip-container daypass-calendar calendar-card">
         <div class="date-strip-header">
-          <div class="date-strip-title">Selecciona tus días · ${currentMonthLabel}</div>
+          <div class="date-strip-title">${htmlEscape(t('booking.dp.cal_title', { month: currentMonthLabel }))}</div>
           <div class="calendar-nav-controls">
-            <button type="button" class="date-strip-nav-btn" onclick="window.shiftDayPassMonth(-1)" title="Mes anterior" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
-            <button type="button" class="date-strip-nav-btn" onclick="window.shiftDayPassMonth(1)" title="Mes siguiente" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
+            <button type="button" class="date-strip-nav-btn" onclick="window.shiftDayPassMonth(-1)" title="${htmlEscape(t('booking.room.cal_prev'))}" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
+            <button type="button" class="date-strip-nav-btn" onclick="window.shiftDayPassMonth(1)" title="${htmlEscape(t('booking.room.cal_next'))}" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
           </div>
         </div>
         <div class="daypass-calendar-weekdays">
-          ${weekDays.map(day => `<span>${day}</span>`).join('')}
+          ${weekDays.map(day => `<span>${htmlEscape(day)}</span>`).join('')}
         </div>
         <div class="daypass-calendar-grid">
           ${calendarCells}
@@ -8972,6 +9085,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Actualizar estado seleccionado de las celdas del calendario sin destruirlo
+    const includedTag = t('booking.dp.included');
     const selectedSet = new Set(state.booking.dayPassDates);
     document.querySelectorAll('.daypass-calendar-day[data-daypass-date]').forEach(btn => {
       if (btn.disabled) return;
@@ -8981,29 +9095,30 @@ document.addEventListener('DOMContentLoaded', () => {
       const small = btn.querySelector('small');
       if (isSel && !small) {
         const tag = document.createElement('small');
-        tag.textContent = 'Incluido';
+        tag.textContent = includedTag;
         btn.appendChild(tag);
-      } else if (!isSel && small && small.textContent === 'Incluido') {
+      } else if (!isSel && small && (small.textContent === includedTag || small.textContent === 'Incluido' || small.textContent === 'Included')) {
         small.remove();
       }
     });
 
     // Actualizar chips
     const countEl = document.getElementById('daypass-chips-count');
-    if (countEl) countEl.textContent = `Días agregados a tu Day Pass (${state.booking.dayPassDates.length})`;
+    if (countEl) countEl.textContent = t('booking.dp.chips_title', { count: state.booking.dayPassDates.length });
     const clearBtn = document.getElementById('daypass-clear-btn');
     if (clearBtn) clearBtn.disabled = state.booking.dayPassDates.length === 0;
     const dateChips = state.booking.dayPassDates.slice().sort().map(d => `
       <span class="daypass-day-chip">
         ${htmlEscape(d)}
-        <button type="button" onclick="window.toggleDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
+        <button type="button" onclick="window.toggleDayPassDate('${d}')" aria-label="${htmlEscape(t('booking.dp.remove_date_aria', { date: d }))}">×</button>
       </span>
     `).join('');
-    chipsEl.innerHTML = dateChips || '<span class="booking-muted-empty">Ningún día seleccionado aún.</span>';
+    chipsEl.innerHTML = dateChips || `<span class="booking-muted-empty">${htmlEscape(t('booking.dp.no_days_empty'))}</span>`;
 
     // Actualizar panel lateral TU SELECCIÓN y barra móvil
     const eligibleExtraSpaces = db.getSpaces(true).filter(s => ['beijing', 'londres', 'tokio', 'berlin'].includes(s.id));
     const extraSpace = db.getSpace(extra.spaceId) || eligibleExtraSpaces[0];
+    const extraSpaceName = extraSpace ? trSpace(extraSpace) : t('booking.side.extra_room').replace(/:$/, '');
     const extraHoursCount = Object.values(extra.daysMap || {}).reduce((s, h) => s + (h ? h.length : 0), 0);
     const extraBreakdownDays = (extra.enabled && quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown))
       ? quote.extraRoomQuote.daysBreakdown
@@ -9011,31 +9126,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const hasExtraRoomHours = extra.enabled && extraHoursCount > 0;
     const sidebarRecoPillHtml = (recoHtml && dayPassReco) ? `
       <div class="sidebar-flex-saving-pill">
-        <span>💡 ${dayPassReco.tier === 'flex'
-          ? `Ahorras cambiando ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Flex`
-          : `Te conviene cambiar ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Pro`}</span>
+        <span>💡 ${htmlEscape(dayPassReco.tier === 'flex'
+          ? t('booking.dp.pill_save_flex', { month: dayPassReco.monthLabel })
+          : t('booking.dp.pill_upgrade_pro', { month: dayPassReco.monthLabel }))}</span>
       </div>
     ` : '';
 
     sidebarEl.innerHTML = `
       <div class="selection-sidebar-header">
-        <h3 class="selection-sidebar-title">Tu Selección</h3>
+        <h3 class="selection-sidebar-title">${htmlEscape(t('booking.side.title'))}</h3>
       </div>
       <div class="selection-detail-item">
-        <span class="selection-detail-label">Modalidad:</span>
-        <span class="selection-detail-val">Day Pass · Área Social<small class="selection-capacity-summary">${hasExtraRoomHours ? 'Puestos flexibles + sala adicional' : 'Puestos flexibles (sin sala incluida)'}</small></span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.modality'))}</span>
+        <span class="selection-detail-val">${htmlEscape(t('booking.side.daypass_social'))}<small class="selection-capacity-summary">${htmlEscape(hasExtraRoomHours ? t('booking.side.daypass_with_room') : t('booking.side.daypass_no_room'))}</small></span>
       </div>
       <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
-        <span class="selection-detail-label">Días seleccionados (${quote.daysCount}):</span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.selected_days', { count: quote.daysCount }))}</span>
         <div style="font-size: 0.78rem; color: var(--color-neutral-dark); margin-top: 2px;">
-          ${state.booking.dayPassDates.slice().sort().join(', ') || 'Ninguno aún'}
+          ${htmlEscape(state.booking.dayPassDates.slice().sort().join(', ') || t('booking.side.none_yet'))}
         </div>
       </div>
       ${hasExtraRoomHours && extraSpace ? `
         <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
-          <span class="selection-detail-label">Sala adicional:</span>
+          <span class="selection-detail-label">${htmlEscape(t('booking.side.extra_room'))}</span>
           <span class="selection-detail-val" style="text-align:left;">
-            ${htmlEscape(extraSpace.nombre)} (${extraHoursCount} ${extraHoursCount === 1 ? 'hora' : 'horas'})
+            ${htmlEscape(extraSpaceName)} (${extraHoursCount} ${htmlEscape(extraHoursCount === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural'))})
             <small class="selection-capacity-summary">${extraBreakdownDays.map(d => `${formatIsoShort(d.date)} · ${d.hours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')}`).join(' · ')}</small>
           </span>
         </div>
@@ -9043,7 +9158,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div id="daypass-sidebar-reco-slot">${sidebarRecoPillHtml}</div>
       ${selectedDayEvents.length ? `
         <div class="sidebar-social-event-alert">
-          <strong>⚠️ Evento en Área Social:</strong>
+          <strong>${htmlEscape(t('booking.social_ev.sidebar_title'))}</strong>
           ${selectedDayEvents.map(ev => `<div>${htmlEscape(formatSocialEventDateEs(ev.dateKey))} (${htmlEscape(ev.start)}–${htmlEscape(ev.end)})</div>`).join('')}
         </div>
       ` : ''}
@@ -9056,28 +9171,28 @@ document.addEventListener('DOMContentLoaded', () => {
           extraBreakdownDays.length
             ? extraBreakdownDays.map(d => `
                 <div class="selection-price-line">
-                  <span>${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? ' · T. plana' : (d.offerApplied ? ' · Desc.' : '')}):</span>
+                  <span>${htmlEscape(extraSpaceName)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${htmlEscape(d.flatRateApplied ? t('booking.side.flat_short') : (d.offerApplied ? t('booking.side.disc_short') : ''))}):</span>
                   <span>$${Number(d.daySubtotal || 0).toFixed(2)}</span>
                 </div>
               `).join('')
             : `
                 <div class="selection-price-line">
-                  <span>${htmlEscape(extraSpace ? extraSpace.nombre : 'Sala adicional')} (${extraHoursCount}h):</span>
+                  <span>${htmlEscape(extraSpaceName)} (${extraHoursCount}h):</span>
                   <span>$${quote.extraRoomSubtotal.toFixed(2)}</span>
                 </div>
               `
         ) : ''}
         <div class="selection-price-line">
-          <span>IVA (${quote.ivaAlicuota}%):</span>
+          <span>${htmlEscape(t('booking.side.vat_line', { pct: quote.ivaAlicuota }))}</span>
           <span>+$${quote.ivaMonto.toFixed(2)}</span>
         </div>
         <div class="selection-price-line total-line">
-          <span>Total USD:</span>
+          <span>${htmlEscape(t('booking.side.total_usd'))}</span>
           <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
         </div>
       </div>
       <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${quote.daysCount ? '' : 'disabled'}>
-        ${quote.daysCount ? 'Continuar a cotización →' : 'Selecciona al menos 1 día'}
+        ${htmlEscape(quote.daysCount ? t('booking.side.continue_quote') : t('booking.side.pick_1_day'))}
       </button>
     `;
 
@@ -9086,7 +9201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileVal) mobileVal.textContent = `$${quote.total.toFixed(2)}`;
     if (mobileBtn) {
       mobileBtn.disabled = !quote.daysCount;
-      mobileBtn.textContent = quote.daysCount ? 'Continuar a cotización →' : 'Selecciona 1 día';
+      mobileBtn.textContent = quote.daysCount ? t('booking.side.continue_quote') : t('booking.side.pick_1_day_short');
       mobileBtn.onclick = () => window.advanceStep();
     }
   }
@@ -9226,9 +9341,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     ranges.push([s, p + 1]);
-    const labels = ranges.map(([a, b]) => `de ${String(a).padStart(2, '0')}:00 a ${String(b).padStart(2, '0')}:00`);
+    const labels = ranges.map(([a, b]) => t('booking.er.range_from_to', {
+      start: `${String(a).padStart(2, '0')}:00`,
+      end: `${String(b).padStart(2, '0')}:00`
+    }));
     if (labels.length === 1) return labels[0];
-    return `${labels.slice(0, -1).join(', ')} y ${labels[labels.length - 1]}`;
+    return `${labels.slice(0, -1).join(', ')}${t('booking.er.and_conj')}${labels[labels.length - 1]}`;
   }
 
   function findNextOpenDayWithFreeRoomHours(spaceId, fromDate, windowKey) {
@@ -9256,9 +9374,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function formatShortDayChipLabel(dateStr) {
     const d = new Date(`${dateStr}T12:00:00`);
-    const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    return `${days[d.getDay()]} ${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]}`;
+    const days = i18n ? i18n.getWeekdayLabels({ mondayFirst: false }) : ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const monthShort = i18n ? i18n.getMonthName(d.getMonth(), true) : ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][d.getMonth()];
+    return `${days[d.getDay()]} ${String(d.getDate()).padStart(2, '0')} ${monthShort}`;
   }
 
   window.openExtraRoomPhotosLightbox = function(spaceId) {
@@ -9266,18 +9384,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!sp) return;
     const photos = getSpacePhotos(sp);
     if (!photos.length) return;
-    const cap = `Máx. ${sp.capacidad_max || sp.cap_maxima || 15} pers.`;
+    const spName = trSpace(sp);
+    const cap = t('home.rooms.max_ppl', { max: sp.capacidad_max || sp.cap_maxima || 15 });
     const items = photos.map((src, i) => ({
       src,
-      title: photos.length > 1 ? `${sp.nombre} · Foto ${i + 1}` : sp.nombre,
-      spaceName: sp.nombre,
-      description: sp.descripcion || '',
+      title: photos.length > 1 ? `${spName} · ${t('gallery.shot_num', { num: i + 1 })}` : spName,
+      spaceName: spName,
+      description: trSpaceDesc(sp),
       capacity: cap,
-      categoryLabel: 'Salas de Reuniones',
+      categoryLabel: trCat('Salas de Reuniones'),
       navType: null,
       navId: null
     }));
-    state.lightbox = { open: true, items, index: 0 };
+    state.lightbox = { open: true, items, index: 0, source: { type: 'extra-room', spaceId } };
     renderLightboxModal();
   };
 
@@ -9305,8 +9424,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const firstDay = new Date(year, month - 1, 1);
     const daysInMonth = new Date(year, month, 0).getDate();
     const mondayOffset = (firstDay.getDay() + 6) % 7;
-    const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const weekDays = i18n ? i18n.getWeekdayLabels({ mondayFirst: true }) : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const daysMap = state.booking.extraRoom.daysMap || {};
 
     let cells = '';
@@ -9331,13 +9449,13 @@ document.addEventListener('DOMContentLoaded', () => {
         micro = '';
       } else if (!isOpen) {
         cls += ' is-closed';
-        micro = 'Cerrado';
+        micro = t('hours.closed');
       } else if (stats.status === 'full') {
         cls += ' is-full';
-        micro = 'Llena';
+        micro = t('booking.er.status_full_fem');
       } else if (stats.status === 'partial') {
         cls += ' is-partial';
-        micro = 'Parcial';
+        micro = t('booking.er.status_partial');
       } else {
         cls += ' is-free';
       }
@@ -9346,15 +9464,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const disabledAttr = (isOutOfRange || !isOpen) ? 'disabled' : '';
       const tip = (!isOutOfRange && stats.occupied && stats.occupied.length)
-        ? ` title="Ocupada ${formatOccupiedHourRanges(stats.occupied)}"`
+        ? ` title="${htmlEscape(t('booking.er.occ_tip', { ranges: formatOccupiedHourRanges(stats.occupied) }))}"`
         : '';
 
       cells += `
         <button type="button" class="${cls}" ${disabledAttr}${tip}
           onclick="window.changeExtraRoomDate('${dateStr}')"
-          aria-label="${dateStr}${micro ? ': ' + micro : ''}" aria-pressed="${isSel}">
+          aria-label="${htmlEscape(`${dateStr}${micro ? ': ' + micro : ''}`)}" aria-pressed="${isSel}">
           <span class="er-cal-day">${dayNum}</span>
-          ${micro ? `<span class="er-cal-micro">${micro}</span>` : (hasPickedHours ? `<span class="er-cal-micro is-picked">${daysMap[dateStr].length}h</span>` : '')}
+          ${micro ? `<span class="er-cal-micro">${htmlEscape(micro)}</span>` : (hasPickedHours ? `<span class="er-cal-micro is-picked">${daysMap[dateStr].length}h</span>` : '')}
         </button>
       `;
     }
@@ -9362,17 +9480,17 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="er-mini-calendar">
         <div class="er-cal-head">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.stepExtraRoomCalendarMonth(-1)" ${calendarMonth <= minMonth ? 'disabled' : ''} aria-label="Mes anterior">‹</button>
-          <strong>${monthNames[month - 1]} ${year}</strong>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.stepExtraRoomCalendarMonth(1)" ${calendarMonth >= maxMonth ? 'disabled' : ''} aria-label="Mes siguiente">›</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.stepExtraRoomCalendarMonth(-1)" ${calendarMonth <= minMonth ? 'disabled' : ''} aria-label="${htmlEscape(t('booking.room.cal_prev'))}">‹</button>
+          <strong>${htmlEscape(formatMonthLabel(calendarMonth))}</strong>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.stepExtraRoomCalendarMonth(1)" ${calendarMonth >= maxMonth ? 'disabled' : ''} aria-label="${htmlEscape(t('booking.room.cal_next'))}">›</button>
         </div>
-        <div class="er-cal-weekdays">${weekDays.map(w => `<span>${w}</span>`).join('')}</div>
+        <div class="er-cal-weekdays">${weekDays.map(w => `<span>${htmlEscape(w)}</span>`).join('')}</div>
         <div class="er-cal-grid">${cells}</div>
-        <div class="monthly-calendar-legend" aria-label="Leyenda de disponibilidad de sala">
-          <span><i class="leg-dot is-free"></i>Disponible</span>
-          <span><i class="leg-dot is-partial"></i>Parcialmente ocupada</span>
-          <span><i class="leg-dot is-full"></i>Ocupada</span>
-          <span><i class="leg-dot is-selected"></i>Seleccionada</span>
+        <div class="monthly-calendar-legend" aria-label="${htmlEscape(t('booking.er.legend_aria'))}">
+          <span><i class="leg-dot is-free"></i>${htmlEscape(t('booking.er.leg_free'))}</span>
+          <span><i class="leg-dot is-partial"></i>${htmlEscape(t('booking.er.leg_partial'))}</span>
+          <span><i class="leg-dot is-full"></i>${htmlEscape(t('booking.er.leg_full'))}</span>
+          <span><i class="leg-dot is-selected"></i>${htmlEscape(t('booking.er.leg_selected'))}</span>
         </div>
       </div>
     `;
@@ -9386,35 +9504,37 @@ document.addEventListener('DOMContentLoaded', () => {
       ? dayPassSorted
       : (activeDate ? [activeDate, ...dayPassSorted].sort() : dayPassSorted);
     const showCal = Boolean(extra.calendarOpen || quickDates.length === 0);
+    const extraSpaceDisplayName = extraSpace ? trSpace(extraSpace) : t('booking.er.the_room');
 
     // Tarjetas visuales de salas
     const roomCardsHtml = `
       <div class="physical-units-grid extra-room-cards-grid">
         ${eligibleExtraSpaces.map(sp => {
           const isSel = sp.id === extra.spaceId;
+          const spName = trSpace(sp);
           const thumb = getSpacePhotos(sp)[0];
           const minRate = getExtraRoomMinHourlyRate(sp);
           const maxCap = sp.capacidad_max || sp.cap_maxima || 15;
           const st = getExtraRoomDayStats(sp.id, activeDate, windowKey);
           const pillCls = st.status === 'full' ? 'is-busy' : (st.status === 'partial' ? 'is-partial' : 'is-free');
           const pillText = st.status === 'full'
-            ? 'Ocupada'
-            : (st.status === 'partial' ? `Parcial · ${st.free}h libres` : 'Libre');
+            ? t('booking.er.status_full')
+            : (st.status === 'partial' ? t('booking.er.status_partial_free', { free: st.free }) : t('booking.er.status_free'));
           return `
             <div role="button" tabindex="0"
               class="unit-slot-card unit-visual-card ${st.status === 'full' ? 'is-busy-card' : 'is-available'} ${isSel ? 'is-selected' : ''}"
               onclick="window.changeExtraRoomSpace('${htmlEscape(sp.id)}')"
               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.changeExtraRoomSpace('${htmlEscape(sp.id)}');}">
-              <img class="unit-card-thumb" src="${htmlEscape(thumb)}" alt="${htmlEscape(sp.nombre)}" loading="lazy" />
+              <img class="unit-card-thumb" src="${htmlEscape(thumb)}" alt="${htmlEscape(spName)}" loading="lazy" />
               <div class="unit-card-content">
                 <div class="unit-card-top-row">
-                  <span class="unit-slot-name">${htmlEscape(sp.nombre)}</span>
-                  <span class="unit-avail-pill ${pillCls}">${pillText}</span>
+                  <span class="unit-slot-name">${htmlEscape(spName)}</span>
+                  <span class="unit-avail-pill ${pillCls}">${htmlEscape(pillText)}</span>
                 </div>
-                <span class="unit-card-price">Desde $${minRate}/h + IVA · Máx. ${maxCap} pers.</span>
+                <span class="unit-card-price">${htmlEscape(t('booking.er.price_cap', { rate: minRate, max: maxCap }))}</span>
                 <div class="unit-card-bottom-row">
-                  <span class="unit-slot-meta">${isSel ? 'Sala activa' : 'Tarifa regular por hora'}</span>
-                  <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openExtraRoomPhotosLightbox('${htmlEscape(sp.id)}')">Ver fotos</button>
+                  <span class="unit-slot-meta">${htmlEscape(isSel ? t('booking.er.active_room') : t('booking.er.regular_hourly'))}</span>
+                  <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openExtraRoomPhotosLightbox('${htmlEscape(sp.id)}')">${htmlEscape(t('booking.er.view_photos'))}</button>
                 </div>
               </div>
             </div>
@@ -9427,13 +9547,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const dateChipsHtml = `
       <div class="er-date-selector">
         <div class="er-date-header">
-          <span class="form-label" style="margin:0;">Fecha de uso de ${htmlEscape(extraSpace ? extraSpace.nombre : 'la sala')}</span>
+          <span class="form-label" style="margin:0;">${htmlEscape(t('booking.er.date_of_use', { name: extraSpaceDisplayName }))}</span>
           <button type="button" class="er-cal-toggle-btn" onclick="window.toggleExtraRoomCalendar()">
-            ${showCal && quickDates.length > 0 ? 'Ocultar calendario del mes' : 'Ver calendario del mes'}
+            ${htmlEscape(showCal && quickDates.length > 0 ? t('booking.er.hide_cal') : t('booking.er.show_cal'))}
           </button>
         </div>
         ${quickDates.length ? `
-          <div class="er-date-chips" role="tablist" aria-label="Días disponibles para sala adicional">
+          <div class="er-date-chips" role="tablist" aria-label="${htmlEscape(t('booking.er.chips_aria'))}">
             ${quickDates.map(d => {
               const st = getExtraRoomDayStats(extra.spaceId, d, windowKey);
               const isAct = d === activeDate;
@@ -9473,24 +9593,24 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
             </span>
             <div class="office-unavail-copy">
-              <strong>${htmlEscape(extraSpace.nombre)} está completamente ocupada el ${formatIsoSlash(activeDate)}</strong>
-              <p>${nextFreeDay ? `Próximo día hábil con cupo: ${htmlEscape(formatDateLong(nextFreeDay))}.` : 'Elige otra fecha en el calendario o prueba con otra sala disponible.'}</p>
+              <strong>${htmlEscape(t('booking.er.full_title', { name: extraSpaceDisplayName, date: formatIsoSlash(activeDate) }))}</strong>
+              <p>${htmlEscape(nextFreeDay ? t('booking.er.next_free_day', { date: formatDateLong(nextFreeDay) }) : t('booking.er.pick_other_date'))}</p>
             </div>
           </div>
           ${(nextFreeDay || otherFreeRooms.length) ? `
             <div class="office-unavail-actions">
               ${nextFreeDay ? `
                 <button type="button" class="btn-unavail-quick" onclick="window.changeExtraRoomDate('${nextFreeDay}')">
-                  Usar el ${htmlEscape(formatShortDayChipLabel(nextFreeDay))} →
+                  ${htmlEscape(t('booking.er.use_date_cta', { date: formatShortDayChipLabel(nextFreeDay) }))}
                 </button>
               ` : ''}
               ${otherFreeRooms.length ? `
                 <div class="unavail-alt-offices">
-                  <span>Salas libres el ${formatIsoShort(activeDate)}:</span>
+                  <span>${htmlEscape(t('booking.er.free_rooms_on', { date: formatIsoShort(activeDate) }))}</span>
                   <div class="unavail-alt-chips">
                     ${otherFreeRooms.map(sp => `
                       <button type="button" class="unavail-alt-chip" onclick="window.changeExtraRoomSpace('${htmlEscape(sp.id)}')">
-                        ${htmlEscape(sp.nombre)} · Desde $${getExtraRoomMinHourlyRate(sp)}/h
+                        ${htmlEscape(trSpace(sp))} · ${htmlEscape(t('booking.s1.from_hour', { price: getExtraRoomMinHourlyRate(sp) }))}
                       </button>
                     `).join('')}
                   </div>
@@ -9503,7 +9623,11 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (selectedStats.status === 'partial' && extraSpace) {
       occupancyNoticeHtml = `
         <div class="er-partial-notice" role="status">
-          <strong>Horario ocupado:</strong> ${htmlEscape(extraSpace.nombre)} ya está reservada ${htmlEscape(formatOccupiedHourRanges(selectedStats.occupied))} el ${formatIsoSlash(activeDate)}.
+          ${t('booking.er.partial_notice_html', {
+            name: htmlEscape(extraSpaceDisplayName),
+            ranges: htmlEscape(formatOccupiedHourRanges(selectedStats.occupied)),
+            date: htmlEscape(formatIsoSlash(activeDate))
+          })}
         </div>
       `;
     }
@@ -9511,8 +9635,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="daypass-extra-room-box">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-          <strong style="font-size: 0.95rem;">Alquiler adicional de sala aparte (tarifa regular por hora)</strong>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleDayPassExtraRoom(false)">Quitar sala adicional</button>
+          <strong style="font-size: 0.95rem;">${htmlEscape(t('booking.er.box_title'))}</strong>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleDayPassExtraRoom(false)">${htmlEscape(t('booking.er.remove_btn'))}</button>
         </div>
         ${roomCardsHtml}
         ${dateChipsHtml}
@@ -9564,15 +9688,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const isSel = !isPastHour && !isOcc && selectedHours.includes(h);
 
       if (isOcc) {
-        return `<button type="button" class="hour-slot is-occupied" disabled title="Horario ocupado" aria-label="${rangeText} ocupado"><span class="hour-slot-occ-time">${rangeText}</span><span class="hour-slot-occ-tag">Ocupada</span></button>`;
+        return `<button type="button" class="hour-slot is-occupied" disabled title="${htmlEscape(t('booking.room.slot_occ_title'))}" aria-label="${htmlEscape(t('booking.room.slot_occ_aria', { range: rangeText }))}"><span class="hour-slot-occ-time">${rangeText}</span><span class="hour-slot-occ-tag">${htmlEscape(t('booking.room.slot_occ_tag'))}</span></button>`;
       }
       if (isPastHour) {
-        return `<button type="button" class="hour-slot is-past" disabled title="Horario pasado" aria-label="${rangeText} pasado">${rangeText}</button>`;
+        return `<button type="button" class="hour-slot is-past" disabled title="${htmlEscape(t('booking.room.slot_past_title'))}" aria-label="${htmlEscape(t('booking.room.slot_past_aria', { range: rangeText }))}">${rangeText}</button>`;
       }
       if (isSel) {
-        return `<button type="button" class="hour-slot is-selected" onclick="window.${onToggleFnName}(${h})" aria-pressed="true" aria-label="${rangeText} seleccionado">${checkSvg}<span>${rangeText}</span></button>`;
+        return `<button type="button" class="hour-slot is-selected" onclick="window.${onToggleFnName}(${h})" aria-pressed="true" aria-label="${htmlEscape(t('booking.room.slot_sel_aria', { range: rangeText }))}">${checkSvg}<span>${rangeText}</span></button>`;
       }
-      return `<button type="button" class="hour-slot is-available" onclick="window.${onToggleFnName}(${h})" aria-pressed="false" aria-label="${rangeText} disponible">${rangeText}</button>`;
+      return `<button type="button" class="hour-slot is-available" onclick="window.${onToggleFnName}(${h})" aria-pressed="false" aria-label="${htmlEscape(t('booking.room.slot_avail_aria', { range: rangeText }))}">${rangeText}</button>`;
     };
 
     const allHours = [];
@@ -9586,11 +9710,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const groupsHtml = showGroupLabels
       ? `
         <div class="hour-group">
-          <div class="hour-group-label">MAÑANA</div>
+          <div class="hour-group-label">${htmlEscape(t('booking.room.morning'))}</div>
           <div class="hour-slots-grid">${morningHours.map(buildSlotBtn).join('')}</div>
         </div>
         <div class="hour-group">
-          <div class="hour-group-label">TARDE / NOCHE</div>
+          <div class="hour-group-label">${htmlEscape(t('booking.room.afternoon'))}</div>
           <div class="hour-slots-grid">${afternoonHours.map(buildSlotBtn).join('')}</div>
         </div>
       `
@@ -9598,10 +9722,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return `
       <div class="hour-slots-wrapper">
-        <div class="hour-slots-legend" aria-label="Leyenda de estados horarios">
-          <span class="hour-legend-item"><i class="hour-legend-swatch is-available" aria-hidden="true"></i>Disponible</span>
-          <span class="hour-legend-item"><i class="hour-legend-swatch is-selected" aria-hidden="true"></i>Seleccionada</span>
-          <span class="hour-legend-item"><i class="hour-legend-swatch is-occupied" aria-hidden="true"></i>Ocupada</span>
+        <div class="hour-slots-legend" aria-label="${htmlEscape(t('booking.room.legend_aria'))}">
+          <span class="hour-legend-item"><i class="hour-legend-swatch is-available" aria-hidden="true"></i>${htmlEscape(t('booking.room.leg_avail'))}</span>
+          <span class="hour-legend-item"><i class="hour-legend-swatch is-selected" aria-hidden="true"></i>${htmlEscape(t('booking.room.leg_selected'))}</span>
+          <span class="hour-legend-item"><i class="hour-legend-swatch is-occupied" aria-hidden="true"></i>${htmlEscape(t('booking.room.leg_occupied'))}</span>
         </div>
         ${groupsHtml}
       </div>
@@ -9611,7 +9735,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderExtraRoomHourBlocks(spaceId, dateStr, selectedHours, windowKey = null) {
     const occupied = getExtraRoomOccupiedHours(spaceId, dateStr, windowKey);
     if (!db.isBusinessDayOpen(dateStr)) {
-      return `<div class="closed-day-message" role="status">Cerrado los domingos · Elige lunes a sábado.</div>`;
+      return `<div class="closed-day-message" role="status">${htmlEscape(t('booking.room.closed_pick_mon_sat'))}</div>`;
     }
     const dayOfWeek = new Date(`${dateStr}T12:00:00`).getDay();
     const hoursForDay = db.getBusinessHours().find(hour => hour.day === dayOfWeek) || { open: 8, close: 21 };
@@ -9644,12 +9768,21 @@ document.addEventListener('DOMContentLoaded', () => {
   function getRoomRatePillText(spaceId) {
     if (spaceId === 'gran-salon') {
       const tier = db.getMetropolisTier(state.booking.metropolisTier || 'hasta_25');
-      if (!tier || tier.requiere_asesor) return `${tier ? tier.shortLabel : 'Más de 30 pers.'}: Cotización personalizada con asesor`;
-      return `${tier.shortLabel}: Lun–Vie $${tier.lun_vie.tarifa_1h}/h (1h), $${tier.lun_vie.tarifa_desde_umbral}/h (desde ${tier.lun_vie.horas_umbral}h) · Sáb $${tier.sabado.tarifa_1h}/h (1h), $${tier.sabado.tarifa_desde_umbral}/h (desde ${tier.sabado.horas_umbral}h) + IVA`;
+      const tierLabel = trDb(tier ? tier.shortLabel : 'Más de 30 pers.');
+      if (!tier || tier.requiere_asesor) return `${tierLabel}: ${t('room.custom_quote')}`;
+      return t('booking.room.metro_rate_pill', {
+        tier: tierLabel,
+        wd1: tier.lun_vie.tarifa_1h,
+        wdTh: tier.lun_vie.tarifa_desde_umbral,
+        wdH: tier.lun_vie.horas_umbral,
+        sat1: tier.sabado.tarifa_1h,
+        satTh: tier.sabado.tarifa_desde_umbral,
+        satH: tier.sabado.horas_umbral
+      });
     }
     const rules = db.getPricingRules().filter(r => r.space_id === spaceId && r.activo !== false);
     const hasStandardRate = rules.some(r => (r.tipo_dia === 'lun_vie' || r.tipo_dia === 'sabado') && !r.requiere_asesor && r.tarifa_1h != null);
-    if (!hasStandardRate) return 'Tarifa a confirmar con asesor';
+    if (!hasStandardRate) return t('booking.room.rate_confirm_advisor');
     const rates = getSpaceRateSummary(spaceId);
     return `${rates.weekday} · ${rates.saturday}`;
   }
@@ -9669,7 +9802,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const firstDay = new Date(year, month - 1, 1);
     const daysInMonth = new Date(year, month, 0).getDate();
     const mondayOffset = (firstDay.getDay() + 6) % 7;
-    const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const weekDays = i18n ? i18n.getWeekdayLabels({ mondayFirst: true }) : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const currentMonthLabel = formatMonthLabel(monthKey);
     const daysMap = state.booking.daysMap || {};
 
@@ -9692,7 +9825,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const subContent = isPastOrFuture
         ? ''
         : (!isBusinessOpen
-          ? '<small>Cerrado</small>'
+          ? `<small>${htmlEscape(t('hours.closed'))}</small>`
           : (hasHours
             ? `<span class="calendar-hours-badge">${selectedHours.length}h</span>`
             : ''));
@@ -9702,7 +9835,7 @@ document.addEventListener('DOMContentLoaded', () => {
           class="daypass-calendar-day ${isPast ? 'is-past-day' : ''} ${isActive ? 'is-active-day' : ''} ${hasHours ? 'has-selected-hours' : ''} ${!isOpen ? 'is-closed' : ''}"
           ${isOpen ? `onclick="window.selectRoomCalendarDate('${dateKey}')"` : 'disabled'}
           aria-pressed="${isActive}"
-          aria-label="${dateKey}${hasHours ? `, ${selectedHours.length} horas seleccionadas` : ''}${!isOpen ? ', cerrado' : ''}">
+          aria-label="${htmlEscape(`${dateKey}${hasHours ? t('booking.room.cal_hours_aria', { count: selectedHours.length }) : ''}${!isOpen ? t('booking.room.cal_closed_aria') : ''}`)}">
           <span>${day}</span>
           ${subContent}
         </button>
@@ -9715,14 +9848,14 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="date-strip-container daypass-calendar calendar-card">
         <div class="date-strip-header">
-          <div class="date-strip-title">${currentMonthLabel}</div>
+          <div class="date-strip-title">${htmlEscape(currentMonthLabel)}</div>
           <div class="calendar-nav-controls">
-            <button type="button" class="date-strip-nav-btn" onclick="window.shiftRoomCalendarMonth(-1)" title="Mes anterior" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
-            <button type="button" class="date-strip-nav-btn" onclick="window.shiftRoomCalendarMonth(1)" title="Mes siguiente" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
+            <button type="button" class="date-strip-nav-btn" onclick="window.shiftRoomCalendarMonth(-1)" title="${htmlEscape(t('booking.room.cal_prev'))}" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
+            <button type="button" class="date-strip-nav-btn" onclick="window.shiftRoomCalendarMonth(1)" title="${htmlEscape(t('booking.room.cal_next'))}" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
           </div>
         </div>
         <div class="daypass-calendar-weekdays">
-          ${weekDays.map(day => `<span>${day}</span>`).join('')}
+          ${weekDays.map(day => `<span>${htmlEscape(day)}</span>`).join('')}
         </div>
         <div class="daypass-calendar-grid">
           ${calendarCells}
@@ -9754,8 +9887,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const occupied = db.getOccupiedSlots(spaceId, dateStr);
     const tipoDia = db.getTipoDia(dateStr);
     if (!db.isBusinessDayOpen(dateStr)) {
-      const closedLabel = tipoDia === 'domingo_feriado' ? 'Cerrado los domingos' : 'Cerrado';
-      return `<div class="closed-day-message" role="status">${closedLabel} · No se pueden seleccionar horas.</div>`;
+      const closedLabel = tipoDia === 'domingo_feriado' ? t('booking.room.closed_sundays') : t('hours.closed');
+      return `<div class="closed-day-message" role="status">${htmlEscape(closedLabel)} · ${htmlEscape(t('booking.room.no_hours_selectable'))}</div>`;
     }
     const dayOfWeek = new Date(`${dateStr}T12:00:00`).getDay();
     const hoursForDay = db.getBusinessHours().find(hour => hour.day === dayOfWeek) || { open: 8, close: 21 };
@@ -9808,7 +9941,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const daysKeys = Object.keys(b.daysMap).sort();
     let datesSummaryHtml = '';
     if (daysKeys.length === 0) {
-      datesSummaryHtml = `<span style="color: var(--color-neutral-muted);">Ninguna hora seleccionada</span>`;
+      datesSummaryHtml = `<span style="color: var(--color-neutral-muted);">${htmlEscape(t('booking.side.no_hours'))}</span>`;
     } else {
       datesSummaryHtml = daysKeys.map(d => {
         const hs = b.daysMap[d];
@@ -9822,7 +9955,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (quote.creditHoursApplied > 0) {
       offerCallouts += `
         <div class="flat-rate-notice">
-          🎟️ <strong>Bolsa de Horas:</strong> ${quote.creditHoursApplied} h cubiertas a $0.00${quote.excessHours > 0 ? ` · ${quote.excessHours} h excedentes a tarifa regular` : ''}.
+          ${t('booking.side.wallet_applied_html', {
+            covered: quote.creditHoursApplied,
+            excess: quote.excessHours > 0 ? t('booking.side.wallet_excess', { hours: quote.excessHours }) : ''
+          })}
         </div>
       `;
     }
@@ -9831,14 +9967,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (day.offerApplied) {
           offerCallouts += `
             <div class="offer-applied-notice">
-              ✨ <strong>Oferta aplicada (${day.date}):</strong> ${day.offerApplied.label}
+              ${t('booking.side.offer_applied_html', { date: htmlEscape(day.date), label: htmlEscape(trDb(day.offerApplied.label)) })}
             </div>
           `;
         }
         if (day.flatRateApplied) {
           offerCallouts += `
             <div class="flat-rate-notice">
-              ⭐ <strong>Tarifa plana aplicada (${day.date}):</strong> Tope $${day.flatRateMax}. Ahorro de $${day.flatRateSavings.toFixed(2)} adicionales.
+              ${t('booking.side.flat_applied_html', { date: htmlEscape(day.date), max: day.flatRateMax, savings: day.flatRateSavings.toFixed(2) })}
             </div>
           `;
         }
@@ -9854,28 +9990,28 @@ document.addEventListener('DOMContentLoaded', () => {
     if (quote.requiresAdvisor) {
       priceDisplay = `
         <div style="color: var(--color-primary-dark); font-weight: 700; font-size: 0.9rem;">
-          Tarifa a confirmar con un asesor
+          ${htmlEscape(t('booking.side.advisor_rate'))}
         </div>
       `;
     } else {
       priceDisplay = `
         <div class="selection-price-box">
           <div class="selection-price-line">
-            <span>Subtotal horas a pagar:</span>
+            <span>${htmlEscape(t('booking.side.subtotal_hours'))}</span>
             <span>$${quote.subtotal.toFixed(2)}</span>
           </div>
           <div class="selection-price-line">
-            <span>IVA (${quote.ivaAlicuota}%):</span>
+            <span>${htmlEscape(t('booking.side.vat_line', { pct: quote.ivaAlicuota }))}</span>
             <span>+$${quote.ivaMonto.toFixed(2)}</span>
           </div>
           ${quote.igtfActivo ? `
             <div class="selection-price-line">
-              <span>IGTF (${quote.igtfPorcentaje}%):</span>
+              <span>${htmlEscape(t('booking.side.igtf_line', { pct: quote.igtfPorcentaje }))}</span>
               <span>+$${quote.igtfMonto.toFixed(2)}</span>
             </div>
           ` : ''}
           <div class="selection-price-line total-line">
-            <span>Total USD:</span>
+            <span>${htmlEscape(t('booking.side.total_usd'))}</span>
             <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
           </div>
         </div>
@@ -9884,27 +10020,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return `
       <div class="selection-sidebar-header">
-        <h3 class="selection-sidebar-title">Tu Selección</h3>
+        <h3 class="selection-sidebar-title">${htmlEscape(t('booking.side.title'))}</h3>
       </div>
 
       <div class="selection-detail-item">
-        <span class="selection-detail-label">Espacio:</span>
-        <span class="selection-detail-val">${htmlEscape(space.nombre)}${space.id === 'gran-salon' ? ` · ${htmlEscape(db.getMetropolisTier(b.metropolisTier).shortLabel)}` : ''}<small class="selection-capacity-summary">${formatSpaceCapacity(space)}</small></span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.space'))}</span>
+        <span class="selection-detail-val">${htmlEscape(trSpace(space))}${space.id === 'gran-salon' ? ` · ${htmlEscape(trDb(db.getMetropolisTier(b.metropolisTier).shortLabel))}` : ''}<small class="selection-capacity-summary">${formatSpaceCapacity(space)}</small></span>
       </div>
 
       <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
-        <span class="selection-detail-label">Fechas y horas:</span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.dates_hours'))}</span>
         <div style="font-size: 0.75rem; color: var(--color-neutral-dark); margin-top: 2px;">
           ${datesSummaryHtml}
         </div>
       </div>
 
       <div class="selection-detail-item" style="align-items: center;">
-        <span class="selection-detail-label">Personas (Máx. ${space.capacidad_max || space.cap_maxima}):</span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.people_max', { max: space.capacidad_max || space.cap_maxima }))}</span>
         <div class="persons-stepper-control">
-          <button class="btn-person-step" onclick="window.stepPeople(-1)" aria-label="Reducir personas">-</button>
+          <button class="btn-person-step" onclick="window.stepPeople(-1)" aria-label="${htmlEscape(t('booking.side.dec_people_aria'))}">-</button>
           <span class="persons-count-num" id="persons-count-num">${b.peopleCount}</span>
-          <button class="btn-person-step" onclick="window.stepPeople(1)" aria-label="Aumentar personas">+</button>
+          <button class="btn-person-step" onclick="window.stepPeople(1)" aria-label="${htmlEscape(t('booking.side.inc_people_aria'))}">+</button>
         </div>
       </div>
 
@@ -9913,7 +10049,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${priceDisplay}
 
       <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${hasHours ? '' : 'disabled'}>
-        ${hasHours ? 'Continuar a cotización →' : 'Elige al menos 1 hora'}
+        ${htmlEscape(hasHours ? t('booking.side.continue_quote') : t('booking.side.pick_1_hour'))}
       </button>
     `;
   }
@@ -9925,7 +10061,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (next < 1) next = 1;
     const maxCapacity = space.capacidad_max || space.cap_maxima;
     if (next > maxCapacity) {
-      alert(`La capacidad máxima publicada de ${space.nombre} es de ${maxCapacity} personas.`);
+      alert(t('booking.room.max_cap_alert', { name: trSpace(space), max: maxCapacity }));
       next = maxCapacity;
     }
     state.booking.peopleCount = next;
@@ -9942,11 +10078,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const hasHours = Object.values(state.booking.daysMap || {}).some(h => h && h.length);
 
     if (mobileVal) {
-      mobileVal.textContent = quote.requiresAdvisor ? 'A cotizar' : `$${quote.total.toFixed(2)}`;
+      mobileVal.textContent = quote.requiresAdvisor ? t('booking.side.to_quote_short') : `$${quote.total.toFixed(2)}`;
     }
     if (mobileBtn) {
       mobileBtn.disabled = !hasHours;
-      mobileBtn.textContent = hasHours ? 'Continuar a cotización →' : 'Elige 1 hora';
+      mobileBtn.textContent = hasHours ? t('booking.side.continue_quote') : t('booking.side.pick_1_hour_short');
       mobileBtn.onclick = () => window.advanceStep();
     }
   }
@@ -9958,22 +10094,25 @@ document.addEventListener('DOMContentLoaded', () => {
     );
     const currentId = state.booking.selectedSpaceId;
 
-    const listHtml = spaces.map(s => `
+    const listHtml = spaces.map(s => {
+      const spName = trSpace(s);
+      return `
       <div class="picker-card ${s.id === currentId ? 'is-selected' : ''}" style="margin-bottom: 0.5rem; cursor: pointer;" onclick="window.switchRoomTo('${s.id}')">
         <div style="display: flex; justify-content: space-between; align-items: center;">
-          <strong style="font-size: 1rem;">${htmlEscape(s.id === 'area-social' ? `${s.nombre} (Eventos por hora)` : s.nombre)}</strong>
-          <span class="badge badge-neutral">Máx. ${s.capacidad_max || s.cap_maxima}p</span>
+          <strong style="font-size: 1rem;">${htmlEscape(s.id === 'area-social' ? `${spName} ${t('booking.s1.hourly_events_suffix')}` : spName)}</strong>
+          <span class="badge badge-neutral">${htmlEscape(t('home.rooms.max_ppl', { max: s.capacidad_max || s.cap_maxima }))}</span>
         </div>
         <p class="selection-capacity-summary">${formatSpaceCapacity(s)}</p>
-        <p style="font-size: 0.75rem; color: var(--color-neutral-muted); margin-top: 2px;">${htmlEscape(s.descripcion)}</p>
+        <p style="font-size: 0.75rem; color: var(--color-neutral-muted); margin-top: 2px;">${htmlEscape(trSpaceDesc(s))}</p>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     const modalHtml = `
       <div class="modal-overlay active" id="room-switcher-modal">
         <div class="modal-box">
           <div class="modal-header">
-            <h3 class="modal-title">Seleccionar otra sala</h3>
+            <h3 class="modal-title">${htmlEscape(t('booking.room.switcher_title'))}</h3>
             <button class="btn-outline btn-sm" onclick="window.closeRoomSwitcherModal()">✕</button>
           </div>
           <div class="modal-body">${listHtml}</div>
@@ -10008,28 +10147,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderBookingProcessAside(ctaLabel, backLabel, backStep = 2) {
     return `
-      <aside class="booking-process-aside" aria-label="Cómo funciona tu pre-reserva">
-        <span class="booking-process-pill">CÓMO FUNCIONA TU PRE-RESERVA</span>
+      <aside class="booking-process-aside" aria-label="${htmlEscape(t('booking.aside.aria'))}">
+        <span class="booking-process-pill">${htmlEscape(t('booking.aside.pill'))}</span>
         <ol class="booking-process-steps">
           <li>
             <span class="booking-process-num">01</span>
             <div>
-              <h3>Bloqueo temporal</h3>
-              <p>Apartamos tu horario al registrar la solicitud para evitar dobles reservas.</p>
+              <h3>${htmlEscape(t('booking.aside.s1_title'))}</h3>
+              <p>${htmlEscape(t('booking.aside.s1_desc'))}</p>
             </div>
           </li>
           <li>
             <span class="booking-process-num">02</span>
             <div>
-              <h3>Coordinación directa</h3>
-              <p>Un asesor de METRO-HUB te contacta por WhatsApp o correo con los métodos de pago.</p>
+              <h3>${htmlEscape(t('booking.aside.s2_title'))}</h3>
+              <p>${htmlEscape(t('booking.aside.s2_desc'))}</p>
             </div>
           </li>
           <li>
             <span class="booking-process-num">03</span>
             <div>
-              <h3>Confirmación activa</h3>
-              <p>Al aprobar el pago, tu reserva queda confirmada en "Mis Reservas".</p>
+              <h3>${htmlEscape(t('booking.aside.s3_title'))}</h3>
+              <p>${htmlEscape(t('booking.aside.s3_desc'))}</p>
             </div>
           </li>
         </ol>
@@ -10055,33 +10194,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const quote = db.calculateReservationQuote(space.id, state.booking.daysMap, getActiveCreditOptions());
     const b = state.booking;
     const metroTier = space.id === 'gran-salon' ? db.getMetropolisTier(b.metropolisTier, b.peopleCount) : null;
-    const spaceDisplayLabel = metroTier ? `${space.nombre} (${metroTier.label})` : space.nombre;
+    const spaceName = trSpace(space);
+    const spaceDisplayLabel = metroTier ? `${spaceName} (${trDb(metroTier.label)})` : spaceName;
     const spacePhoto = getSpacePhotos(space)[0] || '';
+    const hourUnit = (n) => (n === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural'));
     const daysEntries = Object.entries(b.daysMap || {})
       .filter(([, hrs]) => Array.isArray(hrs) && hrs.length > 0)
       .sort(([a], [bKey]) => a.localeCompare(bKey));
     const firstDateLabel = daysEntries.length === 1
       ? formatDateLong(daysEntries[0][0])
-      : `${daysEntries.length} fechas seleccionadas`;
+      : t('booking.q.n_dates_selected', { count: daysEntries.length });
     const scheduleSummary = daysEntries.length === 1
       ? (() => {
           const hrs = daysEntries[0][1].slice().sort((x, y) => x - y);
           const firstH = `${String(hrs[0]).padStart(2, '0')}:00`;
           const lastH = `${String(hrs[hrs.length - 1] + 1).padStart(2, '0')}:00`;
-          return `${firstH} – ${lastH} (${hrs.length} ${hrs.length === 1 ? 'hora' : 'horas'})`;
+          return `${firstH} – ${lastH} (${hrs.length} ${hourUnit(hrs.length)})`;
         })()
-      : `${quote.totalHours} ${quote.totalHours === 1 ? 'hora' : 'horas'} en total`;
+      : t('booking.q.total_hours_summary', { count: quote.totalHours, unit: hourUnit(quote.totalHours) });
 
     let linesHtml = '';
     if (quote.requiresAdvisor) {
       linesHtml = `
         <div class="quote-line-row">
-          <span>Horas solicitadas</span>
-          <strong>${quote.totalHours} ${quote.totalHours === 1 ? 'hora' : 'horas'}</strong>
+          <span>${htmlEscape(t('booking.q.requested_hours'))}</span>
+          <strong>${quote.totalHours} ${htmlEscape(hourUnit(quote.totalHours))}</strong>
         </div>
         <div class="quote-line-row is-total">
-          <span>Total a facturar</span>
-          <strong class="quote-total-val" style="font-size: 1.15rem; color: var(--color-primary);">Cotización personalizada con asesor</strong>
+          <span>${htmlEscape(t('booking.q.total_to_bill'))}</span>
+          <strong class="quote-total-val" style="font-size: 1.15rem; color: var(--color-primary);">${htmlEscape(t('room.custom_quote'))}</strong>
         </div>
       `;
     } else {
@@ -10089,7 +10230,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (quote.creditHoursApplied > 0) {
         breakdownLines += `
           <div class="quote-line-row is-discount">
-            <span>Bolsa de horas abonadas aplicadas (${quote.creditHoursApplied} h)</span>
+            <span>${htmlEscape(t('booking.q.wallet_applied_line', { hours: quote.creditHoursApplied }))}</span>
             <strong>$0.00 USD</strong>
           </div>
         `;
@@ -10098,7 +10239,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (day.billableHours === 0) {
           breakdownLines += `
             <div class="quote-line-row">
-              <span>${htmlEscape(formatIsoSlash(day.date))} (${day.creditCoveredHours} h cubiertas con bolsa)</span>
+              <span>${htmlEscape(t('booking.q.covered_by_wallet', { date: formatIsoSlash(day.date), hours: day.creditCoveredHours }))}</span>
               <strong>$0.00 USD</strong>
             </div>
           `;
@@ -10107,8 +10248,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const hasSavings = Boolean(day.offerApplied || day.flatRateApplied);
         const unitRegular = day.billableHours > 0 ? (day.standardCost / day.billableHours) : day.ratePerHour;
         const baseLabel = hasSavings
-          ? `Tarifa base${quote.daysBreakdown.length > 1 ? ` · ${formatIsoSlash(day.date)}` : ''} (${day.billableHours} ${day.billableHours === 1 ? 'hora' : 'horas'} × $${Number(unitRegular).toFixed(2)} USD)`
-          : `Horas ${formatIsoSlash(day.date)} (${day.billableHours} h × $${Number(day.ratePerHour).toFixed(2)} USD)`;
+          ? t('booking.q.base_rate', {
+              datePart: quote.daysBreakdown.length > 1 ? ` · ${formatIsoSlash(day.date)}` : '',
+              hours: day.billableHours,
+              unit: hourUnit(day.billableHours),
+              rate: Number(unitRegular).toFixed(2)
+            })
+          : t('booking.q.hours_on_date', {
+              date: formatIsoSlash(day.date),
+              hours: day.billableHours,
+              rate: Number(day.ratePerHour).toFixed(2)
+            });
         breakdownLines += `
           <div class="quote-line-row">
             <span>${htmlEscape(baseLabel)}</span>
@@ -10118,7 +10268,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (day.offerApplied) {
           breakdownLines += `
             <div class="quote-line-row is-discount">
-              <span>Oferta aplicada (${htmlEscape(day.offerApplied.label)})</span>
+              <span>${htmlEscape(t('booking.q.offer_applied', { label: trDb(day.offerApplied.label) }))}</span>
               <strong>-$${day.offerApplied.savings.toFixed(2)} USD</strong>
             </div>
           `;
@@ -10126,7 +10276,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (day.flatRateApplied) {
           breakdownLines += `
             <div class="quote-line-row is-discount">
-              <span>Tarifa plana aplicada (tope $${day.flatRateMax})</span>
+              <span>${htmlEscape(t('booking.q.flat_rate_applied', { max: day.flatRateMax }))}</span>
               <strong>-$${day.flatRateSavings.toFixed(2)} USD</strong>
             </div>
           `;
@@ -10136,21 +10286,21 @@ document.addEventListener('DOMContentLoaded', () => {
       linesHtml = `
         ${breakdownLines}
         <div class="quote-line-row is-subtotal">
-          <span>Subtotal</span>
+          <span>${htmlEscape(t('booking.q.subtotal'))}</span>
           <strong>$${quote.subtotal.toFixed(2)} USD</strong>
         </div>
         <div class="quote-line-row">
-          <span>IVA (${quote.ivaAlicuota}%)</span>
+          <span>${htmlEscape(t('booking.q.vat', { pct: quote.ivaAlicuota }))}</span>
           <strong>$${quote.ivaMonto.toFixed(2)} USD</strong>
         </div>
         ${quote.igtfActivo ? `
           <div class="quote-line-row">
-            <span>IGTF (${quote.igtfPorcentaje}% divisas)</span>
+            <span>${htmlEscape(t('booking.q.igtf', { pct: quote.igtfPorcentaje }))}</span>
             <strong>$${quote.igtfMonto.toFixed(2)} USD</strong>
           </div>
         ` : ''}
         <div class="quote-line-row is-total">
-          <span>Total estimado USD</span>
+          <span>${htmlEscape(t('booking.q.estimated_total'))}</span>
           <strong class="quote-total-val">$${quote.total.toFixed(2)} USD</strong>
         </div>
       `;
@@ -10165,24 +10315,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${spacePhoto ? `<img src="${htmlEscape(spacePhoto)}" alt="${htmlEscape(spaceDisplayLabel)}" class="booking-quote-thumb" />` : ''}
                 <div>
                   <h2 class="booking-card-heading">${htmlEscape(spaceDisplayLabel)}</h2>
-                  <p class="booking-card-sub">Alquiler por horas · Hasta ${htmlEscape(space.capacidad_max || space.cap_maxima)} personas</p>
+                  <p class="booking-card-sub">${htmlEscape(t('booking.q.hourly_rental_sub', { max: space.capacidad_max || space.cap_maxima }))}</p>
                 </div>
               </div>
-              <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">Editar disponibilidad</button>
+              <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">${htmlEscape(t('booking.q.edit_avail'))}</button>
             </div>
 
             <div class="booking-quote-ops-strip">
               <div>
-                <span>Fecha</span>
+                <span>${htmlEscape(daysEntries.length === 1 ? t('booking.q.label_date') : t('booking.q.label_dates'))}</span>
                 <strong>${htmlEscape(firstDateLabel)}</strong>
               </div>
               <div>
-                <span>Horario</span>
+                <span>${htmlEscape(t('booking.q.label_schedule'))}</span>
                 <strong>${htmlEscape(scheduleSummary)}</strong>
               </div>
               <div>
-                <span>Asistentes</span>
-                <strong>${b.peopleCount} ${b.peopleCount === 1 ? 'persona' : 'personas'}</strong>
+                <span>${htmlEscape(t('booking.q.label_attendees'))}</span>
+                <strong>${b.peopleCount} ${htmlEscape(b.peopleCount === 1 ? t('booking.q.person_one') : t('booking.q.person_many'))}</strong>
               </div>
             </div>
 
@@ -10192,11 +10342,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             <div class="booking-quote-info-box">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-              <p>No se realiza ningún cobro en línea en este paso. Al confirmar tus datos, apartaremos el horario mientras nuestro asesor coordina el pago (divisas o Bolívares a tasa oficial BCV).</p>
+              <p>${htmlEscape(t('booking.q.no_online_charge_info'))}</p>
             </div>
           </div>
 
-          ${renderBookingProcessAside('Continuar a mis datos →', '← Volver a disponibilidad', 2)}
+          ${renderBookingProcessAside(t('booking.q.continue_data'), t('booking.q.back_avail'), 2)}
         </div>
       </div>
     `;
@@ -10204,14 +10354,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderPlanQuote(container) {
     const plan = db.getPlan(state.booking.selectedPlanId);
-    if (!plan) throw new Error('No se encontró el plan seleccionado.');
+    if (!plan) throw new Error(t('booking.q.plan_not_found'));
 
     if (plan.tipo === 'por_dia') {
       const extra = state.booking.extraRoom;
       const quote = db.calculateDayPassQuote(state.booking.dayPassDates, extra.enabled ? extra : null);
       const extraSpace = extra.enabled ? db.getSpace(extra.spaceId) : null;
+      const extraSpaceName = extraSpace ? trSpace(extraSpace) : '';
       const extraHours = Object.values(extra.daysMap || {}).reduce((s, h) => s + (h ? h.length : 0), 0);
       const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial || 'assets/img/espacios/area-social/img-4241.jpg';
+      const dayPassTitle = t('booking.side.daypass_social');
 
       container.innerHTML = `
         <div class="booking-step-shell">
@@ -10219,22 +10371,22 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="booking-surface-card booking-quote-card">
               <div class="booking-quote-head">
                 <div class="booking-quote-space">
-                  <img src="${htmlEscape(heroPhoto)}" alt="Day Pass Área Social" class="booking-quote-thumb" />
+                  <img src="${htmlEscape(heroPhoto)}" alt="${htmlEscape(dayPassTitle)}" class="booking-quote-thumb" />
                   <div>
-                    <h2 class="booking-card-heading">Day Pass · Área Social</h2>
-                    <p class="booking-card-sub">${extra.enabled && extraHours > 0 ? 'Puestos flexibles + alquiler adicional de sala' : 'Puestos flexibles por día (no incluye salas)'}</p>
+                    <h2 class="booking-card-heading">${htmlEscape(dayPassTitle)}</h2>
+                    <p class="booking-card-sub">${htmlEscape(extra.enabled && extraHours > 0 ? t('booking.q.dp_sub_with_room') : t('booking.q.dp_sub_no_room'))}</p>
                   </div>
                 </div>
-                <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">Editar fechas</button>
+                <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">${htmlEscape(t('booking.q.edit_dates'))}</button>
               </div>
 
               <div class="booking-quote-ops-strip">
                 <div>
-                  <span>Días elegidos</span>
-                  <strong>${quote.daysCount} ${quote.daysCount === 1 ? 'día' : 'días'}</strong>
+                  <span>${htmlEscape(t('booking.q.days_chosen'))}</span>
+                  <strong>${quote.daysCount} ${htmlEscape(quote.daysCount === 1 ? t('booking.q.day_word_one') : t('booking.q.day_word_many'))}</strong>
                 </div>
                 <div style="grid-column: span 2;">
-                  <span>Fechas</span>
+                  <span>${htmlEscape(t('booking.q.label_dates'))}</span>
                   <strong>${htmlEscape(state.booking.dayPassDates.slice().sort().map(formatIsoSlash).join(', '))}</strong>
                 </div>
               </div>
@@ -10248,33 +10400,36 @@ document.addEventListener('DOMContentLoaded', () => {
                   (quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown) && quote.extraRoomQuote.daysBreakdown.length)
                     ? quote.extraRoomQuote.daysBreakdown.map(d => `
                         <div class="quote-line-row">
-                          <span>Sala adicional: ${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? ' · Tarifa plana' : (d.offerApplied ? ' · Oferta' : '')})</span>
+                          <span>${htmlEscape(t('booking.q.extra_room_line', {
+                            name: extraSpaceName,
+                            details: `${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? t('booking.q.flat_tag') : (d.offerApplied ? t('booking.q.offer_tag') : '')}`
+                          }))}</span>
                           <strong>+$${Number(d.daySubtotal || 0).toFixed(2)} USD</strong>
                         </div>
                       `).join('')
-                    : `<div class="quote-line-row"><span>Sala adicional: ${htmlEscape(extraSpace.nombre)} (${extraHours} h)</span><strong>+$${quote.extraRoomSubtotal.toFixed(2)} USD</strong></div>`
+                    : `<div class="quote-line-row"><span>${htmlEscape(t('booking.q.extra_room_line', { name: extraSpaceName, details: `${extraHours} h` }))}</span><strong>+$${quote.extraRoomSubtotal.toFixed(2)} USD</strong></div>`
                 ) : ''}
                 <div class="quote-line-row is-subtotal">
-                  <span>Subtotal</span>
+                  <span>${htmlEscape(t('booking.q.subtotal'))}</span>
                   <strong>$${quote.subtotal.toFixed(2)} USD</strong>
                 </div>
                 <div class="quote-line-row">
-                  <span>IVA (${quote.ivaAlicuota}%)</span>
+                  <span>${htmlEscape(t('booking.q.vat', { pct: quote.ivaAlicuota }))}</span>
                   <strong>$${quote.ivaMonto.toFixed(2)} USD</strong>
                 </div>
                 <div class="quote-line-row is-total">
-                  <span>Total estimado USD</span>
+                  <span>${htmlEscape(t('booking.q.estimated_total'))}</span>
                   <strong class="quote-total-val">$${quote.total.toFixed(2)} USD</strong>
                 </div>
               </div>
 
               <div class="booking-quote-info-box">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                <p>El Day Pass cubre puestos flexibles en Área Social (no incluye salas de reuniones). Si agregaste una sala aparte, se cotiza a tarifa regular por hora.</p>
+                <p>${htmlEscape(t('booking.q.dp_info_box'))}</p>
               </div>
             </div>
 
-            ${renderBookingProcessAside('Continuar a mis datos →', '← Volver a disponibilidad', 2)}
+            ${renderBookingProcessAside(t('booking.q.continue_data'), t('booking.q.back_avail'), 2)}
           </div>
         </div>
       `;
@@ -10291,6 +10446,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const activeDesksCount = Math.max(Number(state.booking.desksCount || 1), 1);
     const extraDayPassDates = isFreelancerFlex ? (state.booking.flexExtraDayPassDates || []).slice().sort() : [];
     const unit = state.booking.selectedUnitId ? db.getPhysicalUnit(state.booking.selectedUnitId) : null;
+    const unitLabel = unit ? trSpace(unit) : '';
+    const planLabel = trPlan(plan);
     const quote = db.calculateMonthlyPlanQuote(plan.id, durationMonths, extraDayPassDates, {
       desksCount: activeDesksCount,
       unitId: unit ? unit.id : null
@@ -10301,8 +10458,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalCredited = hoursPerMonth * durationMonths;
     const hoursCopy = hoursPerMonth > 0
       ? (durationMonths === 1
-        ? `Incluye ${hoursPerMonth} ${hoursPerMonth === 1 ? 'hora' : 'horas'} de sala abonadas para canjear en Sala Beijing o Sala Londres.`
-        : `Incluye ${totalCredited} horas de sala acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses) válidas hasta ${formatDateLong(endDate)} en Sala Beijing o Sala Londres.`)
+        ? t('booking.q.hours_copy_1m', {
+            hours: hoursPerMonth,
+            unit: hoursPerMonth === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural')
+          })
+        : t('booking.q.hours_copy_multi', {
+            total: totalCredited,
+            perMonth: hoursPerMonth,
+            months: durationMonths,
+            endDate: formatDateLong(endDate)
+          }))
       : '';
     const startMonth = state.booking.monthlyRangeStartMonth;
     const endMonth = state.booking.monthlyRangeEndMonth;
@@ -10313,6 +10478,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const depositAmount = getRefundableDepositAmount(state.booking);
     const depositHtml = renderRefundableDepositBlock(depositAmount);
     const thumbPhoto = unit ? (getOfficePhotoSet(unit)[0] || getBookingHeroPhoto()) : getBookingHeroPhoto();
+    const monthUnit = durationMonths === 1 ? t('booking.side.month_one') : t('booking.side.month_many');
+    const deskUnit = activeDesksCount === 1 ? t('booking.side.desk_one') : t('booking.side.desk_many');
+    const deskFixedLabel = activeDesksCount === 1
+      ? t('booking.side.desk_fixed_one')
+      : t('booking.side.desk_fixed_many', { count: activeDesksCount });
 
     container.innerHTML = `
       <div class="booking-step-shell">
@@ -10320,59 +10490,59 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="booking-surface-card booking-quote-card">
             <div class="booking-quote-head">
               <div class="booking-quote-space">
-                <img src="${htmlEscape(thumbPhoto)}" alt="${htmlEscape(unit ? unit.nombre : plan.nombre)}" class="booking-quote-thumb" />
+                <img src="${htmlEscape(thumbPhoto)}" alt="${htmlEscape(unit ? unitLabel : planLabel)}" class="booking-quote-thumb" />
                 <div>
-                  <h2 class="booking-card-heading">${htmlEscape(unit ? `${unit.nombre} · ${plan.nombre}` : plan.nombre)}</h2>
-                  <p class="booking-card-sub">${htmlEscape(plan.frecuencia)} · ${htmlEscape(plan.espacio)}</p>
+                  <h2 class="booking-card-heading">${htmlEscape(unit ? `${unitLabel} · ${planLabel}` : planLabel)}</h2>
+                  <p class="booking-card-sub">${htmlEscape(trAmenity(plan.frecuencia))} · ${htmlEscape(trAmenity(plan.espacio))}</p>
                 </div>
               </div>
-              <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">Editar disponibilidad</button>
+              <button type="button" class="booking-change-space-link" onclick="window.goToStep(2)">${htmlEscape(t('booking.q.edit_avail'))}</button>
             </div>
 
             <div class="booking-quote-ops-strip">
               <div>
-                <span>Vigencia</span>
+                <span>${htmlEscape(t('booking.q.validity'))}</span>
                 <strong>${htmlEscape(formatIsoSlash(state.booking.selectedDate))} → ${htmlEscape(formatIsoSlash(endDate))}</strong>
               </div>
               <div>
-                <span>Duración</span>
-                <strong>${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}</strong>
+                <span>${htmlEscape(t('booking.q.duration'))}</span>
+                <strong>${durationMonths} ${htmlEscape(monthUnit)}</strong>
               </div>
               <div>
-                <span>${(isPerDesk || isSharedTeam6) ? 'Escritorios' : (unit ? 'Oficina' : 'Modalidad')}</span>
-                <strong>${(isPerDesk || isSharedTeam6) ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}` : (unit ? htmlEscape(unit.nombre) : 'Membresía mensual')}</strong>
+                <span>${htmlEscape((isPerDesk || isSharedTeam6) ? t('booking.q.label_desks') : (unit ? t('booking.q.label_office') : t('booking.q.label_modality')))}</span>
+                <strong>${htmlEscape((isPerDesk || isSharedTeam6) ? deskFixedLabel : (unit ? unitLabel : t('booking.q.monthly_membership')))}</strong>
               </div>
             </div>
 
             <div class="booking-quote-lines">
               <div class="quote-line-row">
                 <span>${htmlEscape(isPerDesk
-                  ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(2)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
-                  : (isFreelancerFlex ? `Freelancer Flex (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} · ${monthRangeText})` : `Mensualidad (${durationMonths} × $${quote.monthlyPrice.toFixed(2)} USD)`))}</span>
+                  ? `${activeDesksCount} ${deskUnit} × $${quote.unitMonthlyPrice.toFixed(2)} × ${durationMonths} ${monthUnit}`
+                  : (isFreelancerFlex ? `${planLabel} (${durationMonths} ${monthUnit} · ${monthRangeText})` : t('booking.q.monthly_fee', { months: durationMonths, price: quote.monthlyPrice.toFixed(2) })))}</span>
                 <strong>$${quote.monthlySubtotal.toFixed(2)} USD</strong>
               </div>
               ${quote.extraDayPassCount > 0 ? `
                 <div class="quote-line-row">
-                  <span>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)})</span>
+                  <span>${htmlEscape(t('booking.q.extra_daypass_line', { count: quote.extraDayPassCount, price: quote.extraDayPassUnitPrice, months: extraMonthsLabel }))}</span>
                   <strong>$${quote.extraDayPassSubtotal.toFixed(2)} USD</strong>
                 </div>
               ` : ''}
               ${hoursPerMonth > 0 ? `
                 <div class="quote-line-row is-discount">
-                  <span>Bolsa de horas de sala incluidas (${totalCredited}h · Beijing o Londres)</span>
-                  <strong>Incluido ($0.00)</strong>
+                  <span>${htmlEscape(t('booking.q.included_room_hours', { hours: totalCredited }))}</span>
+                  <strong>${htmlEscape(t('booking.q.included_zero'))}</strong>
                 </div>
               ` : ''}
               <div class="quote-line-row is-subtotal">
-                <span>Subtotal</span>
+                <span>${htmlEscape(t('booking.q.subtotal'))}</span>
                 <strong>$${quote.subtotal.toFixed(2)} USD</strong>
               </div>
               <div class="quote-line-row">
-                <span>IVA (${quote.ivaAlicuota}%)</span>
+                <span>${htmlEscape(t('booking.q.vat', { pct: quote.ivaAlicuota }))}</span>
                 <strong>$${quote.ivaMonto.toFixed(2)} USD</strong>
               </div>
               <div class="quote-line-row is-total">
-                <span>Total estimado USD</span>
+                <span>${htmlEscape(t('booking.q.estimated_total'))}</span>
                 <strong class="quote-total-val">$${quote.total.toFixed(2)} USD</strong>
               </div>
             </div>
@@ -10380,14 +10550,14 @@ document.addEventListener('DOMContentLoaded', () => {
             ${hoursCopy ? `
               <div class="booking-quote-info-box">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                <p><strong>Bolsa de Horas:</strong> ${htmlEscape(hoursCopy)}</p>
+                <p><strong>${htmlEscape(t('booking.side.hour_wallet'))}</strong> ${htmlEscape(hoursCopy)}</p>
               </div>
             ` : ''}
 
             ${depositHtml}
           </div>
 
-          ${renderBookingProcessAside('Continuar a mis datos →', '← Volver a disponibilidad', 2)}
+          ${renderBookingProcessAside(t('booking.q.continue_data'), t('booking.q.back_avail'), 2)}
         </div>
       </div>
     `;
@@ -10400,7 +10570,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const unit = b.selectedUnitId ? db.getPhysicalUnit(b.selectedUnitId) : null;
     const thumb = getBookingHeroPhoto();
 
-    let title = space ? space.nombre : (unit ? `${unit.nombre} · ${plan ? plan.nombre : ''}` : (plan ? plan.nombre : 'Tu reserva'));
+    let title = space
+      ? trSpace(space)
+      : (unit ? `${trSpace(unit)} · ${plan ? trPlan(plan) : ''}` : (plan ? trPlan(plan) : t('booking.s4.your_booking')));
     let meta = '';
     let subtotal = 0;
     let iva = 0;
@@ -10418,9 +10590,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const entries = Object.entries(b.daysMap || {}).filter(([, hrs]) => hrs && hrs.length).sort(([x], [y]) => x.localeCompare(y));
       if (entries.length === 1) {
         const hrs = entries[0][1].slice().sort((x, y) => x - y);
-        meta = `${formatIsoSlash(entries[0][0])} · ${String(hrs[0]).padStart(2, '0')}:00–${String(hrs[hrs.length - 1] + 1).padStart(2, '0')}:00 (${hrs.length}h) · ${b.peopleCount} pers.`;
+        meta = `${formatIsoSlash(entries[0][0])} · ${String(hrs[0]).padStart(2, '0')}:00–${String(hrs[hrs.length - 1] + 1).padStart(2, '0')}:00 (${hrs.length}h) · ${b.peopleCount} ${t('booking.s4.ppl_short')}`;
       } else {
-        meta = `${entries.length} fechas · ${q.totalHours || 0}h · ${b.peopleCount} pers.`;
+        meta = `${t('booking.s4.n_dates', { count: entries.length })} · ${q.totalHours || 0}h · ${b.peopleCount} ${t('booking.s4.ppl_short')}`;
       }
     } else if (plan && plan.tipo === 'por_dia') {
       const extra = b.extraRoom;
@@ -10429,8 +10601,8 @@ document.addEventListener('DOMContentLoaded', () => {
       iva = Number(q.ivaMonto || 0);
       ivaPct = q.ivaAlicuota || ivaPct;
       total = Number(q.total || 0);
-      title = 'Day Pass · Área Social';
-      meta = `${q.daysCount} ${q.daysCount === 1 ? 'día' : 'días'} · ${b.peopleCount} pers.`;
+      title = t('booking.side.daypass_social');
+      meta = `${q.daysCount} ${q.daysCount === 1 ? t('booking.q.day_word_one') : t('booking.q.day_word_many')} · ${b.peopleCount} ${t('booking.s4.ppl_short')}`;
     } else if (plan) {
       const durationMonths = b.durationMonths || 1;
       const endDate = db.computeMonthlyEndDate(b.selectedDate, durationMonths);
@@ -10443,13 +10615,13 @@ document.addEventListener('DOMContentLoaded', () => {
       iva = Number(q.ivaMonto || 0);
       ivaPct = q.ivaAlicuota || ivaPct;
       total = Number(q.total || 0);
-      meta = `${formatIsoSlash(b.selectedDate)} → ${formatIsoSlash(endDate)} (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'})`;
+      meta = `${formatIsoSlash(b.selectedDate)} → ${formatIsoSlash(endDate)} (${durationMonths} ${durationMonths === 1 ? t('booking.side.month_one') : t('booking.side.month_many')})`;
     }
 
     return `
-      <aside class="selection-sidebar-panel booking-step4-summary" aria-label="Resumen de reserva">
+      <aside class="selection-sidebar-panel booking-step4-summary" aria-label="${htmlEscape(t('booking.s4.summary_aria'))}">
         <div class="selection-sidebar-header">
-          <h3 class="selection-sidebar-title">Resumen de reserva</h3>
+          <h3 class="selection-sidebar-title">${htmlEscape(t('booking.s4.summary_title'))}</h3>
         </div>
         <div class="selection-office-mini">
           ${thumb ? `<img src="${htmlEscape(thumb)}" alt="${htmlEscape(title)}" class="selection-office-mini-thumb" />` : ''}
@@ -10461,29 +10633,60 @@ document.addEventListener('DOMContentLoaded', () => {
         ${requiresAdvisor ? `
           <div class="selection-price-box">
             <div class="selection-price-line total-line">
-              <span>Tarifa</span>
-              <span class="selection-price-amount" style="font-size: 0.95rem;">A confirmar con asesor</span>
+              <span>${htmlEscape(t('booking.s4.rate_label'))}</span>
+              <span class="selection-price-amount" style="font-size: 0.95rem;">${htmlEscape(t('room.confirm_advisor'))}</span>
             </div>
           </div>
         ` : `
           <div class="selection-price-box">
             <div class="selection-price-line">
-              <span>Subtotal</span>
+              <span>${htmlEscape(t('booking.q.subtotal'))}</span>
               <span>$${subtotal.toFixed(2)} USD</span>
             </div>
             <div class="selection-price-line">
-              <span>IVA (${ivaPct}%)</span>
+              <span>${htmlEscape(t('booking.q.vat', { pct: ivaPct }))}</span>
               <span>$${iva.toFixed(2)} USD</span>
             </div>
             <div class="selection-price-line total-line">
-              <span>Total USD</span>
+              <span>${htmlEscape(t('booking.q.total_usd'))}</span>
               <span class="selection-price-amount">$${total.toFixed(2)} USD</span>
             </div>
           </div>
         `}
-        <p class="selection-deposit-note">Solicitud sin cobro inmediato · Sujeta a confirmación por asesor.</p>
+        <p class="selection-deposit-note">${htmlEscape(t('booking.s4.no_charge_note'))}</p>
       </aside>
     `;
+  }
+
+  function captureBookingStep4FormState() {
+    const cust = state.booking.customer;
+    const inpName = document.getElementById('inp-fullname');
+    const inpEmail = document.getElementById('inp-email');
+    const inpPhone = document.getElementById('inp-phone');
+    const inpDocPrefix = document.getElementById('inp-doc-prefix');
+    const inpDocDigits = document.getElementById('inp-doc-digits');
+    const inpPeople = document.getElementById('inp-people');
+    const inpComments = document.getElementById('inp-comments');
+    const inpTerms = document.getElementById('inp-terms');
+    if (!inpName && !inpPhone && !inpDocDigits && !inpComments) return;
+
+    cust._edited = true;
+    if (inpName) cust.nombre = inpName.value;
+    if (inpEmail && !inpEmail.readOnly) cust.email = inpEmail.value;
+    if (inpPhone) cust.telefono = inpPhone.value;
+    if (inpDocPrefix) cust.docPrefix = inpDocPrefix.value;
+    if (inpDocDigits) {
+      cust.docDigits = inpDocDigits.value;
+      const pref = inpDocPrefix ? inpDocPrefix.value : (cust.docPrefix || 'V');
+      cust.cedula = inpDocDigits.value ? `${pref}-${inpDocDigits.value}` : '';
+    }
+    if (inpComments) cust.comments = inpComments.value;
+    if (inpPeople) {
+      cust.peopleRaw = inpPeople.value;
+      const parsed = parseInt(inpPeople.value, 10);
+      if (!isNaN(parsed) && parsed > 0) state.booking.peopleCount = parsed;
+    }
+    if (inpTerms) state.booking.termsAccepted = Boolean(inpTerms.checked);
   }
 
   // --- PASO 4: DATOS DEL CLIENTE (62% / 38% STITCH V1 — SIN BORDES VERDES) ---
@@ -10504,44 +10707,51 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const isAuthenticated = Boolean(state.session && state.session.user);
-    if (isAuthenticated) {
+    if (isAuthenticated && !cust._edited) {
       prefillCustomerFromProfile();
     }
 
-    const defaultName = (state.profile && (state.profile.full_name || state.profile.nombre)) || cust.nombre || '';
-    const defaultEmail = (state.profile && state.profile.email) || (state.session && state.session.user && state.session.user.email) || cust.email || '';
-    const defaultPhone = (state.profile && (state.profile.phone || state.profile.telefono)) || cust.telefono || '';
-    const rawDoc = (state.profile && (state.profile.document_id || state.profile.cedula)) || cust.cedula || '';
-    const savedDocument = String(rawDoc).match(/^([VEJG])-(\d+)$/);
-    const documentPrefix = savedDocument ? savedDocument[1] : 'V';
-    const documentDigits = savedDocument ? savedDocument[2] : '';
-    const userInitials = getUserInitials(defaultName, defaultEmail);
+    const profileName = (state.profile && (state.profile.full_name || state.profile.nombre)) || '';
+    const profileEmail = (state.profile && state.profile.email) || (state.session && state.session.user && state.session.user.email) || '';
+    const profilePhone = (state.profile && (state.profile.phone || state.profile.telefono)) || '';
+    const profileDoc = (state.profile && (state.profile.document_id || state.profile.cedula)) || '';
+
+    const defaultName = cust._edited ? (cust.nombre || '') : (profileName || cust.nombre || '');
+    const defaultEmail = isAuthenticated ? (profileEmail || cust.email || '') : (cust.email || '');
+    const defaultPhone = cust._edited ? (cust.telefono || '') : (profilePhone || cust.telefono || '');
+    const rawDoc = cust._edited ? (cust.cedula || '') : (profileDoc || cust.cedula || '');
+    const savedDocument = String(rawDoc).match(/^([VEJG])-(\d*)$/);
+    const documentPrefix = cust.docPrefix || (savedDocument ? savedDocument[1] : 'V');
+    const documentDigits = (cust._edited && typeof cust.docDigits === 'string') ? cust.docDigits : (savedDocument ? savedDocument[2] : '');
+    const userInitials = getUserInitials(defaultName || profileName, defaultEmail);
+    const peopleInputValue = (cust._edited && cust.peopleRaw !== undefined) ? cust.peopleRaw : String(state.booking.peopleCount);
+    const termsChecked = Boolean(state.booking.termsAccepted);
 
     const authGateHtml = !isAuthenticated ? `
       <div class="auth-step-banner booking-session-strip">
         <div>
-          <strong class="auth-step-banner-title">Inicia sesión o crea tu cuenta para enviar tu solicitud</strong>
+          <strong class="auth-step-banner-title">${htmlEscape(t('booking.s4.auth_banner_title'))}</strong>
           <p class="auth-step-banner-text">
-            Tu cotización está guardada. Al autenticarte completaremos tus datos automáticamente y podrás hacer seguimiento en <strong>Mis Reservas</strong>.
+            ${t('booking.s4.auth_banner_text_html')}
           </p>
         </div>
         <div class="auth-step-banner-actions">
-          <button type="button" class="btn btn-primary" onclick="window.openAuthModal('login')">Iniciar sesión</button>
-          <button type="button" class="btn btn-outline" onclick="window.openAuthModal('register')">Crear cuenta</button>
+          <button type="button" class="btn btn-primary" onclick="window.openAuthModal('login')">${htmlEscape(t('booking.s4.login_btn'))}</button>
+          <button type="button" class="btn btn-outline" onclick="window.openAuthModal('register')">${htmlEscape(t('booking.s4.register_btn'))}</button>
         </div>
       </div>
     ` : `
       <div class="booking-session-pill-bar">
         <span class="booking-session-avatar" aria-hidden="true">${htmlEscape(userInitials)}</span>
-        <p>Conectado como <strong>${htmlEscape(defaultName || defaultEmail)}</strong> · Datos precargados desde tu cuenta</p>
+        <p>${t('booking.s4.connected_as_html', { user: htmlEscape(defaultName || defaultEmail) })}</p>
       </div>
     `;
 
     const documentFieldHtml = `
       <div class="form-group">
-        <label class="form-label" for="inp-doc-digits">Documento de identidad</label>
+        <label class="form-label" for="inp-doc-digits">${htmlEscape(t('booking.s4.label_doc'))}</label>
         <div class="document-composite">
-          <select id="inp-doc-prefix" aria-label="Tipo de documento">
+          <select id="inp-doc-prefix" aria-label="${htmlEscape(t('booking.s4.doc_type_aria'))}">
             ${['V', 'E', 'J', 'G'].map(prefix => `<option value="${prefix}" ${prefix === documentPrefix ? 'selected' : ''}>${prefix}-</option>`).join('')}
           </select>
           <input id="inp-doc-digits" type="text" inputmode="numeric" maxlength="9" placeholder="12345678" value="${htmlEscape(documentDigits)}" required />
@@ -10556,22 +10766,22 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="booking-split-62-38">
           <form class="booking-surface-card booking-customer-form" onsubmit="window.handleAuthenticatedBookingSubmit(event)">
             <div class="booking-form-head">
-              <h2 class="booking-card-heading">Datos del titular de la reserva</h2>
-              <p class="booking-card-sub">Confirmaremos tu solicitud con esta información y la vincularemos a tu historial en METRO-HUB.</p>
+              <h2 class="booking-card-heading">${htmlEscape(t('booking.s4.form_title'))}</h2>
+              <p class="booking-card-sub">${htmlEscape(t('booking.s4.form_sub'))}</p>
             </div>
 
             <div class="form-grid two-cols">
               <div class="form-group form-col-span-2">
-                <label class="form-label" for="inp-fullname">Nombre y apellido</label>
+                <label class="form-label" for="inp-fullname">${htmlEscape(t('booking.s4.label_fullname'))}</label>
                 <input class="form-control" id="inp-fullname" value="${htmlEscape(defaultName)}" minlength="2" required />
               </div>
               <div class="form-group">
-                <label class="form-label" for="inp-email">Correo electrónico</label>
+                <label class="form-label" for="inp-email">${htmlEscape(t('booking.s4.label_email'))}</label>
                 <input class="form-control" id="inp-email" type="email" value="${htmlEscape(defaultEmail)}" ${isAuthenticated ? 'readonly' : ''} required />
               </div>
               <div class="form-group">
                 <div class="form-label-row">
-                  <label class="form-label" for="inp-phone">Teléfono WhatsApp</label>
+                  <label class="form-label" for="inp-phone">${htmlEscape(t('booking.s4.label_phone'))}</label>
                   <span class="field-counter" id="phone-counter">${defaultPhone.length}/13</span>
                 </div>
                 <input class="form-control" id="inp-phone" type="tel" inputmode="tel" maxlength="13" placeholder="+584242838757" value="${htmlEscape(defaultPhone)}" required />
@@ -10580,32 +10790,32 @@ document.addEventListener('DOMContentLoaded', () => {
               ${documentFieldHtml}
               <div class="form-group">
                 <div class="form-label-row">
-                  <label class="form-label" for="inp-people">Número de personas</label>
-                  <span class="field-counter">Máx. ${maxPeople} ${maxPeople === 1 ? 'persona' : 'personas'}</span>
+                  <label class="form-label" for="inp-people">${htmlEscape(t('booking.s4.label_people'))}</label>
+                  <span class="field-counter">${htmlEscape(t('booking.s4.max_people', { max: maxPeople, unit: maxPeople === 1 ? t('booking.q.person_one') : t('booking.q.person_many') }))}</span>
                 </div>
-                <input class="form-control" id="inp-people" type="number" min="${minPeople}" max="${maxPeople}" value="${state.booking.peopleCount}" required />
+                <input class="form-control" id="inp-people" type="number" min="${minPeople}" max="${maxPeople}" value="${htmlEscape(peopleInputValue)}" required />
                 <span class="field-error-msg" id="err-people"></span>
               </div>
               <div class="form-group form-col-span-2">
                 <div class="form-label-row">
-                  <label class="form-label" for="inp-comments">Comentarios o requerimientos especiales</label>
+                  <label class="form-label" for="inp-comments">${htmlEscape(t('booking.s4.label_comments'))}</label>
                   <span class="field-counter" id="comments-counter">${(cust.comments || '').length}/500</span>
                 </div>
-                <textarea class="form-control" id="inp-comments" rows="3" maxlength="500" placeholder="Ej. montaje de mesas, requerimiento de video beam...">${htmlEscape(cust.comments)}</textarea>
+                <textarea class="form-control" id="inp-comments" rows="3" maxlength="500" placeholder="${htmlEscape(t('booking.s4.placeholder_comments'))}">${htmlEscape(cust.comments)}</textarea>
               </div>
             </div>
 
             <label class="booking-legal-box" for="inp-terms">
-              <input type="checkbox" id="inp-terms" required />
-              <span>He leído y acepto los <a href="#" onclick="window.openTermsModal(); return false;">Términos y Condiciones de pre-reserva de METRO-HUB</a>.</span>
+              <input type="checkbox" id="inp-terms" ${termsChecked ? 'checked' : ''} required />
+              <span>${t('booking.s4.terms_html')}</span>
             </label>
 
             <p class="field-error-msg" id="booking-submit-error" aria-live="polite"></p>
 
             <div class="booking-form-footer">
-              <button type="button" class="booking-back-inline-link" onclick="window.goToStep(3)">← Volver a cotización</button>
+              <button type="button" class="booking-back-inline-link" onclick="window.goToStep(3)">${htmlEscape(t('booking.s4.back_quote'))}</button>
               <button type="submit" class="btn btn-primary btn-lg" id="booking-submit-button">
-                ${isAuthenticated ? 'Enviar solicitud de reserva →' : 'Iniciar sesión y enviar →'}
+                ${htmlEscape(isAuthenticated ? t('booking.s4.submit_auth') : t('booking.s4.submit_guest'))}
               </button>
             </div>
           </form>
@@ -10623,63 +10833,111 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function initializeCustomerFieldValidation() {
+    const fullName = document.getElementById('inp-fullname');
+    const email = document.getElementById('inp-email');
     const phone = document.getElementById('inp-phone');
     const phoneCounter = document.getElementById('phone-counter');
     const phoneError = document.getElementById('err-phone');
     const documentPrefix = document.getElementById('inp-doc-prefix');
     const documentDigits = document.getElementById('inp-doc-digits');
     const documentError = document.getElementById('err-docid');
+    const people = document.getElementById('inp-people');
     const comments = document.getElementById('inp-comments');
     const commentsCounter = document.getElementById('comments-counter');
+    const terms = document.getElementById('inp-terms');
+
+    if (fullName) {
+      fullName.addEventListener('input', () => {
+        state.booking.customer._edited = true;
+        state.booking.customer.nombre = fullName.value;
+      });
+    }
+
+    if (email && !email.readOnly) {
+      email.addEventListener('input', () => {
+        state.booking.customer._edited = true;
+        state.booking.customer.email = email.value;
+      });
+    }
+
+    if (terms) {
+      terms.addEventListener('change', () => {
+        state.booking.termsAccepted = Boolean(terms.checked);
+      });
+    }
+
+    if (people) {
+      const handlePeopleInput = () => {
+        state.booking.customer._edited = true;
+        state.booking.customer.peopleRaw = people.value;
+        window.validatePeople(people);
+      };
+      people.addEventListener('input', handlePeopleInput);
+      if (state.booking.customer._edited && state.booking.customer.peopleRaw !== undefined) {
+        window.validatePeople(people);
+      }
+    }
 
     if (comments && commentsCounter) {
       comments.addEventListener('input', () => {
+        state.booking.customer._edited = true;
+        state.booking.customer.comments = comments.value;
         commentsCounter.textContent = `${comments.value.length}/500`;
       });
     }
 
     if (phone) {
-      const sanitizePhone = () => {
+      const sanitizePhone = (fromUser = false) => {
         const sanitized = phone.value.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
         phone.value = sanitized.slice(0, 13);
+        if (fromUser) {
+          state.booking.customer._edited = true;
+          state.booking.customer.telefono = phone.value;
+        }
         if (phoneCounter) phoneCounter.textContent = `${phone.value.length}/13`;
         const valid = phone.value.length >= 10 && phone.value.length <= 13;
         if (phone.value && !valid) {
-          setError(phone, phoneError, 'El teléfono debe tener entre 10 y 13 caracteres.');
+          setError(phone, phoneError, t('booking.s4.err_phone'));
         } else {
           clearError(phone, phoneError);
           phone.classList.remove('is-valid');
         }
       };
-      phone.addEventListener('input', sanitizePhone);
+      phone.addEventListener('input', () => sanitizePhone(true));
       phone.addEventListener('paste', event => {
         event.preventDefault();
         const pasted = event.clipboardData ? event.clipboardData.getData('text') : '';
         const start = phone.selectionStart || 0;
         const end = phone.selectionEnd || start;
         phone.setRangeText(pasted, start, end, 'end');
-        sanitizePhone();
+        sanitizePhone(true);
       });
-      sanitizePhone();
+      sanitizePhone(false);
     }
 
     if (documentPrefix && documentDigits) {
-      const normalizeDocument = () => {
+      const normalizeDocument = (fromUser = false) => {
         documentDigits.value = documentDigits.value.replace(/\D/g, '').slice(0, 9);
         const digits = documentDigits.value;
+        if (fromUser) {
+          state.booking.customer._edited = true;
+          state.booking.customer.docPrefix = documentPrefix.value;
+          state.booking.customer.docDigits = digits;
+          state.booking.customer.cedula = digits ? `${documentPrefix.value}-${digits}` : '';
+        }
         const valid = isValidDocumentId(documentPrefix.value, digits);
         if (digits && !valid) {
           setError(documentDigits, documentError, (documentPrefix.value === 'J' || documentPrefix.value === 'G')
-            ? 'El RIF jurídico/gubernamental debe tener entre 8 y 9 dígitos.'
-            : 'V- y E- deben tener entre 6 y 9 dígitos.');
+            ? t('booking.s4.err_rif')
+            : t('booking.s4.err_cedula'));
         } else {
           clearError(documentDigits, documentError);
         }
       };
-      documentDigits.addEventListener('input', normalizeDocument);
-      documentDigits.addEventListener('blur', normalizeDocument);
-      documentPrefix.addEventListener('change', normalizeDocument);
-      normalizeDocument();
+      documentDigits.addEventListener('input', () => normalizeDocument(true));
+      documentDigits.addEventListener('blur', () => normalizeDocument(true));
+      documentPrefix.addEventListener('change', () => normalizeDocument(true));
+      normalizeDocument(false);
     }
   }
 
@@ -10692,11 +10950,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const minPeople = space ? 1 : planBounds.min;
     const maxPeople = space ? Number(space.capacidad_max || space.cap_maxima || 1) : planBounds.max;
     if (isNaN(val) || val < minPeople) {
-      setError(inp, err, `Debes ingresar al menos ${minPeople} persona(s).`);
+      setError(inp, err, t('booking.s4.err_min_people', { min: minPeople }));
       return false;
     }
     if (val > maxPeople) {
-      setError(inp, err, `La cantidad de personas no puede exceder ${maxPeople}.`);
+      setError(inp, err, t('booking.s4.err_max_people', { max: maxPeople }));
       return false;
     }
     clearError(inp, err);
@@ -10727,6 +10985,7 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     const errorEl = document.getElementById('booking-submit-error');
     if (!state.session || !state.session.user) {
+      captureBookingStep4FormState();
       openAuthModal('login');
       return;
     }
@@ -10744,24 +11003,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const nombre = (document.getElementById('inp-fullname').value || '').trim();
     const email = ((state.session && state.session.user && state.session.user.email) || document.getElementById('inp-email').value || '').trim().toLowerCase();
     const telefono = (inpPhone ? inpPhone.value : '').trim();
+    const commentsVal = document.getElementById('inp-comments').value;
     state.booking.customer.nombre = nombre;
     state.booking.customer.email = email;
     state.booking.customer.telefono = telefono;
     state.booking.customer.cedula = docId;
+    state.booking.customer.docPrefix = inpDocPrefix.value;
+    state.booking.customer.docDigits = inpDocDigits.value.trim();
+    state.booking.customer.comments = commentsVal;
+    state.booking.termsAccepted = Boolean(inpTerms && inpTerms.checked);
 
     const validPhone = telefono.length >= 10 && telefono.length <= 13;
 
     if (!validDocId || !validPhone || !v5 || !inpTerms.checked || !nombre || !email) {
       errorEl.textContent = !validDocId
-        ? 'Ingresa V-/E- con 6 a 9 dígitos o J-/G- con 8 a 9 dígitos.'
+        ? t('booking.s4.err_doc_full')
         : (!validPhone
-          ? 'El teléfono debe tener entre 10 y 13 caracteres.'
-          : (!v5 ? 'Verifica el número de personas.' : 'Completa todos tus datos y acepta los términos.'));
+          ? t('booking.s4.err_phone')
+          : (!v5 ? t('booking.s4.err_check_people') : t('booking.s4.err_complete_all')));
       return;
     }
 
     submitButton.disabled = true;
-    submitButton.textContent = 'Guardando reserva...';
+    submitButton.textContent = t('booking.s4.saving');
     errorEl.textContent = '';
 
     const plan = state.booking.selectedPlanId ? db.getPlan(state.booking.selectedPlanId) : null;
@@ -10798,7 +11062,7 @@ document.addEventListener('DOMContentLoaded', () => {
       cliente_telefono: telefono,
       cliente_cedula: docId,
       cliente_tipo: 'individual',
-      comentarios: document.getElementById('inp-comments').value
+      comentarios: commentsVal
     };
 
     try {
@@ -10806,12 +11070,15 @@ document.addEventListener('DOMContentLoaded', () => {
       if (result.error) throw new Error(result.error);
       state.booking.confirmedReservation = result.reservation;
       state.booking.activeCredit = null;
+      state.booking.termsAccepted = false;
+      delete state.booking.customer._edited;
+      delete state.booking.customer.peopleRaw;
       state.booking.currentStep = 5;
       renderBookingFlow();
     } catch (error) {
       errorEl.textContent = translateAuthError(error);
       submitButton.disabled = false;
-      submitButton.textContent = 'Confirmar solicitud';
+      submitButton.textContent = t('booking.s4.confirm_retry');
     }
   };
 
@@ -10831,14 +11098,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const depositAmount = getRefundableDepositAmount(res);
     const depositHtml = renderRefundableDepositBlock(depositAmount, { confirmation: true });
 
+    const resMetroTier = reservedSpace && reservedSpace.id === 'gran-salon' && res.metropolis_tier
+      ? db.getMetropolisTier(res.metropolis_tier, res.personas)
+      : null;
+    const confirmSpaceTitle = reservedSpace
+      ? (resMetroTier ? `${trSpace(reservedSpace)} (${trDb(resMetroTier.label)})` : trSpace(reservedSpace))
+      : (reservedPlan
+        ? (reservedPlan.tipo === 'por_dia' ? t('booking.side.daypass_social') : trPlan(reservedPlan))
+        : trPlan(trSpace(res.space_name || '')));
+    const confirmUnitLabel = res.unit_name ? trSpace(res.unit_name) : '';
+    const confirmHeadingText = confirmUnitLabel && !confirmSpaceTitle.includes(confirmUnitLabel)
+      ? `${confirmSpaceTitle} · ${confirmUnitLabel}`
+      : confirmSpaceTitle;
+    const confirmWaSpace = confirmUnitLabel && !confirmSpaceTitle.includes(confirmUnitLabel)
+      ? `${confirmSpaceTitle} (${confirmUnitLabel})`
+      : confirmSpaceTitle;
+
     const phoneWhatsapp = '584242838757';
     const msg = encodeURIComponent(
-      `¡Hola METRO-HUB! Acabo de registrar mi reserva con código ${res.codigo}.\n` +
-      `• Espacio / Plan: ${res.space_name}${res.unit_name ? ` (${res.unit_name})` : ''}\n` +
-      `• Asistentes: ${res.personas} personas\n` +
-      `• Total estimado: $${res.total.toFixed(2)} USD (IVA incluido)\n` +
-      `• A nombre de: ${res.cliente_nombre} (${res.cliente_telefono})\n` +
-      `¿Me podrían confirmar la disponibilidad para formalizar la reserva? Gracias.`
+      t('booking.s5.wa_msg', {
+        code: res.codigo,
+        space: confirmWaSpace,
+        people: res.personas,
+        total: Number(res.total || 0).toFixed(2),
+        name: res.cliente_nombre,
+        phone: res.cliente_telefono
+      })
     );
     const whatsappUrl = `https://wa.me/${phoneWhatsapp}?text=${msg}`;
 
@@ -10846,8 +11131,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ? (getSpacePhotos(reservedSpace)[0] || getBookingHeroPhoto())
       : getBookingHeroPhoto();
     const confirmScheduleLine = reservedPlan && reservedPlan.tipo === 'mensual'
-      ? `${formatReservationDate(res.fecha_inicio)} al ${formatReservationDate(res.fecha_fin)} (${reservationMonths} ${reservationMonths === 1 ? 'mes' : 'meses'})`
-      : `${res.personas} ${res.personas === 1 ? 'persona' : 'personas'}${res.fecha_inicio ? ` · ${formatReservationDate(res.fecha_inicio)}` : ''}`;
+      ? `${t('booking.date_range_to', { start: formatReservationDate(res.fecha_inicio), end: formatReservationDate(res.fecha_fin) })} (${reservationMonths} ${reservationMonths === 1 ? t('booking.side.month_one') : t('booking.side.month_many')})`
+      : `${res.personas} ${res.personas === 1 ? t('booking.q.person_one') : t('booking.q.person_many')}${res.fecha_inicio ? ` · ${formatReservationDate(res.fecha_inicio)}` : ''}`;
 
     container.innerHTML = `
       <div class="booking-confirm-shell">
@@ -10856,37 +11141,37 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="booking-confirm-check" aria-hidden="true">
               ${getIcon('check', 28)}
             </div>
-            <span class="booking-confirm-eyebrow">PRE-RESERVA REGISTRADA</span>
-            <h2 class="booking-confirm-title">¡Hemos recibido tu solicitud!</h2>
+            <span class="booking-confirm-eyebrow">${htmlEscape(t('booking.s5.eyebrow'))}</span>
+            <h2 class="booking-confirm-title">${htmlEscape(t('booking.s5.title'))}</h2>
             <div class="booking-confirm-pills">
-              <span class="booking-confirm-code-pill">Código: <strong>${htmlEscape(res.codigo)}</strong></span>
-              <span class="booking-confirm-status-pill">Pendiente de confirmación por asesor</span>
+              <span class="booking-confirm-code-pill">${t('booking.s5.code_html', { code: htmlEscape(res.codigo) })}</span>
+              <span class="booking-confirm-status-pill">${htmlEscape(t('booking.s5.pending_advisor'))}</span>
             </div>
           </div>
 
           <div class="booking-confirm-summary">
             <div class="booking-confirm-space-row">
-              ${confirmThumb ? `<img src="${htmlEscape(confirmThumb)}" alt="${htmlEscape(res.space_name)}" class="booking-confirm-thumb" />` : ''}
+              ${confirmThumb ? `<img src="${htmlEscape(confirmThumb)}" alt="${htmlEscape(confirmHeadingText)}" class="booking-confirm-thumb" />` : ''}
               <div>
-                <h3>${htmlEscape(res.space_name)}${res.unit_name ? ` · ${htmlEscape(res.unit_name)}` : ''}</h3>
+                <h3>${htmlEscape(confirmHeadingText)}</h3>
                 <p>${htmlEscape(confirmScheduleLine)}</p>
               </div>
             </div>
 
             <div class="booking-confirm-meta-grid">
               <div>
-                <span>Titular</span>
+                <span>${htmlEscape(t('booking.s5.holder'))}</span>
                 <strong>${htmlEscape(res.cliente_nombre)} · ${htmlEscape(res.cliente_email)}</strong>
               </div>
               <div>
-                <span>Total estimado</span>
-                <strong>$${Number(res.total || 0).toFixed(2)} USD (incluye IVA 16%)</strong>
+                <span>${htmlEscape(t('booking.s5.est_total'))}</span>
+                <strong>$${Number(res.total || 0).toFixed(2)} USD ${htmlEscape(t('booking.s5.inc_vat'))}</strong>
               </div>
             </div>
 
             ${Array.isArray(res.extra_daypass_dates) && res.extra_daypass_dates.length ? `
               <div class="booking-confirm-extra-row">
-                <span>Días adicionales Day Pass (${res.extra_daypass_dates.length}):</span>
+                <span>${htmlEscape(t('booking.s5.extra_dp_days', { count: res.extra_daypass_dates.length }))}</span>
                 <strong>${htmlEscape(res.extra_daypass_dates.join(', '))}</strong>
               </div>
             ` : ''}
@@ -10895,26 +11180,31 @@ document.addEventListener('DOMContentLoaded', () => {
           ${reservedPlan && reservedPlan.tipo === 'mensual' && reservationHoursPerMonth > 0 ? `
             <div class="booking-quote-info-box">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-              <p><strong>Bolsa de Horas de Sala:</strong> ${reservationTotalHours} horas acumuladas (${reservationHoursPerMonth}h/mes × ${reservationMonths} meses), disponibles: ${reservationAvailableHours} h.</p>
+              <p>${t('booking.s5.wallet_info_html', {
+                total: reservationTotalHours,
+                perMonth: reservationHoursPerMonth,
+                months: reservationMonths,
+                avail: reservationAvailableHours
+              })}</p>
             </div>
           ` : ''}
 
           ${depositHtml}
 
           <div class="booking-confirm-next">
-            <h3>QUÉ SUCEDE AHORA</h3>
+            <h3>${htmlEscape(t('booking.s5.next_title'))}</h3>
             <ol class="booking-confirm-steps-3">
               <li>
                 <span class="booking-process-num">01</span>
-                <p>Horario apartado temporalmente en el calendario.</p>
+                <p>${htmlEscape(t('booking.s5.step1'))}</p>
               </li>
               <li>
                 <span class="booking-process-num">02</span>
-                <p>Un asesor coordinará contigo los métodos de pago.</p>
+                <p>${htmlEscape(t('booking.s5.step2'))}</p>
               </li>
               <li>
                 <span class="booking-process-num">03</span>
-                <p>Al aprobarse, verás tu estado "Confirmada" en Mis Reservas.</p>
+                <p>${htmlEscape(t('booking.s5.step3'))}</p>
               </li>
             </ol>
           </div>
@@ -10922,23 +11212,124 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="booking-confirm-actions">
             <div class="booking-confirm-cta-row">
               <button type="button" class="btn btn-primary btn-lg" onclick="window.openMyReservationsWithCode('${htmlEscape(res.codigo)}','${htmlEscape(res.cliente_email)}')">
-                Ver en Mis Reservas
+                ${htmlEscape(t('booking.s5.btn_my_res'))}
               </button>
               <a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="btn-confirm-whatsapp">
                 ${getIcon('whatsapp', 18)}
-                <span>Agilizar por WhatsApp</span>
+                <span>${htmlEscape(t('booking.s5.btn_whatsapp'))}</span>
               </a>
             </div>
             <div class="booking-confirm-sublinks">
-              <button type="button" class="booking-back-inline-link" onclick="window.print()">Imprimir comprobante</button>
+              <button type="button" class="booking-back-inline-link" onclick="window.print()">${htmlEscape(t('booking.s5.btn_print'))}</button>
               <span aria-hidden="true">·</span>
-              <button type="button" class="booking-back-inline-link" onclick="navigateTo('landing')">Volver al inicio</button>
+              <button type="button" class="booking-back-inline-link" onclick="navigateTo('landing')">${htmlEscape(t('booking.s5.btn_home'))}</button>
             </div>
           </div>
         </div>
       </div>
     `;
   }
+
+  window.addEventListener('mh:langchange', () => {
+    syncUserHeader();
+    renderBusinessHoursSummary();
+    renderSpacesCatalog(state.homeSpaceFilter || 'all');
+    renderExperienceSection();
+    renderPlansCatalog(state.homePlanFilter || 'all');
+    renderGalleryView();
+
+    if (state.currentView === 'space-detail') {
+      renderSpaceDetailView();
+    }
+
+    // Re-render Auth modal in-place preserving typed draft
+    const authModal = document.getElementById('user-auth-modal');
+    if (authModal) {
+      const nameEl = document.getElementById('auth-name');
+      const emailEl = document.getElementById('auth-email');
+      const phoneEl = document.getElementById('auth-phone');
+      const docPrefEl = document.getElementById('auth-doc-prefix');
+      const docDigEl = document.getElementById('auth-doc-digits');
+      const pwEl = document.getElementById('auth-password');
+      state._authDraft = {
+        name: nameEl ? nameEl.value : '',
+        email: emailEl ? emailEl.value : undefined,
+        phone: phoneEl ? phoneEl.value : '',
+        docPrefix: docPrefEl ? docPrefEl.value : 'V',
+        docDigits: docDigEl ? docDigEl.value : '',
+        password: pwEl ? pwEl.value : ''
+      };
+      const closeBtn = authModal.querySelector('.auth-stitch-close');
+      if (closeBtn) closeBtn.setAttribute('aria-label', t('auth.close_aria'));
+      renderAuthForm();
+    }
+
+    if (state.currentView === 'booking') {
+      if (state.booking.currentStep === 4) {
+        captureBookingStep4FormState();
+      }
+      renderBookingFlow();
+      if (document.getElementById('room-switcher-modal')) {
+        window.openRoomSwitcherModal();
+      }
+    } else if (state.currentView === 'terms' || state.currentView === 'privacy') {
+      syncLegalBackButtons();
+    } else if (state.currentView === 'reservations') {
+      renderReservationsFromCache();
+    } else if (state.currentView === 'admin') {
+      if (!isStaffUser()) {
+        renderAdminPanel();
+      } else {
+        const adminContainer = document.getElementById('admin-content-area');
+        if (adminContainer) {
+          renderAdminDashboard(adminContainer, state._adminReservations || []);
+        }
+        // Re-render open admin modals in-place preserving any typed notes
+        if (document.getElementById('admin-status-confirm-modal') && state._adminStatusModal) {
+          const noteEl = document.getElementById('admin-confirm-note-input');
+          const typed = noteEl ? noteEl.value : '';
+          window.openAdminStatusConfirmModal(state._adminStatusModal.id, state._adminStatusModal.targetStatus, typed);
+        } else if (document.getElementById('admin-reservation-detail-modal') && state._adminDetailModalId) {
+          const noteEl = document.getElementById(`admin-note-${state._adminDetailModalId}`);
+          const typed = noteEl ? noteEl.value : null;
+          window.openAdminReservationDetail(state._adminDetailModalId, typed);
+        } else if (document.getElementById('admin-manual-booking-modal')) {
+          window.openAdminManualBookingModal();
+        }
+      }
+    }
+
+    // Re-render Multi-Day Wallet Redemption Modal in-place without closing or losing selections
+    if (document.getElementById('wallet-redeem-modal') && state.walletRedeem && state.walletRedeem.wallet) {
+      renderWalletRedeemModalHeader();
+      renderWalletRedeemModalBody();
+    }
+
+    // Re-render Lightbox in-place preserving current index without closing
+    if (state.lightbox && state.lightbox.open && document.getElementById('mh-lightbox-modal')) {
+      const prevIdx = state.lightbox.index || 0;
+      const srcInfo = state.lightbox.source;
+      if (srcInfo && srcInfo.type === 'gx' && state._gxSets && state._gxSets[srcInfo.setKey]) {
+        state.lightbox.items = state._gxSets[srcInfo.setKey];
+        state.lightbox.index = Math.min(prevIdx, Math.max(state.lightbox.items.length - 1, 0));
+        renderLightboxModal();
+      } else if (srcInfo && srcInfo.type === 'room-card' && srcInfo.spaceId) {
+        window.openRoomCardLightbox(srcInfo.spaceId);
+        state.lightbox.index = Math.min(prevIdx, Math.max(state.lightbox.items.length - 1, 0));
+        updateLightboxSlide();
+      } else if (srcInfo && srcInfo.type === 'extra-room' && srcInfo.spaceId) {
+        window.openExtraRoomPhotosLightbox(srcInfo.spaceId);
+        state.lightbox.index = Math.min(prevIdx, Math.max(state.lightbox.items.length - 1, 0));
+        updateLightboxSlide();
+      } else if (srcInfo && srcInfo.type === 'detail-gallery' && Array.isArray(state._activeDetailLightboxItems) && state._activeDetailLightboxItems.length) {
+        state.lightbox.items = state._activeDetailLightboxItems;
+        state.lightbox.index = Math.min(prevIdx, Math.max(state.lightbox.items.length - 1, 0));
+        renderLightboxModal();
+      } else {
+        renderLightboxModal();
+      }
+    }
+  });
 
   window.openMyReservationsWithCode = async function(codigo, email) {
     state.reservationsLookup.codigo = codigo || '';
@@ -10950,6 +11341,9 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.goToStep = function(stepNum) {
+    if (state.booking.currentStep === 4 && stepNum !== 4) {
+      captureBookingStep4FormState();
+    }
     if (stepNum <= 1) {
       window.goBackFromAvailability();
       return;
@@ -10971,11 +11365,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (state.booking.selectedPlanId) {
         const plan = db.getPlan(state.booking.selectedPlanId);
         if (plan && plan.tipo === 'por_dia' && !state.booking.dayPassDates.length) {
-          alert('Selecciona al menos 1 día para tu Day Pass.');
+          alert(t('booking.alert.pick_1_day'));
           return;
         }
         if (plan && plan.tipo === 'mensual' && (!state.booking.monthlyRangeStartMonth || !state.booking.durationMonths || !state.booking.selectedDate)) {
-          alert('Selecciona al menos 1 mes disponible antes de continuar.');
+          alert(t('booking.alert.pick_1_month'));
           return;
         }
         if (plan && ['espacio-compartido-fijo', 'equipo-metrohub-6'].includes(plan.id)) {
@@ -10983,21 +11377,21 @@ document.addEventListener('DOMContentLoaded', () => {
           const endDate = computeMonthlyEffectiveEndDate(startDate, state.booking.durationMonths || 1);
           const avail = normalizeSharedZoneDeskAvail(db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', startDate, endDate));
           if (!avail || avail.available_desks <= 0 || state.booking.desksCount > avail.available_desks) {
-            alert(`Solo quedan ${avail ? avail.available_desks : 0} escritorio(s) disponible(s) en la Zona Compartida para estas fechas.`);
+            alert(t('booking.alert.shared_desks_left', { avail: avail ? avail.available_desks : 0 }));
             return;
           }
         } else if (plan && ['oficinas-privadas', 'escritorio-fijo-oficina-privada', 'equipo-metrohub-4'].includes(plan.id)) {
           const startDate = state.booking.selectedDate;
           const endDate = computeMonthlyEffectiveEndDate(startDate, state.booking.durationMonths || 1);
           if (!state.booking.selectedUnitId) {
-            alert('Selecciona una oficina disponible antes de continuar.');
+            alert(t('booking.alert.pick_office'));
             return;
           }
           const ctx = buildActiveAvailabilityContext(plan, { unitId: state.booking.selectedUnitId });
           if (!isRangeAvailableForActiveContext(startDate, endDate, ctx)) {
             alert(plan.id === 'escritorio-fijo-oficina-privada'
-              ? 'No hay escritorios disponibles suficientes en esta oficina para esas fechas.'
-              : 'La oficina seleccionada no está disponible completa en estas fechas.');
+              ? t('booking.alert.no_desks_office')
+              : t('booking.alert.office_not_full'));
             return;
           }
           const selectedUnitObj = db.getPhysicalUnit(state.booking.selectedUnitId);
@@ -11005,18 +11399,18 @@ document.addEventListener('DOMContentLoaded', () => {
           if (plan.id === 'escritorio-fijo-oficina-privada') {
             const avail = unitState.deskAvail;
             if (!avail || avail.available_desks <= 0 || state.booking.desksCount > avail.available_desks) {
-              alert(`Solo quedan ${avail ? avail.available_desks : 0} escritorio(s) disponible(s) en esta oficina.`);
+              alert(t('booking.alert.office_desks_left', { avail: avail ? avail.available_desks : 0 }));
               return;
             }
           } else if (!unitState.fullOfficeAvailable) {
-            alert('La oficina seleccionada no está disponible completa en estas fechas.');
+            alert(t('booking.alert.office_not_full'));
             return;
           }
         }
       } else {
         const hasHours = Object.values(state.booking.daysMap || {}).some(h => h && h.length);
         if (!hasHours) {
-          alert('Selecciona al menos una hora disponible.');
+          alert(t('booking.alert.pick_1_hour'));
           return;
         }
       }
@@ -11033,18 +11427,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function reservationStatusLabel(status) {
-    const labels = {
-      pendiente: 'Pendiente',
-      confirmada: 'Confirmada',
-      cancelada: 'Cancelada',
-      rechazada: 'Rechazada'
+    const map = {
+      pendiente: 'res.status_pendiente',
+      confirmada: 'res.status_confirmada',
+      cancelada: 'res.status_cancelada',
+      rechazada: 'res.status_rechazada'
     };
-    return labels[status] || status;
+    return map[status] ? t(map[status]) : status;
   }
 
   function formatReservationDate(value) {
-    if (!value) return 'Fecha no disponible';
-    return new Intl.DateTimeFormat('es-VE', {
+    if (!value) return t('booking.date_unavailable');
+    if (i18n && typeof i18n.formatDateLocale === 'function') {
+      return i18n.formatDateLocale(value, { dateStyle: 'long' });
+    }
+    return new Intl.DateTimeFormat(isEn() ? 'en-US' : 'es-VE', {
       dateStyle: 'long',
       timeZone: 'America/Caracas'
     }).format(new Date(value));
@@ -11060,7 +11457,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await db.lookupReservationByCode(codigo, email);
       state.reservationsLookup.result = res;
       if (!res.found) {
-        state.reservationsLookup.error = 'No encontramos ninguna reserva con ese código y correo.';
+        state.reservationsLookup.error = t('res.lookup_not_found');
       }
     } catch (error) {
       state.reservationsLookup.error = translateAuthError(error);
@@ -11076,14 +11473,17 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   function getReservationTypeLabel(type) {
-    if (type === 'canje_horas') return 'Canje de horas';
-    if (type === 'mensual') return 'Membresía mensual';
-    return 'Alquiler puntual';
+    if (type === 'canje_horas') return t('res.type_canje');
+    if (type === 'mensual') return t('res.type_mensual');
+    return t('res.type_puntual');
   }
 
   function formatWalletDate(dateStr) {
     if (!dateStr) return '—';
     const clean = String(dateStr).slice(0, 10);
+    if (isEn() && i18n && typeof i18n.formatDateLocale === 'function' && /^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      return i18n.formatDateLocale(clean, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
     const parts = clean.split('-');
     if (parts.length !== 3) return clean;
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
@@ -11107,7 +11507,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!entries.length) {
       const dateLabel = r.start_date === r.end_date
         ? formatWalletDate(r.start_date)
-        : `${formatWalletDate(r.start_date)} al ${formatWalletDate(r.end_date)}`;
+        : t('booking.date_range_to', { start: formatWalletDate(r.start_date), end: formatWalletDate(r.end_date) });
       return [`<span>${htmlEscape(dateLabel)}</span>`];
     }
     return entries.map(([dateKey, slots]) =>
@@ -11172,65 +11572,21 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="booking-hero-scrim" aria-hidden="true"></div>
         <div class="booking-hero-inner res-container">
           <div class="booking-hero-head">
-            <button type="button" class="booking-hero-back" onclick="navigateTo('home')">← Volver al inicio</button>
-            <h1 class="booking-hero-title">MIS RESERVAS</h1>
+            <button type="button" class="booking-hero-back" onclick="navigateTo('home')">${htmlEscape(t('res.hero_back'))}</button>
+            <h1 class="booking-hero-title">${htmlEscape(t('res.hero_title'))}</h1>
           </div>
         </div>
       </header>
     `;
   }
 
-  async function renderReservations() {
-    const container = document.getElementById('reservations-content-area');
-    if (!container) return;
-
-    if (!state.session || !state.session.user) {
-      container.innerHTML = `
-        ${renderReservationsHeroBanner()}
-        <div class="res-page-body">
-          <div class="res-container">
-            <div class="res-auth-empty-card">
-              <h2>Mis Reservas y Bolsa de Horas</h2>
-              <p>Inicia sesión o crea tu cuenta METRO-HUB para consultar tus solicitudes, ver tu Bolsa de Horas de Sala y canjear horas al instante.</p>
-              <div class="res-auth-empty-actions">
-                <button type="button" class="btn btn-primary btn-lg" onclick="window.openAuthModal('login', 'reservations')">Iniciar sesión</button>
-                <button type="button" class="btn btn-outline btn-lg" onclick="window.openAuthModal('register', 'reservations')">Crear cuenta</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-      return;
-    }
-
-    container.innerHTML = `
-      ${renderReservationsHeroBanner()}
-      <div class="res-page-body">
-        <div class="res-container">
-          <div class="res-auth-empty-card"><p>Cargando tus reservas y tu Bolsa de Horas...</p></div>
-        </div>
-      </div>
-    `;
-
-    let wallets = [];
-    let reservations = [];
-    let loadError = '';
-    try {
-      [wallets, reservations] = await Promise.all([
-        db.getMyHourWallets(),
-        db.getMyReservations()
-      ]);
-    } catch (error) {
-      loadError = translateAuthError(error);
-    }
-
+  function renderReservationsMarkup(container, wallets, reservations, loadError = '') {
     const today = getCaracasDate();
     const activeWallets = (wallets || []).filter(w =>
       w.status === 'activa' && (Number(w.total_hours) - Number(w.used_hours)) > 0 && String(w.valid_until) >= today
     );
     const totalAvailableHours = activeWallets.reduce((acc, w) => acc + Math.max(Number(w.total_hours || 0) - Number(w.used_hours || 0), 0), 0);
 
-    state._cachedWallets = wallets || [];
     const activeFilter = state.reservationsFilter || 'all';
 
     const walletsSectionHtml = activeWallets.length ? `
@@ -11243,29 +11599,30 @@ document.addEventListener('DOMContentLoaded', () => {
           const eligibleList = getEligibleWalletSpaceIds(w);
           const eligibleNames = eligibleList.map(id => {
             const s = db.getSpace(id);
-            return s ? s.nombre : id;
+            return s ? trSpace(s) : id;
           }).join(' · ');
+          const planTitle = w.plan_name ? trPlan(trSpace(w.plan_name)) : t('res.wallet_default_plan');
 
           return `
             <article class="res-wallet-card">
               <div class="res-wallet-head">
-                <h3>${htmlEscape(w.plan_name || 'Membresía METRO-HUB')}</h3>
-                <span class="res-wallet-validity">Hasta ${htmlEscape(formatWalletDate(w.valid_until))}</span>
+                <h3>${htmlEscape(planTitle)}</h3>
+                <span class="res-wallet-validity">${htmlEscape(t('res.wallet_valid_until', { date: formatWalletDate(w.valid_until) }))}</span>
               </div>
               <div class="res-wallet-metrics">
                 <div class="res-wallet-hours-main">
                   <strong>${remainingHours}h</strong>
-                  <span>disponibles de ${totalHours}h</span>
+                  <span>${htmlEscape(t('res.wallet_avail_of', { total: totalHours }))}</span>
                 </div>
-                <span class="res-wallet-used">${usedHours}h usadas</span>
+                <span class="res-wallet-used">${htmlEscape(t('res.wallet_used', { used: usedHours }))}</span>
               </div>
-              <div class="res-wallet-progress" role="progressbar" aria-valuenow="${remainingHours}" aria-valuemin="0" aria-valuemax="${totalHours}" aria-label="${remainingHours} de ${totalHours} horas disponibles">
+              <div class="res-wallet-progress" role="progressbar" aria-valuenow="${remainingHours}" aria-valuemin="0" aria-valuemax="${totalHours}" aria-label="${htmlEscape(t('res.wallet_progress_aria', { remaining: remainingHours, total: totalHours }))}">
                 <div class="res-wallet-progress-fill" style="width: ${porcentajeRestante.toFixed(1)}%;"></div>
               </div>
               <div class="res-wallet-footer">
-                <span class="res-wallet-eligible">Válido en: ${htmlEscape(eligibleNames)}${w.reservation_code ? ` · ${htmlEscape(w.reservation_code)}` : ''}</span>
+                <span class="res-wallet-eligible">${htmlEscape(t('res.wallet_valid_in', { rooms: eligibleNames }))}${w.reservation_code ? ` · ${htmlEscape(w.reservation_code)}` : ''}</span>
                 <button type="button" class="res-wallet-redeem-btn" onclick="window.openWalletRedeemModal('${htmlEscape(w.id)}')">
-                  Canjear horas →
+                  ${htmlEscape(t('res.wallet_redeem_btn'))}
                 </button>
               </div>
             </article>
@@ -11274,8 +11631,8 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     ` : `
       <div class="res-empty-inline">
-        <strong>Aún no tienes horas de sala confirmadas</strong>
-        <p>Cuando nuestro equipo confirme tu membresía mensual, tus horas de sala abonadas aparecerán automáticamente aquí para canjearlas a costo $0.</p>
+        <strong>${htmlEscape(t('res.wallets_empty_title'))}</strong>
+        <p>${htmlEscape(t('res.wallets_empty_desc'))}</p>
       </div>
     `;
 
@@ -11296,7 +11653,7 @@ document.addEventListener('DOMContentLoaded', () => {
       `).join('');
     };
 
-    const reservationsHtml = reservations.length ? `
+    const reservationsHtml = (reservations || []).length ? `
       <div class="res-history-list" id="reservations-cards-list">
         ${reservations.map(r => {
           const st = r.status || r.estado || 'pendiente';
@@ -11311,28 +11668,35 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 'is-accent-canje'
             : (st === 'confirmada' ? 'is-accent-confirmed' : (st === 'pendiente' ? 'is-accent-pending' : 'is-accent-finished'));
 
+          const spaceLabel = trPlan(trSpace(r.space_name || ''));
+          const unitLabel = r.unit_name ? trSpace(r.unit_name) : '';
+          const cardTitle = unitLabel && !spaceLabel.includes(unitLabel)
+            ? `${spaceLabel} · ${unitLabel}`
+            : spaceLabel;
+          const hourUnit = (redeemedHours || 1) === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural');
+
           return `
             <article class="res-history-card ${statusBorderCls}" data-category="${cats.join(' ')}" ${activeFilter !== 'all' && !cats.includes(activeFilter) ? 'hidden' : ''}>
               <div class="res-history-left">
                 <div class="res-history-badges">
                   <span class="res-code-pill ${isCanje ? 'is-canje' : ''}">${htmlEscape(r.code || r.codigo)}</span>
                   <span class="res-status-pill is-${htmlEscape(st)}">${htmlEscape(reservationStatusLabel(st))}</span>
-                  <span class="res-type-meta">· ${htmlEscape(isCanje && r.parent_reservation_code ? `Bolsa de ${r.parent_reservation_code}` : getReservationTypeLabel(r.reservation_type))}</span>
+                  <span class="res-type-meta">· ${htmlEscape(isCanje && r.parent_reservation_code ? t('res.from_wallet_code', { code: r.parent_reservation_code }) : getReservationTypeLabel(r.reservation_type))}</span>
                 </div>
-                <h3 class="res-history-title">${htmlEscape(r.space_name)}${r.unit_name ? ` · ${htmlEscape(r.unit_name)}` : ''}</h3>
+                <h3 class="res-history-title">${htmlEscape(cardTitle)}</h3>
                 <div class="res-history-schedule">
                   ${buildReservationPills(r)}
-                  ${r.included_room_hours > 0 ? `<span class="res-schedule-date">· Bolsa incluida: ${r.included_room_hours}h</span>` : ''}
+                  ${r.included_room_hours > 0 ? `<span class="res-schedule-date">${htmlEscape(t('res.included_wallet', { hours: r.included_room_hours }))}</span>` : ''}
                 </div>
-                ${r.admin_notes ? `<p class="res-history-note">Nota del equipo: ${htmlEscape(r.admin_notes)}</p>` : ''}
+                ${r.admin_notes ? `<p class="res-history-note">${htmlEscape(t('res.team_note', { note: r.admin_notes }))}</p>` : ''}
               </div>
               <div class="res-history-right">
                 ${isCanje ? `
-                  <strong class="res-amount-hero">${redeemedHours || 1} ${(redeemedHours || 1) === 1 ? 'hora' : 'horas'}</strong>
-                  <span class="res-canje-included">Incluido en tu plan</span>
+                  <strong class="res-amount-hero">${redeemedHours || 1} ${htmlEscape(hourUnit)}</strong>
+                  <span class="res-canje-included">${htmlEscape(t('res.canje_included'))}</span>
                 ` : `
                   <strong class="res-amount-hero">$${Number(r.total || 0).toFixed(2)} USD</strong>
-                  <span class="res-amount-sub">Incluye IVA (16%)</span>
+                  <span class="res-amount-sub">${htmlEscape(t('res.includes_vat'))}</span>
                 `}
               </div>
             </article>
@@ -11340,22 +11704,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('')}
       </div>
       <div id="reservations-filter-empty" class="res-empty-inline" hidden>
-        <strong>No hay reservas en esta categoría</strong>
-        <p>Cambia de pestaña para revisar el resto de tu historial.</p>
+        <strong>${htmlEscape(t('res.filter_empty_title'))}</strong>
+        <p>${htmlEscape(t('res.filter_empty_desc'))}</p>
       </div>
     ` : `
       <div class="res-empty-inline">
-        <strong>No tienes solicitudes registradas aún</strong>
-        <p>Explora nuestros espacios y planes para crear tu primera reserva en METRO-HUB.</p>
-        <button type="button" class="btn btn-primary btn-sm" style="margin-top:0.75rem;" onclick="navigateTo('home', 'section-spaces')">Explorar espacios</button>
+        <strong>${htmlEscape(t('res.empty_title'))}</strong>
+        <p>${htmlEscape(t('res.empty_desc'))}</p>
+        <button type="button" class="btn btn-primary btn-sm" style="margin-top:0.75rem;" onclick="navigateTo('home', 'section-spaces')">${htmlEscape(t('res.explore_spaces_btn'))}</button>
       </div>
     `;
 
     const filterTabs = [
-      ['all', 'Todas'],
-      ['active', 'Activas y pendientes'],
-      ['exchange', 'Canjes de sala'],
-      ['finished', 'Finalizadas']
+      ['all', t('res.tab_all')],
+      ['active', t('res.tab_active')],
+      ['exchange', t('res.tab_exchange')],
+      ['finished', t('res.tab_finished')]
     ];
 
     container.innerHTML = `
@@ -11365,23 +11729,23 @@ document.addEventListener('DOMContentLoaded', () => {
           ${loadError ? `<p class="auth-error" style="margin-bottom:1rem;">${htmlEscape(loadError)}</p>` : ''}
           ${state.walletSuccessNotice ? `<div class="res-success-notice" role="status">${htmlEscape(state.walletSuccessNotice)}</div>` : ''}
 
-          <section class="res-wallets-section" aria-label="Tus bolsas de horas">
+          <section class="res-wallets-section" aria-label="${htmlEscape(t('res.wallets_aria'))}">
             <div class="res-wallets-topbar">
-              <span class="res-eyebrow">TUS BOLSAS DE HORAS</span>
+              <span class="res-eyebrow">${htmlEscape(t('res.wallets_eyebrow'))}</span>
               <div class="res-wallets-topbar-actions">
-                <span class="res-total-hours-pill">Total disponible: ${totalAvailableHours} ${totalAvailableHours === 1 ? 'hora' : 'horas'}</span>
-                <button type="button" class="res-new-booking-pill" onclick="navigateTo('home', 'section-spaces')">+ Nueva reserva</button>
+                <span class="res-total-hours-pill">${htmlEscape(t('res.total_avail', { count: totalAvailableHours, unit: totalAvailableHours === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural') }))}</span>
+                <button type="button" class="res-new-booking-pill" onclick="navigateTo('home', 'section-spaces')">${htmlEscape(t('res.new_booking_btn'))}</button>
               </div>
             </div>
             ${walletsSectionHtml}
           </section>
 
-          <section class="res-history-section" aria-label="Historial de reservas">
-            <div class="res-filter-tabs" id="reservations-filter-tabs" role="tablist" aria-label="Filtrar reservas">
+          <section class="res-history-section" aria-label="${htmlEscape(t('res.history_aria'))}">
+            <div class="res-filter-tabs" id="reservations-filter-tabs" role="tablist" aria-label="${htmlEscape(t('res.filter_aria'))}">
               ${filterTabs.map(([key, label]) => `
                 <button type="button" role="tab" data-filter="${key}" aria-selected="${activeFilter === key}"
                   class="res-filter-tab ${activeFilter === key ? 'active' : ''}"
-                  onclick="window.setReservationsFilter('${key}')">${label}</button>
+                  onclick="window.setReservationsFilter('${key}')">${htmlEscape(label)}</button>
               `).join('')}
             </div>
             ${reservationsHtml}
@@ -11389,8 +11753,79 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
-    state.walletSuccessNotice = '';
+    const visibleCount = container.querySelectorAll('#reservations-cards-list .res-history-card:not([hidden])').length;
+    const emptyFilter = document.getElementById('reservations-filter-empty');
+    if (emptyFilter) emptyFilter.hidden = visibleCount > 0;
     initSlidingFilterBars(container, true);
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => initSlidingFilterBars(container, true));
+    }
+  }
+
+  function renderReservationsFromCache() {
+    const container = document.getElementById('reservations-content-area');
+    if (!container) return;
+    if (!state.session || !state.session.user) {
+      renderReservations();
+      return;
+    }
+    if (Array.isArray(state._cachedReservations)) {
+      renderReservationsMarkup(container, state._cachedWallets || [], state._cachedReservations, state._reservationsLoadError || '');
+    } else {
+      renderReservations();
+    }
+  }
+
+  async function renderReservations() {
+    const container = document.getElementById('reservations-content-area');
+    if (!container) return;
+
+    if (!state.session || !state.session.user) {
+      container.innerHTML = `
+        ${renderReservationsHeroBanner()}
+        <div class="res-page-body">
+          <div class="res-container">
+            <div class="res-auth-empty-card">
+              <h2>${htmlEscape(t('res.auth_title'))}</h2>
+              <p>${htmlEscape(t('res.auth_sub'))}</p>
+              <div class="res-auth-empty-actions">
+                <button type="button" class="btn btn-primary btn-lg" onclick="window.openAuthModal('login', 'reservations')">${htmlEscape(t('auth.tab_login'))}</button>
+                <button type="button" class="btn btn-outline btn-lg" onclick="window.openAuthModal('register', 'reservations')">${htmlEscape(t('auth.tab_register'))}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      ${renderReservationsHeroBanner()}
+      <div class="res-page-body">
+        <div class="res-container">
+          <div class="res-auth-empty-card"><p>${htmlEscape(t('res.loading'))}</p></div>
+        </div>
+      </div>
+    `;
+
+    let wallets = [];
+    let reservations = [];
+    let loadError = '';
+    try {
+      [wallets, reservations] = await Promise.all([
+        db.getMyHourWallets(),
+        db.getMyReservations()
+      ]);
+    } catch (error) {
+      loadError = translateAuthError(error);
+    }
+
+    state._cachedWallets = wallets || [];
+    state._cachedReservations = reservations || [];
+    state._reservationsLoadError = loadError;
+
+    renderReservationsMarkup(container, state._cachedWallets, state._cachedReservations, loadError);
+    state.walletSuccessNotice = '';
   }
 
   // --- MODAL REDISEÑADO DE CANJE MULTI-DÍA DE HORAS DE SALA (CALENDARIO FIJO 7x6) ---
@@ -11426,6 +11861,28 @@ document.addEventListener('DOMContentLoaded', () => {
     return allowed;
   }
 
+  function renderWalletRedeemModalHeader() {
+    const header = document.getElementById('wallet-redeem-header');
+    const wr = state.walletRedeem;
+    if (!header || !wr || !wr.wallet) return;
+    const wallet = wr.wallet;
+    const remaining = Math.max(Number(wallet.total_hours || 0) - Number(wallet.used_hours || 0), 0);
+    const planLabel = wallet.plan_name ? trPlan(trSpace(wallet.plan_name)) : t('res.wallet_default_plan');
+    header.innerHTML = `
+      <div class="wallet-stitch-header-copy">
+        <span class="wallet-stitch-pill">${htmlEscape(t('wallet.pill'))}${wallet.reservation_code ? ` · ${htmlEscape(wallet.reservation_code)}` : ''}</span>
+        <h2 class="wallet-stitch-title" id="wallet-redeem-title">${htmlEscape(t('wallet.title'))}</h2>
+        <p class="wallet-stitch-sub">${htmlEscape(t('wallet.sub', {
+          plan: planLabel,
+          remaining,
+          total: wallet.total_hours,
+          date: formatWalletDate(wallet.valid_until)
+        }))}</p>
+      </div>
+      <button type="button" class="auth-stitch-close" onclick="window.closeWalletRedeemModal()" aria-label="${htmlEscape(t('auth.close_aria'))}">×</button>
+    `;
+  }
+
   window.openWalletRedeemModal = async function(walletId) {
     const wallet = (state._cachedWallets || []).find(w => w.id === walletId);
     if (!wallet) return;
@@ -11446,23 +11903,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const old = document.getElementById('wallet-redeem-modal');
     if (old) old.remove();
-    const remaining = Math.max(Number(wallet.total_hours || 0) - Number(wallet.used_hours || 0), 0);
     document.body.insertAdjacentHTML('beforeend', `
       <div class="modal-overlay active wallet-stitch-overlay" id="wallet-redeem-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-redeem-title" onclick="if(event.target===this) window.closeWalletRedeemModal()">
         <div class="modal-box wallet-redeem-modal-box wallet-stitch-dialog">
-          <div class="wallet-stitch-header">
-            <div class="wallet-stitch-header-copy">
-              <span class="wallet-stitch-pill">BOLSA DE HORAS${wallet.reservation_code ? ` · ${htmlEscape(wallet.reservation_code)}` : ''}</span>
-              <h2 class="wallet-stitch-title" id="wallet-redeem-title">Reservar sala con mis horas</h2>
-              <p class="wallet-stitch-sub">${htmlEscape(wallet.plan_name || 'Membresía METRO-HUB')} · ${remaining} de ${wallet.total_hours} horas disponibles · Vigencia hasta ${htmlEscape(formatWalletDate(wallet.valid_until))}</p>
-            </div>
-            <button type="button" class="auth-stitch-close" onclick="window.closeWalletRedeemModal()" aria-label="Cerrar">×</button>
-          </div>
+          <div class="wallet-stitch-header" id="wallet-redeem-header"></div>
           <div class="wallet-stitch-body" id="wallet-redeem-body"></div>
         </div>
       </div>
     `);
 
+    renderWalletRedeemModalHeader();
     renderWalletRedeemModalBody();
     await loadWalletRedeemSlots();
   };
@@ -11542,7 +11992,10 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       const totalSelected = getWalletTotalSelectedHours(wr);
       if (totalSelected >= remaining) {
-        wr.error = `Has alcanzado el límite de tu bolsa (${remaining} ${remaining === 1 ? 'hora disponible' : 'horas disponibles'}). Desmarca algún bloque si deseas elegir otro.`;
+        wr.error = t('wallet.err_limit', {
+          remaining,
+          unit: remaining === 1 ? t('wallet.avail_unit_one') : t('wallet.avail_unit_many')
+        });
         renderWalletRedeemModalBody();
         return;
       }
@@ -11571,7 +12024,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const totalHours = entries.reduce((sum, e) => sum + e.slots.length, 0);
     if (!entries.length || totalHours <= 0) {
-      wr.error = 'Selecciona al menos 1 bloque horario disponible en el calendario.';
+      wr.error = t('wallet.err_pick_slot');
       renderWalletRedeemModalBody();
       return;
     }
@@ -11584,7 +12037,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const code = result.reservation ? result.reservation.code : '';
       const space = db.getSpace(wr.spaceId);
       const daysCount = entries.length;
-      state.walletSuccessNotice = `¡Canje confirmado! Código ${code} · ${space ? space.nombre : wr.spaceId} (${totalHours} ${totalHours === 1 ? 'hora' : 'horas'} en ${daysCount} ${daysCount === 1 ? 'día' : 'días'}) · $0.00 USD.`;
+      state.walletSuccessNotice = t('wallet.success_notice', {
+        code,
+        space: space ? trSpace(space) : wr.spaceId,
+        hours: totalHours,
+        hourUnit: totalHours === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural'),
+        days: daysCount,
+        dayUnit: daysCount === 1 ? t('booking.q.day_word_one') : t('booking.q.day_word_many')
+      });
       window.closeWalletRedeemModal();
       await renderReservations();
     } catch (error) {
@@ -11604,7 +12064,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const [year, month] = monthKey.split('-').map(Number);
     const firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7; // Lun=0
     const daysInMonth = new Date(year, month, 0).getDate();
-    const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const weekDays = i18n ? i18n.getWeekdayLabels({ mondayFirst: true }) : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const totalCells = 42; // 7x6 exacto
 
     let cellsHtml = '';
@@ -11624,7 +12084,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const subContent = !inRange
         ? ''
         : (!isBusinessOpen
-          ? '<small>Cerrado</small>'
+          ? `<small>${htmlEscape(t('wallet.closed'))}</small>`
           : (hasHours
             ? `<span class="calendar-hours-badge">${dayHours.length}h</span>`
             : ''));
@@ -11683,9 +12143,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const hoursCfg = db.getBusinessHours().find(h => h.day === dayOfWeek) || { open: 8, close: 21, abierto: true };
     let slotsHtml = '';
     if (wr.loadingSlots) {
-      slotsHtml = '<p class="wallet-slots-loading">Consultando disponibilidad en vivo...</p>';
+      slotsHtml = `<p class="wallet-slots-loading">${htmlEscape(t('wallet.loading_slots'))}</p>`;
     } else if (!hoursCfg.abierto) {
-      slotsHtml = '<div class="closed-day-message">Cerrado los domingos. Elige otra fecha.</div>';
+      slotsHtml = `<div class="closed-day-message">${htmlEscape(t('wallet.closed_sunday'))}</div>`;
     } else {
       slotsHtml = renderUnifiedHourSlots({
         dateStr: wr.selectedDate,
@@ -11700,24 +12160,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const selectedEntries = Object.entries(wr.selectionsByDate || {})
       .filter(([, slots]) => Array.isArray(slots) && slots.length > 0)
       .sort(([a], [b]) => a.localeCompare(b));
+    const selectedCountText = remaining === 1
+      ? t('wallet.selected_count_one', { selected: totalSelected, remaining })
+      : t('wallet.selected_count_many', { selected: totalSelected, remaining });
+    const confirmBtnText = wr.submitting
+      ? t('wallet.confirming')
+      : t('wallet.confirm_btn', {
+          count: totalSelected,
+          unit: totalSelected === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural')
+        });
 
     body.innerHTML = `
       <div class="wallet-stitch-content">
         <div class="wallet-step-block">
-          <h3 class="wallet-step-heading">1. Elige la sala</h3>
+          <h3 class="wallet-step-heading">${htmlEscape(t('wallet.step1'))}</h3>
           <div class="wallet-stitch-rooms">
             ${eligible.map(id => {
               const sp = db.getSpace(id);
+              const spName = sp ? trSpace(sp) : id;
               const active = wr.spaceId === id;
               const cap = sp ? (sp.capacidad_max || sp.cap_maxima) : (id === 'beijing' ? 6 : 15);
               const thumb = sp ? (getSpacePhotos(sp)[0] || '') : '';
+              const capText = id === 'beijing'
+                ? t('wallet.room_cap_beijing', { cap })
+                : t('wallet.room_cap_londres', { cap });
               return `
                 <button type="button" class="wallet-stitch-room-card ${active ? 'is-selected' : ''}" onclick="window.selectWalletRedeemSpace('${htmlEscape(id)}')" aria-pressed="${active}">
                   <div class="wallet-stitch-room-left">
-                    ${thumb ? `<img src="${htmlEscape(thumb)}" alt="${htmlEscape(sp ? sp.nombre : id)}" class="wallet-stitch-room-thumb" />` : ''}
+                    ${thumb ? `<img src="${htmlEscape(thumb)}" alt="${htmlEscape(spName)}" class="wallet-stitch-room-thumb" />` : ''}
                     <div>
-                      <strong>${htmlEscape(sp ? sp.nombre : id)}</strong>
-                      <span>Máx. ${cap} personas · ${id === 'beijing' ? 'Mesa ejecutiva' : 'Montaje configurable'}</span>
+                      <strong>${htmlEscape(spName)}</strong>
+                      <span>${htmlEscape(capText)}</span>
                     </div>
                   </div>
                   <span class="wallet-stitch-room-check" aria-hidden="true">${getIcon('check', 13)}</span>
@@ -11729,11 +12202,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div class="wallet-stitch-grid-2">
           <div class="wallet-step-block">
-            <h3 class="wallet-step-heading">2. Selecciona uno o varios días</h3>
+            <h3 class="wallet-step-heading">${htmlEscape(t('wallet.step2'))}</h3>
             ${renderWalletRedeemCalendar7x6(wr)}
           </div>
           <div class="wallet-step-block">
-            <h3 class="wallet-step-heading">3. Bloques horarios · <span>${htmlEscape(formatShortDayChipLabel(wr.selectedDate))}</span></h3>
+            <h3 class="wallet-step-heading">${htmlEscape(t('wallet.step3'))} · <span>${htmlEscape(formatShortDayChipLabel(wr.selectedDate))}</span></h3>
             ${slotsHtml}
           </div>
         </div>
@@ -11743,14 +12216,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       <div class="wallet-stitch-footer">
         <div class="wallet-stitch-footer-summary">
-          <strong>${totalSelected} de ${remaining} ${remaining === 1 ? 'hora seleccionada' : 'horas seleccionadas'}</strong>
+          <strong>${htmlEscape(selectedCountText)}</strong>
           ${selectedEntries.map(([d, slots]) => `
             <span class="wallet-stitch-day-chip">${htmlEscape(formatShortDayChipLabel(d))}: ${htmlEscape(formatHoursRangesList(slots))} (${slots.length}h)</span>
           `).join('')}
-          ${totalSelected > 0 ? `<button type="button" class="booking-text-action" onclick="window.clearWalletRedeemSelection()">Limpiar selección</button>` : ''}
+          ${totalSelected > 0 ? `<button type="button" class="booking-text-action" onclick="window.clearWalletRedeemSelection()">${htmlEscape(t('wallet.clear_btn'))}</button>` : ''}
         </div>
         <button type="button" class="btn btn-primary wallet-stitch-confirm-btn" onclick="window.confirmWalletRedemption()" ${wr.submitting || totalSelected === 0 ? 'disabled' : ''}>
-          ${wr.submitting ? 'Confirmando canje...' : `Confirmar canje (${totalSelected} ${totalSelected === 1 ? 'hora' : 'horas'} · $0.00)`}
+          ${htmlEscape(confirmBtnText)}
         </button>
       </div>
     `;
@@ -11774,9 +12247,9 @@ document.addEventListener('DOMContentLoaded', () => {
       container.innerHTML = `
         <div class="admin-gate-shell">
           <div class="admin-gate-card">
-            <span class="admin-gate-eyebrow">PANEL DE ADMINISTRACIÓN</span>
-            <h2>Verificando sesión...</h2>
-            <p>Cargando credenciales de acceso desde Supabase.</p>
+            <span class="admin-gate-eyebrow">${htmlEscape(t('admin.gate.panel_eyebrow'))}</span>
+            <h2>${htmlEscape(t('admin.gate.verifying_title'))}</h2>
+            <p>${htmlEscape(t('admin.gate.verifying_desc'))}</p>
           </div>
         </div>
       `;
@@ -11788,12 +12261,12 @@ document.addEventListener('DOMContentLoaded', () => {
       container.innerHTML = `
         <div class="admin-gate-shell">
           <div class="admin-gate-card">
-            <span class="admin-gate-eyebrow">ACCESO RESTRINGIDO</span>
-            <h2>Inicia sesión para entrar al panel</h2>
-            <p>Usa el acceso unificado de METRO-HUB con tu cuenta de administrador o asesor.</p>
+            <span class="admin-gate-eyebrow">${htmlEscape(t('admin.gate.panel_eyebrow'))}</span>
+            <h2>${htmlEscape(t('admin.gate.login_title'))}</h2>
+            <p>${htmlEscape(t('admin.gate.login_desc'))}</p>
             <div class="admin-gate-actions">
-              <button type="button" class="btn btn-primary" onclick="window.openAuthModal('login', 'admin')">Iniciar sesión</button>
-              <button type="button" class="btn btn-outline" onclick="window.navigateTo('home')">Volver al inicio</button>
+              <button type="button" class="btn btn-primary" onclick="window.openAuthModal('login', 'admin')">${htmlEscape(t('admin.gate.enter_btn'))}</button>
+              <button type="button" class="btn btn-outline" onclick="window.navigateTo('home')">${htmlEscape(t('admin.gate.back_public'))}</button>
             </div>
           </div>
         </div>
@@ -11812,7 +12285,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.body.classList.add('is-admin-mode');
     container.innerHTML = adminPanelShell(
-      '<div class="admin-loading-card"><p>Cargando datos en vivo desde Supabase...</p></div>',
+      `<div class="admin-loading-card"><p>${htmlEscape(t('admin.loading_live'))}</p></div>`,
       state.adminTab
     );
     try {
@@ -11872,7 +12345,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const existing = (state._adminReservations || []).find(item => String(item.id) === String(id));
     const existingStatus = existing ? (existing.status || existing.estado || 'pendiente') : null;
     if (existingStatus === 'rechazada' || existingStatus === 'cancelada') {
-      showAdminToast('Esta reserva ya está cerrada de forma definitiva y no puede volver a confirmarse.', 'error');
+      showAdminToast(t('admin.toast.already_closed_confirm'), 'error');
       return;
     }
     const noteEl = document.getElementById(`admin-note-${id}`);
@@ -11882,8 +12355,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await db.adminConfirmReservation(id, note || null);
       invalidateAppAvailabilityCaches();
       const msg = (res && res.walletCreated && res.wallet)
-        ? `Reserva confirmada y ${res.wallet.total_hours}h abonadas a la Bolsa de Horas (${res.wallet.plan_name}).`
-        : 'Reserva confirmada correctamente.';
+        ? t('admin.toast.confirmed_credit', {
+            hours: res.wallet.total_hours,
+            plan: trPlan(trSpace(res.wallet.plan_name || ''))
+          })
+        : t('admin.toast.confirmed_ok');
       await renderAdminPanel();
       showAdminToast(msg, 'success');
     } catch (error) {
@@ -11892,6 +12368,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.closeAdminStatusConfirmModal = function() {
+    state._adminStatusModal = null;
     const el = document.getElementById('admin-status-confirm-modal');
     if (el) el.remove();
   };
@@ -11901,15 +12378,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!r) return;
     const currentStatus = r.status || r.estado || 'pendiente';
     if (currentStatus === 'rechazada' || currentStatus === 'cancelada') {
-      showAdminToast('Esta reserva ya está cerrada de forma definitiva.', 'error');
+      showAdminToast(t('admin.toast.already_closed'), 'error');
       return;
     }
     if (targetStatus === 'rechazada' && currentStatus !== 'pendiente') {
-      showAdminToast('Solo se pueden rechazar solicitudes en estado pendiente.', 'error');
+      showAdminToast(t('admin.toast.only_reject_pending'), 'error');
       return;
     }
     if (targetStatus === 'cancelada' && currentStatus !== 'confirmada') {
-      showAdminToast('Solo se pueden cancelar reservas confirmadas.', 'error');
+      showAdminToast(t('admin.toast.only_cancel_confirmed'), 'error');
       return;
     }
 
@@ -11920,30 +12397,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.closeAdminReservationDetail();
     window.closeAdminStatusConfirmModal();
+    state._adminStatusModal = { id: r.id, targetStatus };
 
     const code = r.code || r.codigo || '—';
     const isCancel = targetStatus === 'cancelada';
     const hasHoursWallet = Number(r.included_room_hours || 0) > 0;
     const title = isCancel
-      ? `¿Cancelar reserva confirmada ${code}?`
-      : `¿Rechazar solicitud ${code}?`;
+      ? t('admin.confirm.cancel_title', { code })
+      : t('admin.confirm.reject_title', { code });
     const bodyText = isCancel
-      ? 'El espacio se liberará inmediatamente en el calendario y la reserva quedará cerrada de forma definitiva.'
-      : 'El espacio se liberará inmediatamente en el calendario. Esta acción es definitiva y la solicitud no podrá volver a confirmarse.';
+      ? t('admin.confirm.cancel_body')
+      : t('admin.confirm.reject_body');
     const walletWarningHtml = (isCancel && hasHoursWallet)
-      ? '<p class="admin-confirm-wallet-note">Las horas restantes de la Bolsa de Horas asociada también quedarán desactivadas.</p>'
+      ? `<p class="admin-confirm-wallet-note">${htmlEscape(t('admin.confirm.wallet_warn'))}</p>`
       : '';
-    const noteLabel = isCancel ? 'Motivo / nota interna (opcional)' : 'Nota interna (opcional)';
+    const noteLabel = isCancel ? t('admin.confirm.cancel_note_label') : t('admin.confirm.reject_note_label');
     const notePlaceholder = isCancel
-      ? 'Ej. Cancelación solicitada por el cliente...'
-      : 'Ej. Sin comprobante de pago / cliente desistió...';
-    const confirmBtnLabel = isCancel ? 'Sí, cancelar reserva' : 'Sí, rechazar';
+      ? t('admin.confirm.cancel_note_ph')
+      : t('admin.confirm.reject_note_ph');
+    const confirmBtnLabel = isCancel ? t('admin.confirm.cancel_btn') : t('admin.confirm.reject_btn');
 
     document.body.insertAdjacentHTML('beforeend', `
       <div class="modal-overlay active auth-stitch-overlay" id="admin-status-confirm-modal" onclick="if (event.target === this) window.closeAdminStatusConfirmModal()">
         <div class="admin-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-confirm-title">
           <div class="admin-confirm-head">
-            <span class="admin-confirm-badge is-danger">ACCIÓN DEFINITIVA</span>
+            <span class="admin-confirm-badge is-danger">${htmlEscape(t('admin.confirm.badge'))}</span>
             <h3 id="admin-confirm-title">${htmlEscape(title)}</h3>
           </div>
           <div class="admin-confirm-body">
@@ -11955,7 +12433,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           </div>
           <div class="admin-confirm-foot">
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminStatusConfirmModal()">Volver</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminStatusConfirmModal()">${htmlEscape(t('admin.common.back'))}</button>
             <button type="button" id="admin-confirm-submit-btn" class="admin-confirm-danger-btn" onclick="window.executeAdminStatusChange('${htmlEscape(r.id)}', '${htmlEscape(targetStatus)}')">${htmlEscape(confirmBtnLabel)}</button>
           </div>
         </div>
@@ -11971,7 +12449,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const submitBtn = document.getElementById('admin-confirm-submit-btn');
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Procesando...';
+      submitBtn.textContent = t('admin.common.processing');
     }
     try {
       await db.adminUpdateReservationStatus(id, targetStatus, note || null);
@@ -11979,8 +12457,8 @@ document.addEventListener('DOMContentLoaded', () => {
       window.closeAdminStatusConfirmModal();
       await renderAdminPanel();
       const toastMsg = targetStatus === 'rechazada'
-        ? `Reserva ${code} rechazada. El espacio ya está disponible nuevamente.`
-        : `Reserva ${code} cancelada. El espacio ya está disponible nuevamente.`;
+        ? t('admin.toast.rejected_ok', { code })
+        : t('admin.toast.cancelled_ok', { code });
       showAdminToast(toastMsg, 'success');
     } catch (error) {
       window.closeAdminStatusConfirmModal();
@@ -12000,29 +12478,37 @@ document.addEventListener('DOMContentLoaded', () => {
       await db.adminUpdateReservationStatus(id, status, note);
       invalidateAppAvailabilityCaches();
       await renderAdminPanel();
-      showAdminToast(`Reserva actualizada a estado "${reservationStatusLabel(status)}".`, 'success');
+      showAdminToast(t('admin.toast.status_updated', { status: reservationStatusLabel(status) }), 'success');
     } catch (error) {
       showAdminToast(translateAuthError(error), 'error');
     }
   };
 
   window.closeAdminReservationDetail = function() {
+    state._adminDetailModalId = null;
     const el = document.getElementById('admin-reservation-detail-modal');
     if (el) el.remove();
   };
 
-  window.openAdminReservationDetail = function(id) {
+  window.openAdminReservationDetail = function(id, prefilledNote = null) {
     const r = (state._adminReservations || []).find(item => String(item.id) === String(id));
     if (!r) return;
     window.closeAdminReservationDetail();
+    state._adminDetailModalId = r.id;
     const st = r.status || r.estado || 'pendiente';
-    const isRedemption = r.reservation_type === 'room_credit_redemption' || String(r.code || r.codigo || '').startsWith('CH-');
+    const isRedemption = r.reservation_type === 'room_credit_redemption' || r.reservation_type === 'canje_horas' || String(r.code || r.codigo || '').startsWith('CH-');
     const dateStr = r.start_date === r.end_date
       ? formatWalletDate(r.start_date)
       : `${formatWalletDate(r.start_date)} – ${formatWalletDate(r.end_date)}`;
     const confirmLabel = Number(r.included_room_hours || 0) > 0
-      ? `Confirmar y abonar ${r.included_room_hours}h`
-      : 'Confirmar reserva';
+      ? t('admin.res.btn_confirm_credit_title', { hours: r.included_room_hours })
+      : t('admin.res.btn_confirm_title');
+    const spaceLabel = trPlan(trSpace(r.space_name || '')) || t('admin.res.space_fallback');
+    const unitLabel = r.unit_name ? trSpace(r.unit_name) : '';
+    const detailHeading = unitLabel && !spaceLabel.includes(unitLabel) ? `${spaceLabel} · ${unitLabel}` : spaceLabel;
+    const hoursCount = Number(r.hours_count || r.hours || 0);
+    const hoursUnit = hoursCount === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural');
+    const noteValue = prefilledNote !== null ? prefilledNote : (r.admin_notes || '');
 
     document.body.insertAdjacentHTML('beforeend', `
       <div class="modal-overlay active auth-stitch-overlay" id="admin-reservation-detail-modal" onclick="if (event.target === this) window.closeAdminReservationDetail()">
@@ -12030,34 +12516,34 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="admin-detail-head">
             <div>
               <span class="admin-detail-code">${htmlEscape(r.code || r.codigo || '—')}</span>
-              <h3 id="admin-detail-title">${htmlEscape(r.space_name || 'Espacio')}${r.unit_name ? ` · ${htmlEscape(r.unit_name)}` : ''}</h3>
+              <h3 id="admin-detail-title">${htmlEscape(detailHeading)}</h3>
             </div>
-            <button type="button" class="auth-stitch-close" onclick="window.closeAdminReservationDetail()" aria-label="Cerrar detalle">✕</button>
+            <button type="button" class="auth-stitch-close" onclick="window.closeAdminReservationDetail()" aria-label="${htmlEscape(t('admin.detail.close_aria'))}">✕</button>
           </div>
           <div class="admin-detail-body">
             <div class="admin-detail-grid">
-              <div><span>Estado actual</span><strong><span class="admin-status-pill is-${htmlEscape(isRedemption ? 'canje' : st)}">${htmlEscape(isRedemption ? 'Canje de horas' : reservationStatusLabel(st))}</span></strong></div>
-              <div><span>Tipo</span><strong>${htmlEscape(getReservationTypeLabel(r.reservation_type))}</strong></div>
-              <div><span>Cliente</span><strong>${htmlEscape(r.cliente_nombre || '—')}</strong></div>
-              <div><span>Correo</span><strong>${htmlEscape(r.cliente_email || '—')}</strong></div>
-              <div><span>Teléfono</span><strong>${htmlEscape(r.cliente_telefono || '—')}</strong></div>
-              <div><span>Fecha / Periodo</span><strong>${htmlEscape(dateStr)}</strong></div>
-              <div><span>Subtotal</span><strong>${isRedemption ? 'Incluido en plan' : `$${Number(r.subtotal || 0).toFixed(2)} USD`}</strong></div>
-              <div><span>Total (con IVA)</span><strong>${isRedemption ? `${Number(r.hours_count || r.hours || 0)} horas` : `$${Number(r.total || 0).toFixed(2)} USD`}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.status'))}</span><strong><span class="admin-status-pill is-${htmlEscape(isRedemption ? 'canje' : st)}">${htmlEscape(isRedemption ? t('res.type_canje') : reservationStatusLabel(st))}</span></strong></div>
+              <div><span>${htmlEscape(t('admin.detail.type'))}</span><strong>${htmlEscape(getReservationTypeLabel(r.reservation_type))}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.client'))}</span><strong>${htmlEscape(r.cliente_nombre || '—')}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.email'))}</span><strong>${htmlEscape(r.cliente_email || '—')}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.phone'))}</span><strong>${htmlEscape(r.cliente_telefono || '—')}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.date_period'))}</span><strong>${htmlEscape(dateStr)}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.subtotal'))}</span><strong>${isRedemption ? htmlEscape(t('admin.detail.included_plan')) : `$${Number(r.subtotal || 0).toFixed(2)} USD`}</strong></div>
+              <div><span>${htmlEscape(t('admin.detail.total_vat'))}</span><strong>${isRedemption ? `${hoursCount} ${htmlEscape(hoursUnit)}` : `$${Number(r.total || 0).toFixed(2)} USD`}</strong></div>
             </div>
-            ${st === 'pendiente' && Number(r.included_room_hours || 0) > 0 ? `<p class="admin-detail-hours-pill">Al confirmar se abonarán automáticamente <strong>${Number(r.included_room_hours)} horas de sala</strong> a la Bolsa de Horas del cliente.</p>` : ''}
+            ${st === 'pendiente' && Number(r.included_room_hours || 0) > 0 ? `<p class="admin-detail-hours-pill">${t('admin.detail.credit_notice_html', { hours: Number(r.included_room_hours) })}</p>` : ''}
             <div class="form-group" style="margin-top:0.75rem; margin-bottom:0;">
-              <label class="form-label" for="admin-note-${htmlEscape(r.id)}">Nota interna del asesor (opcional)</label>
-              <input type="text" class="form-control" id="admin-note-${htmlEscape(r.id)}" placeholder="Ej. Pago verificado por Zelle / transferencia..." value="${htmlEscape(r.admin_notes || '')}" ${(st === 'rechazada' || st === 'cancelada') ? 'readonly' : ''} />
+              <label class="form-label" for="admin-note-${htmlEscape(r.id)}">${htmlEscape(t('admin.detail.note_label'))}</label>
+              <input type="text" class="form-control" id="admin-note-${htmlEscape(r.id)}" placeholder="${htmlEscape(t('admin.detail.note_ph'))}" value="${htmlEscape(noteValue)}" ${(st === 'rechazada' || st === 'cancelada') ? 'readonly' : ''} />
             </div>
           </div>
           <div class="admin-detail-foot">
-            ${st === 'pendiente' ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')">${confirmLabel}</button>` : ''}
-            ${st === 'pendiente' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'rechazada')">Rechazar</button>` : ''}
-            ${st === 'confirmada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'cancelada')">Cancelar</button>` : ''}
-            ${st === 'rechazada' ? '<span class="admin-terminal-label">Cerrada · Definitiva</span>' : ''}
-            ${st === 'cancelada' ? '<span class="admin-terminal-label">Cancelada · Definitiva</span>' : ''}
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminReservationDetail()">Cerrar</button>
+            ${st === 'pendiente' ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')">${htmlEscape(confirmLabel)}</button>` : ''}
+            ${st === 'pendiente' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'rechazada')">${htmlEscape(t('admin.res.btn_reject'))}</button>` : ''}
+            ${st === 'confirmada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'cancelada')">${htmlEscape(t('admin.res.btn_cancel'))}</button>` : ''}
+            ${st === 'rechazada' ? `<span class="admin-terminal-label">${htmlEscape(t('admin.res.closed_final'))}</span>` : ''}
+            ${st === 'cancelada' ? `<span class="admin-terminal-label">${htmlEscape(t('admin.res.cancelled_final'))}</span>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminReservationDetail()">${htmlEscape(t('admin.common.close'))}</button>
           </div>
         </div>
       </div>
@@ -12077,27 +12563,27 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="admin-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-manual-title">
           <div class="admin-detail-head">
             <div>
-              <span class="admin-detail-code">RESERVA MANUAL / BLOQUEO</span>
-              <h3 id="admin-manual-title">Selecciona qué deseas reservar o bloquear</h3>
+              <span class="admin-detail-code">${htmlEscape(t('admin.manual.eyebrow'))}</span>
+              <h3 id="admin-manual-title">${htmlEscape(t('admin.manual.title'))}</h3>
             </div>
-            <button type="button" class="auth-stitch-close" onclick="window.closeAdminManualBookingModal()" aria-label="Cerrar">✕</button>
+            <button type="button" class="auth-stitch-close" onclick="window.closeAdminManualBookingModal()" aria-label="${htmlEscape(t('admin.common.close'))}">✕</button>
           </div>
           <div class="admin-detail-body">
-            <p style="margin:0 0 1rem; font-size:0.84rem; color:#5C5650;">Se abrirá el flujo de reserva con tu sesión de staff para registrar la pre-reserva o bloqueo directamente en Supabase.</p>
+            <p style="margin:0 0 1rem; font-size:0.84rem; color:#5C5650;">${htmlEscape(t('admin.manual.desc'))}</p>
             <div class="admin-manual-grid">
               ${rooms.map(sp => `
                 <button type="button" class="admin-manual-option" onclick="window.closeAdminManualBookingModal(); window.startBookingForSpace('${htmlEscape(sp.id)}')">
-                  <strong>${htmlEscape(sp.nombre)}</strong>
-                  <span>Reservar / bloquear por horas →</span>
+                  <strong>${htmlEscape(trSpace(sp))}</strong>
+                  <span>${htmlEscape(t('admin.manual.hourly_cta'))}</span>
                 </button>
               `).join('')}
               <button type="button" class="admin-manual-option" onclick="window.closeAdminManualBookingModal(); window.openOfficeCatalogView()">
-                <strong>Oficinas Privadas</strong>
-                <span>Reservar / bloquear mensual →</span>
+                <strong>${htmlEscape(t('admin.manual.offices_title'))}</strong>
+                <span>${htmlEscape(t('admin.manual.monthly_cta'))}</span>
               </button>
               <button type="button" class="admin-manual-option" onclick="window.closeAdminManualBookingModal(); window.openFixedDesksView()">
-                <strong>Escritorios Fijos</strong>
-                <span>Reservar / bloquear mensual →</span>
+                <strong>${htmlEscape(t('admin.manual.desks_title'))}</strong>
+                <span>${htmlEscape(t('admin.manual.monthly_cta'))}</span>
               </button>
             </div>
           </div>
@@ -12108,7 +12594,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.adminExportReservationsCSV = function() {
     const list = getFilteredAdminReservations(state._adminReservations || []);
-    const headers = ['Código', 'Estado', 'Tipo', 'Cliente', 'Correo', 'Teléfono', 'Espacio', 'Unidad', 'Inicio', 'Fin', 'Subtotal USD', 'IVA USD', 'Total USD', 'Nota'];
+    const headers = t('admin.csv.headers').split(',');
     const esc = val => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
     const csvRows = [
       headers.map(esc).join(','),
@@ -12119,8 +12605,8 @@ document.addEventListener('DOMContentLoaded', () => {
         r.cliente_nombre || '',
         r.cliente_email || '',
         r.cliente_telefono || '',
-        r.space_name || '',
-        r.unit_name || '',
+        trPlan(trSpace(r.space_name || '')),
+        r.unit_name ? trSpace(r.unit_name) : '',
         r.start_date || '',
         r.end_date || '',
         Number(r.subtotal || 0).toFixed(2),
@@ -12138,7 +12624,10 @@ document.addEventListener('DOMContentLoaded', () => {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    showAdminToast(`CSV exportado correctamente (${list.length} ${list.length === 1 ? 'reserva' : 'reservas'}).`, 'success');
+    showAdminToast(t('admin.toast.csv_exported', {
+      count: list.length,
+      unit: list.length === 1 ? t('admin.toast.res_word_one') : t('admin.toast.res_word_many')
+    }), 'success');
   };
 
   function getFilteredAdminReservations(reservations) {
@@ -12204,25 +12693,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const rowsHtml = filtered.length ? filtered.map(r => {
       const st = r.status || r.estado || 'pendiente';
-      const isRedemption = r.reservation_type === 'room_credit_redemption' || String(r.code || r.codigo || '').startsWith('CH-');
+      const isRedemption = r.reservation_type === 'room_credit_redemption' || r.reservation_type === 'canje_horas' || String(r.code || r.codigo || '').startsWith('CH-');
       const statusVariant = isRedemption ? 'canje' : st;
-      const statusText = isRedemption ? 'Canje' : reservationStatusLabel(st);
+      const statusText = isRedemption ? t('admin.res.badge_canje') : reservationStatusLabel(st);
       const dateStr = r.start_date === r.end_date
         ? formatWalletDate(r.start_date)
         : `${formatWalletDate(r.start_date)} – ${formatWalletDate(r.end_date)}`;
       const slotsMeta = Array.isArray(r.slots) && r.slots.length
         ? ` · ${formatHoursRangesList(r.slots)}`
         : '';
-      const spaceLine1 = r.unit_name ? `${r.space_name} · ${r.unit_name}` : (r.space_name || 'Espacio');
+      const spaceLabel = trPlan(trSpace(r.space_name || '')) || t('admin.res.space_fallback');
+      const unitLabel = r.unit_name ? trSpace(r.unit_name) : '';
+      const spaceLine1 = unitLabel && !spaceLabel.includes(unitLabel) ? `${spaceLabel} · ${unitLabel}` : spaceLabel;
       const hoursVal = Number(r.hours_count || r.hours || (Array.isArray(r.slots) ? r.slots.length : 0) || 0);
+      const hourUnit = (hoursVal || 1) === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural');
       const totalLine1 = isRedemption
-        ? `${hoursVal || 1} ${hoursVal === 1 ? 'hora' : 'horas'}`
+        ? `${hoursVal || 1} ${hourUnit}`
         : `$${Number(r.total || 0).toFixed(2)}`;
       const totalLine2 = isRedemption
-        ? 'Incluido en plan'
+        ? t('admin.res.redemption_sub')
         : (Number(r.included_room_hours || 0) > 0
-          ? `+${Number(r.included_room_hours)}h sala incl.`
-          : `Sub $${Number(r.subtotal || 0).toFixed(2)}`);
+          ? t('admin.res.hours_incl_short', { hours: Number(r.included_room_hours) })
+          : t('admin.res.sub_short', { amount: Number(r.subtotal || 0).toFixed(2) }));
+      const confirmTitle = Number(r.included_room_hours || 0) > 0
+        ? t('admin.res.btn_confirm_credit_title', { hours: r.included_room_hours })
+        : t('admin.res.btn_confirm_title');
 
       return `
         <div class="admin-res-row is-status-${htmlEscape(statusVariant)}" role="row">
@@ -12244,82 +12739,82 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="admin-res-cell admin-col-actions" role="cell">
             <div class="admin-row-actions">
-              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-confirm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')" title="${Number(r.included_room_hours || 0) > 0 ? `Confirmar y abonar ${r.included_room_hours}h` : 'Confirmar reserva'}">Confirmar</button>` : ''}
-              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'rechazada')" title="Rechazar solicitud">Rechazar</button>` : ''}
-              ${st === 'confirmada' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'cancelada')" title="Cancelar reserva confirmada">Cancelar</button>` : ''}
-              ${st === 'rechazada' ? '<span class="admin-terminal-label">Cerrada · Definitiva</span>' : ''}
-              ${st === 'cancelada' ? '<span class="admin-terminal-label">Cancelada · Definitiva</span>' : ''}
-              <button type="button" class="admin-act-btn is-detail" onclick="window.openAdminReservationDetail('${htmlEscape(r.id)}')" title="Ver detalle y nota interna">${st === 'pendiente' ? 'Nota' : 'Ver'}</button>
+              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-confirm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')" title="${htmlEscape(confirmTitle)}">${htmlEscape(t('admin.res.btn_confirm'))}</button>` : ''}
+              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'rechazada')" title="${htmlEscape(t('admin.res.btn_reject_title'))}">${htmlEscape(t('admin.res.btn_reject'))}</button>` : ''}
+              ${st === 'confirmada' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'cancelada')" title="${htmlEscape(t('admin.res.btn_cancel_title'))}">${htmlEscape(t('admin.res.btn_cancel'))}</button>` : ''}
+              ${st === 'rechazada' ? `<span class="admin-terminal-label">${htmlEscape(t('admin.res.closed_final'))}</span>` : ''}
+              ${st === 'cancelada' ? `<span class="admin-terminal-label">${htmlEscape(t('admin.res.cancelled_final'))}</span>` : ''}
+              <button type="button" class="admin-act-btn is-detail" onclick="window.openAdminReservationDetail('${htmlEscape(r.id)}')" title="${htmlEscape(t('admin.res.btn_detail_title'))}">${htmlEscape(st === 'pendiente' ? t('admin.res.btn_note') : t('admin.res.btn_view'))}</button>
             </div>
           </div>
         </div>
       `;
     }).join('') : `
-      <div class="admin-res-empty">No hay reservas que coincidan con el filtro actual.</div>
+      <div class="admin-res-empty">${htmlEscape(t('admin.res.empty_filter'))}</div>
     `;
 
     container.innerHTML = adminPanelShell(`
       <div class="admin-page-head">
         <div>
-          <h1 class="admin-page-title">Gestión de reservas</h1>
-          <p class="admin-page-sub">Supervisa solicitudes entrantes, abono automático de horas y estado operativo en vivo.</p>
+          <h1 class="admin-page-title">${htmlEscape(t('admin.res.title'))}</h1>
+          <p class="admin-page-sub">${htmlEscape(t('admin.res.sub'))}</p>
         </div>
         <div class="admin-page-head-actions">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.adminExportReservationsCSV()">Exportar CSV</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.openAdminManualBookingModal()">+ Reserva manual / Bloquear horario</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.adminExportReservationsCSV()">${htmlEscape(t('admin.res.export_csv'))}</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.openAdminManualBookingModal()">${htmlEscape(t('admin.res.manual_btn'))}</button>
         </div>
       </div>
 
       <div class="admin-kpi-grid">
         <div class="admin-kpi-card is-kpi-pending">
-          <span class="admin-kpi-label">Pendientes por aprobar</span>
+          <span class="admin-kpi-label">${htmlEscape(t('admin.kpi.pending_label'))}</span>
           <strong class="admin-kpi-value">${pendingCount}</strong>
-          <span class="admin-kpi-meta">Requieren revisión de asesor</span>
+          <span class="admin-kpi-meta">${htmlEscape(t('admin.kpi.pending_meta'))}</span>
         </div>
         <div class="admin-kpi-card is-kpi-confirmed">
-          <span class="admin-kpi-label">Confirmadas este mes</span>
+          <span class="admin-kpi-label">${htmlEscape(t('admin.kpi.confirmed_label'))}</span>
           <strong class="admin-kpi-value">${confirmedMonthCount}</strong>
-          <span class="admin-kpi-meta">${confirmedAll.length} confirmadas en total</span>
+          <span class="admin-kpi-meta">${htmlEscape(t('admin.kpi.confirmed_meta', { count: confirmedAll.length }))}</span>
         </div>
         <div class="admin-kpi-card">
-          <span class="admin-kpi-label">Ingresos Subtotal</span>
+          <span class="admin-kpi-label">${htmlEscape(t('admin.kpi.subtotal_label'))}</span>
           <strong class="admin-kpi-value">$${subtotalSum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-          <span class="admin-kpi-meta">Base imponible USD</span>
+          <span class="admin-kpi-meta">${htmlEscape(t('admin.kpi.subtotal_meta'))}</span>
         </div>
         <div class="admin-kpi-card">
-          <span class="admin-kpi-label">IVA Recaudado (16%)</span>
+          <span class="admin-kpi-label">${htmlEscape(t('admin.kpi.vat_label'))}</span>
           <strong class="admin-kpi-value">$${ivaSum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-          <span class="admin-kpi-meta">Total facturado $${(subtotalSum + ivaSum).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          <span class="admin-kpi-meta">${htmlEscape(t('admin.kpi.vat_meta', { total: (subtotalSum + ivaSum).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }))}</span>
         </div>
       </div>
 
       <div class="admin-table-card">
         <div class="admin-table-toolbar">
-          <input type="search" id="admin-search-input" class="form-control admin-search-input" placeholder="Buscar por código, cliente, correo o espacio..." value="${htmlEscape(state.adminSearchQuery)}" oninput="window.setAdminSearchQuery(this.value)" />
+          <input type="search" id="admin-search-input" class="form-control admin-search-input" placeholder="${htmlEscape(t('admin.res.search_placeholder'))}" value="${htmlEscape(state.adminSearchQuery)}" oninput="window.setAdminSearchQuery(this.value)" />
           <div class="admin-table-selects">
-            <select class="form-control admin-filter-select" aria-label="Filtrar por estado" onchange="window.setAdminFilterStatus(this.value)">
-              <option value="all" ${state.adminFilterStatus === 'all' ? 'selected' : ''}>Todos los estados</option>
-              <option value="pendiente" ${state.adminFilterStatus === 'pendiente' ? 'selected' : ''}>Pendiente</option>
-              <option value="confirmada" ${state.adminFilterStatus === 'confirmada' ? 'selected' : ''}>Confirmada</option>
-              <option value="canje_horas" ${state.adminFilterStatus === 'canje_horas' ? 'selected' : ''}>Canje de horas</option>
-              <option value="rechazada" ${state.adminFilterStatus === 'rechazada' ? 'selected' : ''}>Rechazada</option>
-              <option value="cancelada" ${state.adminFilterStatus === 'cancelada' ? 'selected' : ''}>Cancelada</option>
+            <select class="form-control admin-filter-select" aria-label="${htmlEscape(t('admin.res.filter_status_aria'))}" onchange="window.setAdminFilterStatus(this.value)">
+              <option value="all" ${state.adminFilterStatus === 'all' ? 'selected' : ''}>${htmlEscape(t('admin.res.all_statuses'))}</option>
+              <option value="pendiente" ${state.adminFilterStatus === 'pendiente' ? 'selected' : ''}>${htmlEscape(t('res.status_pendiente'))}</option>
+              <option value="confirmada" ${state.adminFilterStatus === 'confirmada' ? 'selected' : ''}>${htmlEscape(t('res.status_confirmada'))}</option>
+              <option value="canje_horas" ${state.adminFilterStatus === 'canje_horas' ? 'selected' : ''}>${htmlEscape(t('res.type_canje'))}</option>
+              <option value="rechazada" ${state.adminFilterStatus === 'rechazada' ? 'selected' : ''}>${htmlEscape(t('res.status_rechazada'))}</option>
+              <option value="cancelada" ${state.adminFilterStatus === 'cancelada' ? 'selected' : ''}>${htmlEscape(t('res.status_cancelada'))}</option>
             </select>
-            <select class="form-control admin-filter-select" aria-label="Filtrar por espacio" onchange="window.setAdminFilterSpace(this.value)">
-              <option value="all" ${state.adminFilterSpace === 'all' ? 'selected' : ''}>Todos los espacios</option>
-              ${uniqueSpaceNames.map(spName => `<option value="${htmlEscape(spName)}" ${state.adminFilterSpace === spName ? 'selected' : ''}>${htmlEscape(spName)}</option>`).join('')}
+            <select class="form-control admin-filter-select" aria-label="${htmlEscape(t('admin.res.filter_space_aria'))}" onchange="window.setAdminFilterSpace(this.value)">
+              <option value="all" ${state.adminFilterSpace === 'all' ? 'selected' : ''}>${htmlEscape(t('admin.res.all_spaces'))}</option>
+              ${uniqueSpaceNames.map(spName => `<option value="${htmlEscape(spName)}" ${state.adminFilterSpace === spName ? 'selected' : ''}>${htmlEscape(trPlan(trSpace(spName)))}</option>`).join('')}
             </select>
           </div>
         </div>
 
         <div class="admin-res-table-scroll">
-          <div class="admin-res-grid" role="table" aria-label="Tabla de reservas">
+          <div class="admin-res-grid" role="table" aria-label="${htmlEscape(t('admin.res.table_aria'))}">
             <div class="admin-res-header" role="row">
-              <div class="admin-res-th admin-col-code" role="columnheader">CÓDIGO</div>
-              <div class="admin-res-th admin-col-client" role="columnheader">CLIENTE</div>
-              <div class="admin-res-th admin-col-space" role="columnheader">ESPACIO Y FECHA</div>
-              <div class="admin-res-th admin-col-total" role="columnheader">TOTAL / HORAS</div>
-              <div class="admin-res-th admin-col-actions" role="columnheader">ACCIONES</div>
+              <div class="admin-res-th admin-col-code" role="columnheader">${htmlEscape(t('admin.res.th_code'))}</div>
+              <div class="admin-res-th admin-col-client" role="columnheader">${htmlEscape(t('admin.res.th_client'))}</div>
+              <div class="admin-res-th admin-col-space" role="columnheader">${htmlEscape(t('admin.res.th_space'))}</div>
+              <div class="admin-res-th admin-col-total" role="columnheader">${htmlEscape(t('admin.res.th_total'))}</div>
+              <div class="admin-res-th admin-col-actions" role="columnheader">${htmlEscape(t('admin.res.th_actions'))}</div>
             </div>
             <div class="admin-res-body" role="rowgroup">
               ${rowsHtml}
@@ -12332,15 +12827,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function adminPanelShell(content, activeTab) {
     const tabs = [
-      ['reservations', 'Reservas'],
-      ['salas', 'Salas'],
-      ['oficinas', 'Oficinas privadas'],
-      ['compartidas', 'Áreas compartidas'],
-      ['plans', 'Planes'],
-      ['settings', 'Horarios y tarifas']
+      ['reservations', t('admin.tab.reservations')],
+      ['salas', t('admin.tab.salas')],
+      ['oficinas', t('admin.tab.oficinas')],
+      ['compartidas', t('admin.tab.compartidas')],
+      ['plans', t('admin.tab.plans')],
+      ['settings', t('admin.tab.settings')]
     ];
     const adminEmail = (state.profile && state.profile.email) || '';
     const adminRole = ((state.profile && state.profile.role) || 'admin').toUpperCase();
+    const langSwitcherHtml = i18n && typeof i18n.renderLangSwitcherHtml === 'function'
+      ? i18n.renderLangSwitcherHtml('admin')
+      : '';
     return `
       <div class="admin-shell">
         <header class="admin-topbar">
@@ -12352,17 +12850,18 @@ document.addEventListener('DOMContentLoaded', () => {
               <span class="admin-role-badge">${htmlEscape(adminRole)}</span>
             </div>
             <div class="admin-topbar-right">
+              ${langSwitcherHtml}
               <span class="admin-topbar-email">${htmlEscape(adminEmail)}</span>
-              <button type="button" class="admin-topbar-link" onclick="window.navigateTo('home')">Ver sitio público ↗</button>
-              <button type="button" class="admin-topbar-logout" onclick="window.adminLogout()">Cerrar sesión</button>
+              <button type="button" class="admin-topbar-link" onclick="window.navigateTo('home')">${htmlEscape(t('admin.topbar.view_public'))}</button>
+              <button type="button" class="admin-topbar-logout" onclick="window.adminLogout()">${htmlEscape(t('admin.topbar.logout'))}</button>
             </div>
           </div>
         </header>
 
         <div class="admin-subnav-wrap">
-          <nav class="admin-subnav" aria-label="Secciones de administración">
+          <nav class="admin-subnav" aria-label="${htmlEscape(t('admin.subnav.aria'))}">
             ${tabs.map(([id, label]) => `
-              <button type="button" class="admin-subnav-tab${activeTab === id ? ' is-active' : ''}" aria-pressed="${activeTab === id}" onclick="window.setAdminTab('${id}')">${label}</button>
+              <button type="button" class="admin-subnav-tab${activeTab === id ? ' is-active' : ''}" aria-pressed="${activeTab === id}" onclick="window.setAdminTab('${id}')">${htmlEscape(label)}</button>
             `).join('')}
           </nav>
         </div>
@@ -12401,28 +12900,28 @@ document.addEventListener('DOMContentLoaded', () => {
   function getAdminAccentMeta(kind, item) {
     if (kind === 'space') {
       const thumb = getSpacePhotos(item, { allowFallback: false })[0] || '';
-      if (item.categoria === 'salas') return { cls: 'accent-salas', label: 'Salas de Reuniones', thumb };
-      if (item.categoria === 'area-social') return { cls: 'accent-social', label: 'Área Social', thumb };
-      if (item.categoria === 'metropolis' || item.categoria === 'eventos') return { cls: 'accent-eventos', label: 'Metrópolis / Eventos', thumb };
-      return { cls: 'accent-oficinas', label: 'Coworking', thumb };
+      if (item.categoria === 'salas') return { cls: 'accent-salas', label: t('admin.cat.salas'), thumb };
+      if (item.categoria === 'area-social') return { cls: 'accent-social', label: t('admin.cat.social'), thumb };
+      if (item.categoria === 'metropolis' || item.categoria === 'eventos') return { cls: 'accent-eventos', label: t('admin.cat.eventos'), thumb };
+      return { cls: 'accent-oficinas', label: t('admin.cat.coworking'), thumb };
     }
     if (kind === 'unit') {
       const thumb = getOfficePhotoSet(item, { allowFallback: false })[0] || '';
-      if (item.tipo === 'escritorio_fijo') return { cls: 'accent-social', label: 'Escritorio Fijo', thumb };
-      return { cls: 'accent-oficinas', label: 'Oficina Privada Ejecutiva', thumb };
+      if (item.tipo === 'escritorio_fijo') return { cls: 'accent-social', label: t('admin.cat.fixed_desk'), thumb };
+      return { cls: 'accent-oficinas', label: t('admin.cat.exec_office'), thumb };
     }
     // plan
-    if (!item || !item.id) return { cls: 'accent-salas', label: 'Nuevo Plan', icon: '✦' };
+    if (!item || !item.id) return { cls: 'accent-salas', label: t('admin.cat.new_plan'), icon: '✦' };
     if (item.unit_type === 'oficina_privada' || item.unit_type === 'oficina_ejecutiva_4' || item.unit_type === 'oficina_ejecutiva_6_8') {
-      return { cls: 'accent-oficinas', label: 'Oficinas Privadas', icon: '🏢' };
+      return { cls: 'accent-oficinas', label: t('admin.cat.offices'), icon: '🏢' };
     }
     if (item.unit_type === 'escritorio_fijo') {
-      return { cls: 'accent-social', label: 'Escritorios Fijos', icon: '🪑' };
+      return { cls: 'accent-social', label: t('admin.cat.desks'), icon: '🪑' };
     }
     if (item.tipo === 'por_dia') {
-      return { cls: 'accent-social', label: 'Por Día / Área Social', icon: '☀️' };
+      return { cls: 'accent-social', label: t('admin.cat.day_social'), icon: '☀️' };
     }
-    return { cls: 'accent-salas', label: 'Membresía Freelancer', icon: '⚡' };
+    return { cls: 'accent-salas', label: t('admin.cat.freelancer'), icon: '⚡' };
   }
 
   window.dismissAdminToast = function() {
@@ -12459,7 +12958,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div id="admin-live-toast" class="admin-live-toast is-${variant}" role="${variant === 'error' ? 'alert' : 'status'}" aria-live="polite">
         <span class="admin-toast-icon">${iconSvg}</span>
         <span class="admin-toast-msg">${htmlEscape(message)}</span>
-        <button type="button" class="admin-toast-close" aria-label="Cerrar aviso" onclick="window.dismissAdminToast()">×</button>
+        <button type="button" class="admin-toast-close" aria-label="${htmlEscape(t('admin.common.close_toast_aria'))}" onclick="window.dismissAdminToast()">×</button>
       </div>
     `);
 
@@ -12487,7 +12986,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <button type="button" role="switch" aria-checked="${isOn}" aria-label="${htmlEscape(ariaLabel)}" class="adm-switch ${isOn ? 'is-on' : ''}" onclick="${onClickJs}">
           <span class="adm-switch-thumb"></span>
         </button>
-        ${showLabel ? `<span class="adm-switch-label ${isOn ? 'is-on' : ''}">${isOn ? 'Activo' : 'Inactivo'}</span>` : ''}
+        ${showLabel ? `<span class="adm-switch-label ${isOn ? 'is-on' : ''}">${htmlEscape(isOn ? t('admin.common.active') : t('admin.common.inactive'))}</span>` : ''}
       </div>
     `;
   }
@@ -12507,21 +13006,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const updated = { ...existing, activo: !existing.activo };
         await db.savePhysicalUnitRemote(updated);
         db.savePhysicalUnit(updated, (state.profile && state.profile.email) || 'admin');
-        await refreshLiveCatalogAndFrontend(`${updated.nombre}: ${updated.activo ? 'Activo' : 'Inactivo'}.`);
+        await refreshLiveCatalogAndFrontend(`${trSpace(updated)}: ${updated.activo ? t('admin.common.active') : t('admin.common.inactive')}.`);
       } else if (kind === 'space') {
         const existing = db.getSpace(id);
         if (!existing) return;
         const updated = { ...existing, activo: !existing.activo };
         await db.saveSpaceRemote(updated);
         db.saveSpace(updated, (state.profile && state.profile.email) || 'admin');
-        await refreshLiveCatalogAndFrontend(`${updated.nombre}: ${updated.activo ? 'Activo' : 'Inactivo'}.`);
+        await refreshLiveCatalogAndFrontend(`${trSpace(updated)}: ${updated.activo ? t('admin.common.active') : t('admin.common.inactive')}.`);
       } else if (kind === 'plan') {
         const existing = db.getPlan(id);
         if (!existing) return;
         const updated = { ...existing, activo: !existing.activo };
         await db.savePlanRemote(updated);
         db.savePlan(updated, (state.profile && state.profile.email) || 'admin');
-        await refreshLiveCatalogAndFrontend(`Plan "${updated.nombre}": ${updated.activo ? 'Activo' : 'Inactivo'}.`);
+        await refreshLiveCatalogAndFrontend(t('admin.plan.toast_toggle', {
+          name: trPlan(updated),
+          status: updated.activo ? t('admin.common.active') : t('admin.common.inactive')
+        }));
       }
       await renderAdminPanel();
     } catch (error) {
@@ -12541,31 +13043,31 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="adm-photo-head">
           <div class="adm-photo-title">
             ${adminPhotoIcon()}
-            <h3>Galería y portada (Supabase Storage)</h3>
+            <h3>${htmlEscape(t('admin.photo.title'))}</h3>
           </div>
           <label class="adm-upload-pill ${isUploading ? 'is-uploading' : ''}" for="${inputId}">
-            <span>${isUploading ? 'Subiendo fotos...' : '+ Subir fotos desde tu PC'}</span>
+            <span>${htmlEscape(isUploading ? t('admin.photo.uploading') : t('admin.photo.upload_btn'))}</span>
             <input id="${inputId}" type="file" accept="image/*" multiple hidden ${isUploading ? 'disabled' : ''} onchange="window.adminUploadPhotos(event, '${htmlEscape(kind)}', '${htmlEscape(entityId)}')" />
           </label>
         </div>
         ${uniquePhotos.length ? `
-          <div class="adm-photo-grid" role="list" aria-label="Galería y selector de portada">
+          <div class="adm-photo-grid" role="list" aria-label="${htmlEscape(t('admin.photo.grid_aria'))}">
             ${uniquePhotos.map((src, idx) => {
               const isCurrent = src === activeCover && idx === 0;
               return `
                 <div class="adm-photo-tile ${isCurrent ? 'is-cover' : ''}" role="listitem">
-                  <img src="${htmlEscape(src)}" alt="Fotografía ${idx + 1}" loading="lazy" />
-                  <button type="button" class="adm-photo-remove" aria-label="Quitar fotografía ${idx + 1}" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-index="${idx}" data-photo-url="${htmlEscape(src)}" onclick="window.adminRemovePhoto(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl, Number(this.dataset.photoIndex))">×</button>
+                  <img src="${htmlEscape(src)}" alt="${htmlEscape(t('admin.photo.alt', { num: idx + 1 }))}" loading="lazy" />
+                  <button type="button" class="adm-photo-remove" aria-label="${htmlEscape(t('admin.photo.remove_aria', { num: idx + 1 }))}" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-index="${idx}" data-photo-url="${htmlEscape(src)}" onclick="window.adminRemovePhoto(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl, Number(this.dataset.photoIndex))">×</button>
                   <div class="adm-photo-scrim">
                     ${isCurrent
-                      ? '<span class="adm-photo-badge-cover">Portada actual</span>'
-                      : `<button type="button" class="adm-photo-btn-cover" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-url="${htmlEscape(src)}" onclick="window.adminSetCoverImage(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl)">Poner como portada</button>`}
+                      ? `<span class="adm-photo-badge-cover">${htmlEscape(t('admin.photo.current_cover'))}</span>`
+                      : `<button type="button" class="adm-photo-btn-cover" data-kind="${htmlEscape(kind)}" data-entity-id="${htmlEscape(entityId)}" data-photo-url="${htmlEscape(src)}" onclick="window.adminSetCoverImage(this.dataset.kind, this.dataset.entityId, this.dataset.photoUrl)">${htmlEscape(t('admin.photo.set_cover'))}</button>`}
                   </div>
                 </div>
               `;
             }).join('')}
           </div>
-        ` : '<p class="adm-photo-empty">Sin fotos cargadas todavía. Usa "+ Subir fotos desde tu PC" para agregar imágenes.</p>'}
+        ` : `<p class="adm-photo-empty">${htmlEscape(t('admin.photo.empty'))}</p>`}
       </div>
     `;
   }
@@ -12583,7 +13085,10 @@ document.addEventListener('DOMContentLoaded', () => {
       renderGalleryView();
       if (state.spaceDetailType) renderSpaceDetailView();
       await renderAdminPanel();
-      showAdminToast(`${res.uploadedUrls.length} ${res.uploadedUrls.length === 1 ? 'foto subida' : 'fotos subidas'} y guardada(s) en vivo.`);
+      showAdminToast(t('admin.photo.toast_uploaded', {
+        count: res.uploadedUrls.length,
+        unit: res.uploadedUrls.length === 1 ? t('admin.photo.unit_one') : t('admin.photo.unit_many')
+      }));
     } catch (error) {
       state.adminUploadingKey = '';
       await renderAdminPanel();
@@ -12592,14 +13097,14 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.adminRemovePhoto = async function(kind, id, photoUrl, photoIndex = -1) {
-    if (!window.confirm('¿Quitar esta fotografía de la galería de este espacio?')) return;
+    if (!window.confirm(t('admin.photo.confirm_remove'))) return;
     try {
       await db.removeMediaPhotoRemote(kind, id, photoUrl, photoIndex);
       renderSpacesCatalog(state.homeSpaceFilter || 'all');
       renderGalleryView();
       if (state.spaceDetailType) renderSpaceDetailView();
       await renderAdminPanel();
-      showAdminToast('Fotografía eliminada y galería actualizada en vivo.');
+      showAdminToast(t('admin.photo.toast_removed'));
     } catch (error) {
       console.error('[METRO-HUB] Error en adminRemovePhoto:', error);
       showAdminToast(translateAuthError(error), true);
@@ -12617,7 +13122,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderGalleryView();
       if (state.spaceDetailType) renderSpaceDetailView();
       await renderAdminPanel();
-      showAdminToast('Portada actualizada y sincronizada en vivo.');
+      showAdminToast(t('admin.photo.toast_cover_ok'));
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
     }
@@ -12641,9 +13146,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAdminUnits() {
     const units = getOfficialOfficeUnits(false);
     const typeLabels = {
-      oficina_privada: 'Oficina Privada',
-      oficina_ejecutiva_4: 'Oficina Ejecutiva (4 pers.)',
-      oficina_ejecutiva_6_8: 'Oficina Ejecutiva (6–8 pers.)'
+      oficina_privada: t('admin.off.type_priv'),
+      oficina_ejecutiva_4: t('admin.off.type_exec4'),
+      oficina_ejecutiva_6_8: t('admin.off.type_exec68')
     };
     const expandedId = state.adminExpanded && state.adminExpanded.oficinas !== null
       ? state.adminExpanded.oficinas
@@ -12656,30 +13161,30 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="adm-crud-icon accent-oficinas" aria-hidden="true">🏢</div>
             <div>
               <div class="adm-crud-title-row">
-                <h2>Nueva Oficina Privada</h2>
-                <span class="adm-cat-pill accent-oficinas">Nuevo registro</span>
+                <h2>${htmlEscape(t('admin.off.new_title'))}</h2>
+                <span class="adm-cat-pill accent-oficinas">${htmlEscape(t('admin.common.new_record'))}</span>
               </div>
-              <p class="adm-crud-sub">Crea una nueva oficina privada en Supabase; luego podrás subir sus fotos locales.</p>
+              <p class="adm-crud-sub">${htmlEscape(t('admin.off.new_sub'))}</p>
             </div>
           </div>
-          <button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>
+          <button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">${htmlEscape(t('admin.common.cancel'))}</button>
         </div>
         <div class="adm-form-grid">
-          <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" placeholder="Ej. Oficina 12" required /></label>
-          <label class="adm-field"><span>ID único (opcional)</span><input class="adm-input" name="id" pattern="[a-z0-9-]*" placeholder="ej. oficina-12" /></label>
-          <label class="adm-field"><span>Precio completa USD</span><input class="adm-input is-num" type="number" min="0" step="1" name="monthly_price" value="850" required /></label>
-          <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="20" name="total_desks" value="0" required /></label>
-          <label class="adm-field"><span>Capacidad mín.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_min" value="1" required /></label>
-          <label class="adm-field"><span>Capacidad máx.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="4" required /></label>
-          <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="Oficina privada cerrada con acceso L–S, 50 impresiones, 10h de sala y branding." required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_name'))}</span><input class="adm-input" name="nombre" placeholder="${htmlEscape(t('admin.off.f_name_ph'))}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_id'))}</span><input class="adm-input" name="id" pattern="[a-z0-9-]*" placeholder="${htmlEscape(t('admin.off.f_id_ph'))}" /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_price'))}</span><input class="adm-input is-num" type="number" min="0" step="1" name="monthly_price" value="850" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_desks'))}</span><input class="adm-input is-num" type="number" min="0" max="20" name="total_desks" value="0" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_cap_min'))}</span><input class="adm-input is-num" type="number" min="1" name="capacidad_min" value="1" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_cap_max'))}</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="4" required /></label>
+          <label class="adm-field is-full"><span>${htmlEscape(t('admin.off.f_desc'))}</span><input class="adm-input" name="descripcion" value="Oficina privada cerrada con acceso L–S, 50 impresiones, 10h de sala y branding." required /></label>
         </div>
         <div class="adm-checks-row">
-          <label class="adm-check"><input type="checkbox" name="supports_fixed_desk" /> Permite Escritorio Fijo ($200/mes)</label>
-          <label class="adm-check"><input type="checkbox" name="supports_team_4_plan" /> Permite Plan Equipo 4p ($780/mes)</label>
-          <label class="adm-check"><input type="checkbox" name="activo" checked /> Disponible para reserva</label>
+          <label class="adm-check"><input type="checkbox" name="supports_fixed_desk" /> ${htmlEscape(t('admin.off.chk_fixed'))}</label>
+          <label class="adm-check"><input type="checkbox" name="supports_team_4_plan" /> ${htmlEscape(t('admin.off.chk_team4'))}</label>
+          <label class="adm-check"><input type="checkbox" name="activo" checked /> ${htmlEscape(t('admin.common.available_for_booking'))}</label>
         </div>
         <div class="adm-crud-foot">
-          <button type="submit" class="adm-btn-primary">Crear oficina en Supabase</button>
+          <button type="submit" class="adm-btn-primary">${htmlEscape(t('admin.off.create_btn'))}</button>
         </div>
       </form>
     ` : '';
@@ -12688,10 +13193,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="adm-section">
         <div class="adm-tab-header">
           <div>
-            <h1 class="adm-tab-title">Oficinas privadas</h1>
-            <p class="adm-tab-sub">Edita precios, escritorios físicos y fotografías. Los cambios se reflejan en vivo en toda la web.</p>
+            <h1 class="adm-tab-title">${htmlEscape(t('admin.off.title'))}</h1>
+            <p class="adm-tab-sub">${htmlEscape(t('admin.off.sub'))}</p>
           </div>
-          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('oficina')">+ Agregar oficina</button>
+          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('oficina')">${htmlEscape(t('admin.off.add_btn'))}</button>
         </div>
 
         ${createFormHtml}
@@ -12702,12 +13207,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const photos = getOfficePhotoSet(unit, { allowFallback: false });
             const isExpanded = expandedId === unit.id;
             const isFlex = Boolean(unit.supports_fixed_desk);
-            const pillText = isFlex ? 'Oficina Privada · Flexible' : 'Oficina Privada · Exclusiva';
+            const displayName = trSpace(unit);
+            const priceFormatted = Number(unit.monthly_price || 550).toLocaleString('en-US');
+            const pillText = isFlex ? t('admin.off.pill_flex') : t('admin.off.pill_excl');
             const subText = isFlex
-              ? 'Modo dual: alquiler completo o por escritorios fijos individuales'
-              : `Uso exclusivo · $${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes · ${unit.capacidad_min}–${unit.capacidad_max} pers.`;
+              ? t('admin.off.sub_flex')
+              : t('admin.off.sub_excl', { price: priceFormatted, min: unit.capacidad_min, max: unit.capacidad_max });
+            const collapsedSub = t('admin.off.collapsed_sub', {
+              name: displayName,
+              mode: isFlex ? t('admin.off.mode_flex') : t('admin.off.mode_excl'),
+              price: priceFormatted,
+              min: unit.capacidad_min,
+              max: unit.capacidad_max
+            });
             const thumbHtml = meta.thumb
-              ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(unit.nombre)}" class="adm-crud-thumb" loading="lazy" />`
+              ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(displayName)}" class="adm-crud-thumb" loading="lazy" />`
               : `<div class="adm-crud-icon accent-oficinas" aria-hidden="true">🏢</div>`;
 
             if (!isExpanded) {
@@ -12716,14 +13230,14 @@ document.addEventListener('DOMContentLoaded', () => {
                   <div class="adm-crud-identity">
                     ${thumbHtml}
                     <div>
-                      <h2 class="adm-collapsed-title">${htmlEscape(unit.nombre)}</h2>
-                      <p class="adm-crud-sub is-num">${htmlEscape(unit.nombre)} · ${isFlex ? 'Flexible' : 'Uso exclusivo'} · $${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes · ${unit.capacidad_min}–${unit.capacidad_max} pers.</p>
+                      <h2 class="adm-collapsed-title">${htmlEscape(displayName)}</h2>
+                      <p class="adm-crud-sub is-num">${htmlEscape(collapsedSub)}</p>
                     </div>
                   </div>
                   <div class="adm-crud-head-actions">
-                    ${renderAdminSwitch(unit.activo, `window.adminToggleActive('unit', '${htmlEscape(unit.id)}')`, `${unit.nombre} activa`)}
-                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('oficinas', '${htmlEscape(unit.id)}')">Editar</button>
-                    <button type="button" class="adm-btn-danger" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(unit.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                    ${renderAdminSwitch(unit.activo, `window.adminToggleActive('unit', '${htmlEscape(unit.id)}')`, `${displayName} ${t('admin.common.active')}`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('oficinas', '${htmlEscape(unit.id)}')">${htmlEscape(t('admin.common.edit'))}</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(displayName)}')">${adminTrashIcon()}<span>${htmlEscape(t('admin.common.delete'))}</span></button>
                   </div>
                 </article>
               `;
@@ -12737,40 +13251,40 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${thumbHtml}
                     <div>
                       <div class="adm-crud-title-row">
-                        <h2>${htmlEscape(unit.nombre)}</h2>
-                        <span class="adm-cat-pill accent-oficinas">${pillText}</span>
+                        <h2>${htmlEscape(displayName)}</h2>
+                        <span class="adm-cat-pill accent-oficinas">${htmlEscape(pillText)}</span>
                       </div>
                       <p class="adm-crud-sub">${htmlEscape(subText)}</p>
                     </div>
                   </div>
                   <div class="adm-crud-head-actions">
-                    ${renderAdminSwitch(unit.activo, `window.adminToggleActive('unit', '${htmlEscape(unit.id)}')`, `${unit.nombre} activa`)}
-                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('oficinas', '${htmlEscape(unit.id)}')">Contraer</button>
-                    <button type="button" class="adm-btn-danger" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(unit.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                    ${renderAdminSwitch(unit.activo, `window.adminToggleActive('unit', '${htmlEscape(unit.id)}')`, `${displayName} ${t('admin.common.active')}`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('oficinas', '${htmlEscape(unit.id)}')">${htmlEscape(t('admin.common.collapse'))}</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeletePhysicalUnit('${htmlEscape(unit.id)}', '${htmlEscape(displayName)}')">${adminTrashIcon()}<span>${htmlEscape(t('admin.common.delete'))}</span></button>
                   </div>
                 </div>
 
                 <div class="adm-form-grid">
-                  <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" value="${htmlEscape(unit.nombre)}" required /></label>
-                  <label class="adm-field"><span>Capacidad máx.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${htmlEscape(unit.capacidad_max)}" required /></label>
-                  <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="20" name="total_desks" value="${htmlEscape(unit.total_desks != null ? unit.total_desks : 0)}" required /></label>
-                  <label class="adm-field"><span>Precio completa USD</span><input class="adm-input is-num" type="number" min="0" step="1" name="monthly_price" value="${htmlEscape(unit.monthly_price != null ? unit.monthly_price : 550)}" required /></label>
-                  <label class="adm-field"><span>Capacidad mín.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_min" value="${htmlEscape(unit.capacidad_min)}" required /></label>
-                  <label class="adm-field"><span>Tipo de oficina</span><select class="adm-input" name="tipo">
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_name'))}</span><input class="adm-input" name="nombre" value="${htmlEscape(unit.nombre)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_cap_max'))}</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${htmlEscape(unit.capacidad_max)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_desks'))}</span><input class="adm-input is-num" type="number" min="0" max="20" name="total_desks" value="${htmlEscape(unit.total_desks != null ? unit.total_desks : 0)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_price'))}</span><input class="adm-input is-num" type="number" min="0" step="1" name="monthly_price" value="${htmlEscape(unit.monthly_price != null ? unit.monthly_price : 550)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_cap_min'))}</span><input class="adm-input is-num" type="number" min="1" name="capacidad_min" value="${htmlEscape(unit.capacidad_min)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_type'))}</span><select class="adm-input" name="tipo">
                     ${Object.entries(typeLabels).map(([val, lbl]) => `<option value="${val}" ${unit.tipo === val ? 'selected' : ''}>${htmlEscape(lbl)}</option>`).join('')}
                   </select></label>
-                  <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="${htmlEscape(unit.descripcion || '')}" /></label>
+                  <label class="adm-field is-full"><span>${htmlEscape(t('admin.off.f_desc'))}</span><input class="adm-input" name="descripcion" value="${htmlEscape(unit.descripcion || '')}" /></label>
                 </div>
 
                 <div class="adm-checks-row">
-                  <label class="adm-check"><input type="checkbox" name="supports_fixed_desk" ${unit.supports_fixed_desk ? 'checked' : ''} /> Permite Escritorio Fijo ($200/mes)</label>
-                  <label class="adm-check"><input type="checkbox" name="supports_team_4_plan" ${unit.supports_team_4_plan ? 'checked' : ''} /> Permite Plan Equipo 4p ($780/mes)</label>
+                  <label class="adm-check"><input type="checkbox" name="supports_fixed_desk" ${unit.supports_fixed_desk ? 'checked' : ''} /> ${htmlEscape(t('admin.off.chk_fixed'))}</label>
+                  <label class="adm-check"><input type="checkbox" name="supports_team_4_plan" ${unit.supports_team_4_plan ? 'checked' : ''} /> ${htmlEscape(t('admin.off.chk_team4'))}</label>
                 </div>
 
                 ${renderAdminCoverStrip('unit', unit.id, photos)}
 
                 <div class="adm-crud-foot">
-                  <button type="submit" class="adm-btn-primary">Guardar cambios</button>
+                  <button type="submit" class="adm-btn-primary">${htmlEscape(t('admin.common.save_changes'))}</button>
                 </div>
               </form>
             `;
@@ -12806,7 +13320,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await db.savePhysicalUnitRemote(created);
       db.savePhysicalUnit(created, (state.profile && state.profile.email) || 'admin');
       state.adminCreateKind = null;
-      await refreshLiveCatalogAndFrontend(`Oficina "${created.nombre}" creada en Supabase.`);
+      await refreshLiveCatalogAndFrontend(t('admin.off.toast_created', { name: created.nombre }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -12814,10 +13328,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.adminDeletePhysicalUnit = async function(unitId, unitName) {
-    if (!window.confirm(`¿Eliminar permanentemente "${unitName}" de Supabase? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(t('admin.off.confirm_delete', { name: unitName }))) return;
     try {
       await db.deletePhysicalUnitRemote(unitId);
-      await refreshLiveCatalogAndFrontend(`Oficina "${unitName}" eliminada permanentemente.`);
+      await refreshLiveCatalogAndFrontend(t('admin.off.toast_deleted', { name: unitName }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -12846,7 +13360,11 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await db.savePhysicalUnitRemote(updated);
       db.savePhysicalUnit(updated, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend(`Oficina "${updated.nombre}" guardada ($${updated.monthly_price}/mes · ${updated.total_desks} escritorios).`);
+      await refreshLiveCatalogAndFrontend(t('admin.off.toast_saved', {
+        name: updated.nombre,
+        price: updated.monthly_price,
+        desks: updated.total_desks
+      }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -12865,6 +13383,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const expandedId = state.adminExpanded && state.adminExpanded[group] !== null
       ? state.adminExpanded[group]
       : (spaces[0] ? spaces[0].id : '');
+    const catOptions = [
+      ['salas', t('admin.cat.salas')],
+      ['area-social', t('admin.cat.social')],
+      ['coworking', t('admin.cat.coworking_full')],
+      ['metropolis', t('admin.cat.eventos')]
+    ];
 
     const createFormHtml = state.adminCreateKind === createKey ? `
       <form class="adm-crud-card ${isSalas ? 'accent-salas' : 'accent-social'}" onsubmit="window.adminCreateSpace(event, '${createKey}')">
@@ -12873,33 +13397,33 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="adm-crud-icon ${isSalas ? 'accent-salas' : 'accent-social'}" aria-hidden="true">${isSalas ? '🏛️' : '✨'}</div>
             <div>
               <div class="adm-crud-title-row">
-                <h2>${isSalas ? 'Nueva Sala de Reuniones' : 'Nueva Área Compartida / Eventos'}</h2>
-                <span class="adm-cat-pill ${isSalas ? 'accent-salas' : 'accent-social'}">Nuevo registro</span>
+                <h2>${htmlEscape(isSalas ? t('admin.sp.new_sala') : t('admin.sp.new_area'))}</h2>
+                <span class="adm-cat-pill ${isSalas ? 'accent-salas' : 'accent-social'}">${htmlEscape(t('admin.common.new_record'))}</span>
               </div>
-              <p class="adm-crud-sub">Se creará en Supabase; luego podrás subir sus fotos locales y configurar tarifas.</p>
+              <p class="adm-crud-sub">${htmlEscape(t('admin.sp.new_sub'))}</p>
             </div>
           </div>
-          <button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>
+          <button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">${htmlEscape(t('admin.common.cancel'))}</button>
         </div>
         <div class="adm-form-grid">
-          <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" placeholder="${isSalas ? 'Ej. Sala Madrid' : 'Ej. Terraza Coworking'}" required /></label>
-          <label class="adm-field"><span>ID único (opcional)</span><input class="adm-input" name="id" pattern="[a-z0-9-]*" placeholder="${isSalas ? 'ej. madrid' : 'ej. terraza'}" /></label>
-          <label class="adm-field"><span>Capacidad máxima</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${isSalas ? '10' : '25'}" required /></label>
-          <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="50" name="total_desks" value="0" /></label>
-          <label class="adm-field"><span>Mesas</span><input class="adm-input" name="capacidad_mesa" placeholder="Ej. 1 mesa ejecutiva" /></label>
-          <label class="adm-field"><span>Sillas</span><input class="adm-input" name="capacidad_sillas" placeholder="Ej. 10 sillas" /></label>
-          <label class="adm-field"><span>Categoría</span><select class="adm-input" name="categoria">
-            ${[['salas', 'Salas de Reuniones'], ['area-social', 'Área Social'], ['coworking', 'Zona Compartida / Coworking'], ['metropolis', 'Metrópolis / Eventos']].map(([val, lbl]) => `<option value="${val}" ${defaultCat === val ? 'selected' : ''}>${lbl}</option>`).join('')}
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_name'))}</span><input class="adm-input" name="nombre" placeholder="${htmlEscape(isSalas ? t('admin.sp.f_name_ph_sala') : t('admin.sp.f_name_ph_area'))}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_id'))}</span><input class="adm-input" name="id" pattern="[a-z0-9-]*" placeholder="${htmlEscape(isSalas ? t('admin.sp.f_id_ph_sala') : t('admin.sp.f_id_ph_area'))}" /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_cap_max_full'))}</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${isSalas ? '10' : '25'}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_desks'))}</span><input class="adm-input is-num" type="number" min="0" max="50" name="total_desks" value="0" /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_tables'))}</span><input class="adm-input" name="capacidad_mesa" placeholder="${htmlEscape(t('admin.sp.f_tables_ph'))}" /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_chairs'))}</span><input class="adm-input" name="capacidad_sillas" placeholder="${htmlEscape(t('admin.sp.f_chairs_ph'))}" /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_cat'))}</span><select class="adm-input" name="categoria">
+            ${catOptions.map(([val, lbl]) => `<option value="${val}" ${defaultCat === val ? 'selected' : ''}>${htmlEscape(lbl)}</option>`).join('')}
           </select></label>
-          <label class="adm-field is-full"><span>Equipamiento (separado por comas)</span><input class="adm-input" name="equipamiento" value="Wi-Fi ilimitado, Hidratación, Aire acondicionado" /></label>
-          <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" required /></label>
+          <label class="adm-field is-full"><span>${htmlEscape(t('admin.sp.f_equip'))}</span><input class="adm-input" name="equipamiento" value="Wi-Fi ilimitado, Hidratación, Aire acondicionado" /></label>
+          <label class="adm-field is-full"><span>${htmlEscape(t('admin.off.f_desc'))}</span><input class="adm-input" name="descripcion" required /></label>
         </div>
         <div class="adm-checks-row">
-          <label class="adm-check"><input type="checkbox" name="elegible_bolsa_horas" /> Elegible para Bolsa de Horas</label>
-          <label class="adm-check"><input type="checkbox" name="activo" checked /> Publicado y reservable</label>
+          <label class="adm-check"><input type="checkbox" name="elegible_bolsa_horas" /> ${htmlEscape(t('admin.sp.chk_wallet'))}</label>
+          <label class="adm-check"><input type="checkbox" name="activo" checked /> ${htmlEscape(t('admin.sp.chk_published'))}</label>
         </div>
         <div class="adm-crud-foot">
-          <button type="submit" class="adm-btn-primary">Crear en Supabase</button>
+          <button type="submit" class="adm-btn-primary">${htmlEscape(t('admin.sp.create_btn'))}</button>
         </div>
       </form>
     ` : '';
@@ -12908,12 +13432,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="adm-section">
         <div class="adm-tab-header">
           <div>
-            <h1 class="adm-tab-title">${isSalas ? 'Salas de reuniones' : 'Áreas compartidas y eventos'}</h1>
-            <p class="adm-tab-sub">${isSalas
-              ? 'Edita capacidades, equipamiento y fotografías de las salas ejecutivas en vivo.'
-              : 'Gestiona Área Social, Zona Compartida y Metrópolis. Los cambios se reflejan en vivo en toda la web.'}</p>
+            <h1 class="adm-tab-title">${htmlEscape(isSalas ? t('admin.sp.salas_title') : t('admin.sp.comp_title'))}</h1>
+            <p class="adm-tab-sub">${htmlEscape(isSalas ? t('admin.sp.salas_sub') : t('admin.sp.comp_sub'))}</p>
           </div>
-          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('${createKey}')">${isSalas ? '+ Agregar sala' : '+ Agregar área'}</button>
+          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('${createKey}')">${htmlEscape(isSalas ? t('admin.sp.add_sala') : t('admin.sp.add_area'))}</button>
         </div>
 
         ${createFormHtml}
@@ -12924,28 +13446,41 @@ document.addEventListener('DOMContentLoaded', () => {
             const photos = getSpacePhotos(space, { allowFallback: false });
             const isExpanded = expandedId === space.id;
             const maxCap = space.capacidad_max || space.cap_maxima;
+            const displayName = trSpace(space);
             const thumbHtml = meta.thumb
-              ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(space.nombre)}" class="adm-crud-thumb" loading="lazy" />`
+              ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(displayName)}" class="adm-crud-thumb" loading="lazy" />`
               : `<div class="adm-crud-icon ${meta.cls}" aria-hidden="true">🏛️</div>`;
 
             if (!isExpanded) {
+              const collapsedMeta = t('admin.sp.collapsed_meta', {
+                cat: meta.label,
+                max: maxCap,
+                desks: Number(space.total_desks) > 0 ? t('admin.sp.meta_desks', { count: space.total_desks }) : '',
+                wallet: space.elegible_bolsa_horas ? t('admin.sp.meta_wallet') : ''
+              });
               return `
                 <article class="adm-crud-card is-collapsed ${meta.cls}">
                   <div class="adm-crud-identity">
                     ${thumbHtml}
                     <div>
-                      <h2 class="adm-collapsed-title">${htmlEscape(space.nombre)}</h2>
-                      <p class="adm-crud-sub is-num">${htmlEscape(meta.label)} · Máx. ${htmlEscape(maxCap)} pers.${Number(space.total_desks) > 0 ? ` · ${space.total_desks} escritorios` : ''}${space.elegible_bolsa_horas ? ' · Bolsa de Horas' : ''}</p>
+                      <h2 class="adm-collapsed-title">${htmlEscape(displayName)}</h2>
+                      <p class="adm-crud-sub is-num">${htmlEscape(collapsedMeta)}</p>
                     </div>
                   </div>
                   <div class="adm-crud-head-actions">
-                    ${renderAdminSwitch(space.activo, `window.adminToggleActive('space', '${htmlEscape(space.id)}')`, `${space.nombre} activa`)}
-                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('${group}', '${htmlEscape(space.id)}')">Editar</button>
-                    <button type="button" class="adm-btn-danger" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(space.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                    ${renderAdminSwitch(space.activo, `window.adminToggleActive('space', '${htmlEscape(space.id)}')`, `${displayName} ${t('admin.common.active')}`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('${group}', '${htmlEscape(space.id)}')">${htmlEscape(t('admin.common.edit'))}</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(displayName)}')">${adminTrashIcon()}<span>${htmlEscape(t('admin.common.delete'))}</span></button>
                   </div>
                 </article>
               `;
             }
+
+            const expandedMeta = t('admin.sp.expanded_meta', {
+              max: maxCap,
+              desks: Number(space.total_desks) > 0 ? t('admin.sp.meta_desks_phys', { count: space.total_desks }) : '',
+              wallet: space.elegible_bolsa_horas ? t('admin.sp.meta_wallet_full') : ''
+            });
 
             return `
               <form class="adm-crud-card ${meta.cls}" onsubmit="window.adminSaveSpace(event, '${htmlEscape(space.id)}')">
@@ -12955,38 +13490,38 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${thumbHtml}
                     <div>
                       <div class="adm-crud-title-row">
-                        <h2>${htmlEscape(space.nombre)}</h2>
+                        <h2>${htmlEscape(displayName)}</h2>
                         <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
                       </div>
-                      <p class="adm-crud-sub">Máx. ${htmlEscape(maxCap)} personas${Number(space.total_desks) > 0 ? ` · ${space.total_desks} escritorios físicos` : ''}${space.elegible_bolsa_horas ? ' · Elegible para Bolsa de Horas' : ''}</p>
+                      <p class="adm-crud-sub">${htmlEscape(expandedMeta)}</p>
                     </div>
                   </div>
                   <div class="adm-crud-head-actions">
-                    ${renderAdminSwitch(space.activo, `window.adminToggleActive('space', '${htmlEscape(space.id)}')`, `${space.nombre} activa`)}
-                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('${group}', '${htmlEscape(space.id)}')">Contraer</button>
-                    <button type="button" class="adm-btn-danger" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(space.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                    ${renderAdminSwitch(space.activo, `window.adminToggleActive('space', '${htmlEscape(space.id)}')`, `${displayName} ${t('admin.common.active')}`)}
+                    <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('${group}', '${htmlEscape(space.id)}')">${htmlEscape(t('admin.common.collapse'))}</button>
+                    <button type="button" class="adm-btn-danger" onclick="window.adminDeleteSpace('${htmlEscape(space.id)}', '${htmlEscape(displayName)}')">${adminTrashIcon()}<span>${htmlEscape(t('admin.common.delete'))}</span></button>
                   </div>
                 </div>
 
                 <div class="adm-form-grid">
-                  <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" value="${htmlEscape(space.nombre)}" required /></label>
-                  <label class="adm-field"><span>Capacidad máx.</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${htmlEscape(maxCap)}" required /></label>
-                  <label class="adm-field"><span>Escritorios físicos</span><input class="adm-input is-num" type="number" min="0" max="50" name="total_desks" value="${htmlEscape(space.total_desks != null ? space.total_desks : 0)}" /></label>
-                  <label class="adm-field"><span>Mesas</span><input class="adm-input" name="capacidad_mesa" value="${htmlEscape(space.capacidad_mesa || space.cap_mesa || '')}" /></label>
-                  <label class="adm-field"><span>Sillas</span><input class="adm-input" name="capacidad_sillas" value="${htmlEscape(space.capacidad_sillas || space.cap_sillas || '')}" /></label>
-                  <label class="adm-field"><span>Categoría</span><select class="adm-input" name="categoria">${[['salas', 'Salas de Reuniones'], ['area-social', 'Área Social'], ['coworking', 'Zona Compartida / Coworking'], ['metropolis', 'Metrópolis / Eventos']].map(([value, label]) => `<option value="${value}" ${space.categoria === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-                  <label class="adm-field is-full"><span>Equipamiento (separado por comas)</span><input class="adm-input" name="equipamiento" value="${htmlEscape((space.equipamiento || space.incluye || []).join(', '))}" /></label>
-                  <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="${htmlEscape(space.descripcion || '')}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_name'))}</span><input class="adm-input" name="nombre" value="${htmlEscape(space.nombre)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_cap_max'))}</span><input class="adm-input is-num" type="number" min="1" name="capacidad_max" value="${htmlEscape(maxCap)}" required /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.off.f_desks'))}</span><input class="adm-input is-num" type="number" min="0" max="50" name="total_desks" value="${htmlEscape(space.total_desks != null ? space.total_desks : 0)}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_tables'))}</span><input class="adm-input" name="capacidad_mesa" value="${htmlEscape(space.capacidad_mesa || space.cap_mesa || '')}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_chairs'))}</span><input class="adm-input" name="capacidad_sillas" value="${htmlEscape(space.capacidad_sillas || space.cap_sillas || '')}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.sp.f_cat'))}</span><select class="adm-input" name="categoria">${catOptions.map(([value, label]) => `<option value="${value}" ${space.categoria === value ? 'selected' : ''}>${htmlEscape(label)}</option>`).join('')}</select></label>
+                  <label class="adm-field is-full"><span>${htmlEscape(t('admin.sp.f_equip'))}</span><input class="adm-input" name="equipamiento" value="${htmlEscape((space.equipamiento || space.incluye || []).join(', '))}" /></label>
+                  <label class="adm-field is-full"><span>${htmlEscape(t('admin.off.f_desc'))}</span><input class="adm-input" name="descripcion" value="${htmlEscape(space.descripcion || '')}" required /></label>
                 </div>
 
                 <div class="adm-checks-row">
-                  <label class="adm-check"><input type="checkbox" name="elegible_bolsa_horas" ${space.elegible_bolsa_horas ? 'checked' : ''} /> Elegible para Bolsa de Horas de Membresías</label>
+                  <label class="adm-check"><input type="checkbox" name="elegible_bolsa_horas" ${space.elegible_bolsa_horas ? 'checked' : ''} /> ${htmlEscape(t('admin.sp.chk_wallet_full'))}</label>
                 </div>
 
                 ${renderAdminCoverStrip('space', space.id, photos)}
 
                 <div class="adm-crud-foot">
-                  <button type="submit" class="adm-btn-primary">Guardar cambios</button>
+                  <button type="submit" class="adm-btn-primary">${htmlEscape(t('admin.common.save_changes'))}</button>
                 </div>
               </form>
             `;
@@ -13024,7 +13559,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await db.saveSpaceRemote(created);
       db.saveSpace(created, (state.profile && state.profile.email) || 'admin');
       state.adminCreateKind = null;
-      await refreshLiveCatalogAndFrontend(`"${created.nombre}" creado en Supabase.`);
+      await refreshLiveCatalogAndFrontend(t('admin.sp.toast_created', { name: created.nombre }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -13032,10 +13567,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.adminDeleteSpace = async function(spaceId, spaceName) {
-    if (!window.confirm(`¿Eliminar permanentemente "${spaceName}" de Supabase? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(t('admin.off.confirm_delete', { name: spaceName }))) return;
     try {
       await db.deleteSpaceRemote(spaceId);
-      await refreshLiveCatalogAndFrontend(`"${spaceName}" eliminado permanentemente.`);
+      await refreshLiveCatalogAndFrontend(t('admin.sp.toast_deleted', { name: spaceName }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -13062,7 +13597,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await db.saveSpaceRemote(updated);
       db.saveSpace(updated, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend(`Espacio "${updated.nombre}" actualizado en vivo.`);
+      await refreshLiveCatalogAndFrontend(t('admin.sp.toast_saved', { name: updated.nombre }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -13076,6 +13611,9 @@ document.addEventListener('DOMContentLoaded', () => {
       horas_sala: '', horas_sala_mes: 0, badge: '', descripcion: '', beneficios: [], activo: true
     };
     const meta = getAdminAccentMeta('plan', plan);
+    const displayName = isNew ? t('admin.plan.new_title') : trPlan(values);
+    const periodLabel = values.tipo === 'por_dia' ? t('admin.plan.type_day').toLowerCase() : t('admin.plan.type_month').toLowerCase();
+    const hoursLabel = t('admin.plan.hours_per_mo', { hours: Number(values.horas_sala_mes || 0) });
 
     if (!isNew && !isExpanded) {
       return `
@@ -13083,14 +13621,14 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="adm-crud-identity">
             <div class="adm-crud-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
             <div>
-              <h2 class="adm-collapsed-title">${htmlEscape(values.nombre)}</h2>
-              <p class="adm-crud-sub is-num">${htmlEscape(meta.label)} · $${Number(values.precio || 0).toFixed(2)} USD ${htmlEscape(values.precio_periodo || '')} · ${Number(values.horas_sala_mes || 0)}h de sala/mes</p>
+              <h2 class="adm-collapsed-title">${htmlEscape(displayName)}</h2>
+              <p class="adm-crud-sub is-num">${htmlEscape(meta.label)} · $${Number(values.precio || 0).toFixed(2)} USD (${htmlEscape(periodLabel)}) · ${htmlEscape(hoursLabel)}</p>
             </div>
           </div>
           <div class="adm-crud-head-actions">
-            ${renderAdminSwitch(values.activo, `window.adminToggleActive('plan', '${htmlEscape(values.id)}')`, `${values.nombre} activo`)}
-            <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('plans', '${htmlEscape(values.id)}')">Editar</button>
-            <button type="button" class="adm-btn-danger" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(values.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+            ${renderAdminSwitch(values.activo, `window.adminToggleActive('plan', '${htmlEscape(values.id)}')`, `${displayName} ${t('admin.common.active')}`)}
+            <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('plans', '${htmlEscape(values.id)}')">${htmlEscape(t('admin.common.edit'))}</button>
+            <button type="button" class="adm-btn-danger" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(displayName)}')">${adminTrashIcon()}<span>${htmlEscape(t('admin.common.delete'))}</span></button>
           </div>
         </article>
       `;
@@ -13103,40 +13641,40 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="adm-crud-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
             <div>
               <div class="adm-crud-title-row">
-                <h2>${isNew ? 'Crear nuevo plan' : htmlEscape(values.nombre)}</h2>
+                <h2>${htmlEscape(displayName)}</h2>
                 <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
               </div>
-              <p class="adm-crud-sub">${isNew ? 'Completa los campos para agregar un plan comercial en Supabase.' : `$${Number(values.precio || 0).toFixed(2)} USD ${htmlEscape(values.precio_periodo || '')} · ${Number(values.horas_sala_mes || 0)}h de sala/mes`}</p>
+              <p class="adm-crud-sub">${isNew ? htmlEscape(t('admin.plan.new_sub')) : `$${Number(values.precio || 0).toFixed(2)} USD (${htmlEscape(periodLabel)}) · ${htmlEscape(hoursLabel)}`}</p>
             </div>
           </div>
           <div class="adm-crud-head-actions">
             ${isNew
-              ? `<button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">Cancelar</button>`
+              ? `<button type="button" class="adm-btn-outline" onclick="window.toggleAdminCreateForm(null)">${htmlEscape(t('admin.common.cancel'))}</button>`
               : `
-                ${renderAdminSwitch(values.activo, `window.adminToggleActive('plan', '${htmlEscape(values.id)}')`, `${values.nombre} activo`)}
-                <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('plans', '${htmlEscape(values.id)}')">Contraer</button>
-                <button type="button" class="adm-btn-danger" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(values.nombre)}')">${adminTrashIcon()}<span>Eliminar</span></button>
+                ${renderAdminSwitch(values.activo, `window.adminToggleActive('plan', '${htmlEscape(values.id)}')`, `${displayName} ${t('admin.common.active')}`)}
+                <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('plans', '${htmlEscape(values.id)}')">${htmlEscape(t('admin.common.collapse'))}</button>
+                <button type="button" class="adm-btn-danger" onclick="window.adminDeletePlan('${htmlEscape(values.id)}', '${htmlEscape(displayName)}')">${adminTrashIcon()}<span>${htmlEscape(t('admin.common.delete'))}</span></button>
               `}
           </div>
         </div>
         <input type="hidden" name="original_id" value="${htmlEscape(values.id)}" />
         ${isNew ? '' : `<input type="hidden" name="id" value="${htmlEscape(values.id)}" /><input type="hidden" name="activo" value="${values.activo ? '1' : ''}" />`}
         <div class="adm-form-grid">
-          ${isNew ? `<label class="adm-field"><span>ID único</span><input class="adm-input" name="id" value="" pattern="[a-z0-9-]+" placeholder="ej. plan-corporativo" required /></label>` : ''}
-          <label class="adm-field"><span>Nombre</span><input class="adm-input" name="nombre" value="${htmlEscape(values.nombre)}" required /></label>
-          <label class="adm-field"><span>Tipo</span><select class="adm-input" name="tipo"><option value="por_dia" ${values.tipo === 'por_dia' ? 'selected' : ''}>Por día</option><option value="mensual" ${values.tipo === 'mensual' ? 'selected' : ''}>Mensual</option></select></label>
-          <label class="adm-field"><span>Precio USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="precio" value="${htmlEscape(values.precio)}" required /></label>
-          <label class="adm-field"><span>Frecuencia</span><input class="adm-input" name="frecuencia" value="${htmlEscape(values.frecuencia)}" required /></label>
-          <label class="adm-field"><span>Espacio incluido</span><input class="adm-input" name="espacio" value="${htmlEscape(values.espacio)}" required /></label>
-          <label class="adm-field"><span>Texto horas de sala</span><input class="adm-input" name="horas_sala" value="${htmlEscape(values.horas_sala)}" required /></label>
-          <label class="adm-field"><span>Horas abonadas/mes</span><input class="adm-input is-num" type="number" min="0" name="horas_sala_mes" value="${htmlEscape(values.horas_sala_mes != null ? values.horas_sala_mes : 0)}" required /></label>
-          <label class="adm-field"><span>Etiqueta</span><input class="adm-input" name="badge" value="${htmlEscape(values.badge || '')}" /></label>
-          <label class="adm-field is-full"><span>Descripción breve</span><input class="adm-input" name="descripcion" value="${htmlEscape(values.descripcion || '')}" required /></label>
-          <label class="adm-field is-full"><span>Beneficios (separados por comas)</span><input class="adm-input" name="beneficios" value="${htmlEscape((values.beneficios || values.benefits || []).join(', '))}" /></label>
+          ${isNew ? `<label class="adm-field"><span>${htmlEscape(t('admin.plan.f_id'))}</span><input class="adm-input" name="id" value="" pattern="[a-z0-9-]+" placeholder="${htmlEscape(t('admin.plan.f_id_ph'))}" required /></label>` : ''}
+          <label class="adm-field"><span>${htmlEscape(t('admin.off.f_name'))}</span><input class="adm-input" name="nombre" value="${htmlEscape(values.nombre)}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_type'))}</span><select class="adm-input" name="tipo"><option value="por_dia" ${values.tipo === 'por_dia' ? 'selected' : ''}>${htmlEscape(t('admin.plan.type_day'))}</option><option value="mensual" ${values.tipo === 'mensual' ? 'selected' : ''}>${htmlEscape(t('admin.plan.type_month'))}</option></select></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_price'))}</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="precio" value="${htmlEscape(values.precio)}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_freq'))}</span><input class="adm-input" name="frecuencia" value="${htmlEscape(values.frecuencia)}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_space'))}</span><input class="adm-input" name="espacio" value="${htmlEscape(values.espacio)}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_hours_text'))}</span><input class="adm-input" name="horas_sala" value="${htmlEscape(values.horas_sala)}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_hours_num'))}</span><input class="adm-input is-num" type="number" min="0" name="horas_sala_mes" value="${htmlEscape(values.horas_sala_mes != null ? values.horas_sala_mes : 0)}" required /></label>
+          <label class="adm-field"><span>${htmlEscape(t('admin.plan.f_badge'))}</span><input class="adm-input" name="badge" value="${htmlEscape(values.badge || '')}" /></label>
+          <label class="adm-field is-full"><span>${htmlEscape(t('admin.off.f_desc'))}</span><input class="adm-input" name="descripcion" value="${htmlEscape(values.descripcion || '')}" required /></label>
+          <label class="adm-field is-full"><span>${htmlEscape(t('admin.plan.f_benefits'))}</span><input class="adm-input" name="beneficios" value="${htmlEscape((values.beneficios || values.benefits || []).join(', '))}" /></label>
         </div>
-        ${isNew ? `<div class="adm-checks-row"><label class="adm-check"><input type="checkbox" name="activo" checked /> Disponible para reserva</label></div>` : ''}
+        ${isNew ? `<div class="adm-checks-row"><label class="adm-check"><input type="checkbox" name="activo" checked /> ${htmlEscape(t('admin.common.available_for_booking'))}</label></div>` : ''}
         <div class="adm-crud-foot">
-          <button type="submit" class="adm-btn-primary">${isNew ? 'Crear plan en Supabase' : 'Guardar cambios'}</button>
+          <button type="submit" class="adm-btn-primary">${htmlEscape(isNew ? t('admin.plan.create_btn') : t('admin.common.save_changes'))}</button>
         </div>
       </form>
     `;
@@ -13151,10 +13689,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="adm-section">
         <div class="adm-tab-header">
           <div>
-            <h1 class="adm-tab-title">Planes y membresías</h1>
-            <p class="adm-tab-sub">Los precios se expresan en USD (+IVA 16%). Edita beneficios, precios y horas abonadas en vivo.</p>
+            <h1 class="adm-tab-title">${htmlEscape(t('admin.plan.title'))}</h1>
+            <p class="adm-tab-sub">${htmlEscape(t('admin.plan.sub'))}</p>
           </div>
-          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('plan')">+ Nuevo plan</button>
+          <button type="button" class="adm-btn-primary" onclick="window.toggleAdminCreateForm('plan')">${htmlEscape(t('admin.plan.add_btn'))}</button>
         </div>
         ${state.adminCreateKind === 'plan' ? renderAdminPlanForm(null, true) : ''}
         <div class="adm-cards-stack">
@@ -13188,7 +13726,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await db.savePlanRemote(plan);
       db.savePlan(plan, (state.profile && state.profile.email) || 'admin');
       state.adminCreateKind = null;
-      await refreshLiveCatalogAndFrontend(`Plan "${plan.nombre}" guardado y sincronizado en vivo.`);
+      await refreshLiveCatalogAndFrontend(t('admin.plan.toast_saved', { name: plan.nombre }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -13196,10 +13734,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.adminDeletePlan = async function(planId, planName) {
-    if (!window.confirm(`¿Eliminar permanentemente el plan "${planName}" de Supabase? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(t('admin.plan.confirm_delete', { name: planName }))) return;
     try {
       await db.deletePlanRemote(planId);
-      await refreshLiveCatalogAndFrontend(`Plan "${planName}" eliminado permanentemente.`);
+      await refreshLiveCatalogAndFrontend(t('admin.plan.toast_deleted', { name: planName }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -13231,7 +13769,7 @@ document.addEventListener('DOMContentLoaded', () => {
         db.updateBusinessHour(dayNum, updated, (state.profile && state.profile.email) || 'admin');
         return db.saveBusinessHourRemote(updated);
       }));
-      await refreshLiveCatalogAndFrontend(`Horario actualizado (${nextOpen ? 'Abierto' : 'Cerrado'}).`);
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_hours_toggled', { status: nextOpen ? t('admin.set.open') : t('admin.set.closed') }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), 'error');
@@ -13254,7 +13792,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sunCur = hours.find(h => h.day === 0) || { abierto: false };
 
     if ((wdCur.abierto && wdClose <= wdOpen) || (satCur.abierto && satClose <= satOpen) || (sunCur.abierto && sunClose <= sunOpen)) {
-      showAdminToast('La hora de cierre debe ser posterior a la hora de apertura.', 'error');
+      showAdminToast(t('admin.set.err_close_after_open'), 'error');
       return;
     }
 
@@ -13268,7 +13806,7 @@ document.addEventListener('DOMContentLoaded', () => {
         db.updateBusinessHour(u.day, u, (state.profile && state.profile.email) || 'admin');
         return db.saveBusinessHourRemote(u);
       }));
-      await refreshLiveCatalogAndFrontend('Horarios de atención guardados y sincronizados en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_hours_saved'));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), 'error');
@@ -13294,7 +13832,7 @@ document.addEventListener('DOMContentLoaded', () => {
           db.supabase.from('settings').upsert({ clave: 'general', valor: { ...(db.getSettings() || {}), horas_bloqueo_temporal: Math.max(1, lockHours) } })
         ]);
       }
-      await refreshLiveCatalogAndFrontend('Configuración global guardada y sincronizada en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_config_saved'));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), 'error');
@@ -13316,11 +13854,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const rules = db.getPricingRules();
     const spaces = db.getSpaces(false);
     const eligibleIds = db.getEligibleCreditSpaceIds();
-    const ruleLabels = { lun_vie: 'Lunes a viernes', sabado: 'Sábados', domingo_feriado: 'Domingos', feriado: 'Feriados' };
+    const ruleLabels = {
+      lun_vie: t('admin.set.rule_weekdays'),
+      sabado: t('admin.set.rule_saturday'),
+      domingo_feriado: t('admin.set.rule_sunday'),
+      feriado: t('admin.set.rule_holiday')
+    };
     const expandedRateId = state.adminExpanded ? state.adminExpanded.rates : '';
 
     const rulesHtml = spaces.map(space => {
       const meta = getAdminAccentMeta('space', space);
+      const displayName = trSpace(space);
       const allSpaceRules = rules.filter(rule => rule.space_id === space.id);
       const visibleRules = isSundayOpen
         ? allSpaceRules
@@ -13328,7 +13872,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const hasHiddenSundayRule = !isSundayOpen && allSpaceRules.some(rule => rule.tipo_dia === 'domingo_feriado');
       const isExpanded = expandedRateId === space.id;
       const thumbHtml = meta.thumb
-        ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(space.nombre)}" class="adm-crud-thumb" loading="lazy" />`
+        ? `<img src="${htmlEscape(meta.thumb)}" alt="${htmlEscape(displayName)}" class="adm-crud-thumb" loading="lazy" />`
         : `<div class="adm-crud-icon ${meta.cls}" aria-hidden="true">🏛️</div>`;
 
       if (!isExpanded) {
@@ -13337,13 +13881,13 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="adm-crud-identity">
               ${thumbHtml}
               <div>
-                <h2 class="adm-collapsed-title">${htmlEscape(space.nombre)}</h2>
-                <p class="adm-crud-sub">${visibleRules.length ? `${visibleRules.length} reglas de tarifa por día configuradas` : 'Comercializado por planes (sin tarifa por hora)'}</p>
+                <h2 class="adm-collapsed-title">${htmlEscape(displayName)}</h2>
+                <p class="adm-crud-sub">${htmlEscape(visibleRules.length ? t('admin.set.rules_count', { count: visibleRules.length }) : t('admin.set.plans_only_sub'))}</p>
               </div>
             </div>
             <div class="adm-crud-head-actions">
               <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
-              <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('rates', '${htmlEscape(space.id)}')">Editar tarifas</button>
+              <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('rates', '${htmlEscape(space.id)}')">${htmlEscape(t('admin.set.edit_rates'))}</button>
             </div>
           </article>
         `;
@@ -13356,34 +13900,34 @@ document.addEventListener('DOMContentLoaded', () => {
               ${thumbHtml}
               <div>
                 <div class="adm-crud-title-row">
-                  <h2>${htmlEscape(space.nombre)}</h2>
+                  <h2>${htmlEscape(displayName)}</h2>
                   <span class="adm-cat-pill ${meta.cls}">${htmlEscape(meta.label)}</span>
                 </div>
-                <p class="adm-crud-sub">${visibleRules.length ? `${visibleRules.length} reglas de tarifa por día` : 'Comercializado por planes (sin tarifa por hora)'}</p>
+                <p class="adm-crud-sub">${htmlEscape(visibleRules.length ? t('admin.set.rules_count_short', { count: visibleRules.length }) : t('admin.set.plans_only_sub'))}</p>
               </div>
             </div>
-            <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('rates', '${htmlEscape(space.id)}')">Contraer</button>
+            <button type="button" class="adm-btn-outline" onclick="window.toggleAdminExpanded('rates', '${htmlEscape(space.id)}')">${htmlEscape(t('admin.common.collapse'))}</button>
           </div>
           <div class="adm-rates-stack">
             ${visibleRules.length ? visibleRules.map(rule => `
               <form class="adm-rate-row" onsubmit="window.adminSavePricingRule(event, '${htmlEscape(space.id)}', '${htmlEscape(rule.tipo_dia)}')">
-                <div class="adm-rate-day">${ruleLabels[rule.tipo_dia] || htmlEscape(rule.tipo_dia)}</div>
+                <div class="adm-rate-day">${htmlEscape(ruleLabels[rule.tipo_dia] || rule.tipo_dia)}</div>
                 <div class="adm-rate-inputs">
-                  <label class="adm-field"><span>1.ª hora USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_1h" value="${rule.tarifa_1h == null ? '' : htmlEscape(rule.tarifa_1h)}" /></label>
-                  <label class="adm-field"><span>Umbral N hrs</span><input class="adm-input is-num" type="number" min="1" name="horas_umbral" value="${rule.horas_umbral == null ? '' : htmlEscape(rule.horas_umbral)}" /></label>
-                  <label class="adm-field"><span>Desde N hrs USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_desde_umbral" value="${rule.tarifa_desde_umbral == null ? '' : htmlEscape(rule.tarifa_desde_umbral)}" /></label>
-                  <label class="adm-field"><span>Tarifa plana USD</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_plana" value="${rule.tarifa_plana == null ? '' : htmlEscape(rule.tarifa_plana)}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.set.f_rate_1h'))}</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_1h" value="${rule.tarifa_1h == null ? '' : htmlEscape(rule.tarifa_1h)}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.set.f_threshold'))}</span><input class="adm-input is-num" type="number" min="1" name="horas_umbral" value="${rule.horas_umbral == null ? '' : htmlEscape(rule.horas_umbral)}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.set.f_rate_th'))}</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_desde_umbral" value="${rule.tarifa_desde_umbral == null ? '' : htmlEscape(rule.tarifa_desde_umbral)}" /></label>
+                  <label class="adm-field"><span>${htmlEscape(t('admin.set.f_flat'))}</span><input class="adm-input is-num" type="number" min="0" step="0.01" name="tarifa_plana" value="${rule.tarifa_plana == null ? '' : htmlEscape(rule.tarifa_plana)}" /></label>
                 </div>
                 <div class="adm-rate-foot">
                   <div class="adm-checks-row">
-                    <label class="adm-check"><input type="checkbox" name="requiere_asesor" ${rule.requiere_asesor ? 'checked' : ''} /> Confirmar con asesor</label>
-                    <label class="adm-check"><input type="checkbox" name="activo" ${rule.activo ? 'checked' : ''} /> Activa</label>
+                    <label class="adm-check"><input type="checkbox" name="requiere_asesor" ${rule.requiere_asesor ? 'checked' : ''} /> ${htmlEscape(t('admin.set.chk_advisor'))}</label>
+                    <label class="adm-check"><input type="checkbox" name="activo" ${rule.activo ? 'checked' : ''} /> ${htmlEscape(t('admin.set.chk_active_fem'))}</label>
                   </div>
-                  <button type="submit" class="adm-btn-primary is-sm">Guardar tarifa</button>
+                  <button type="submit" class="adm-btn-primary is-sm">${htmlEscape(t('admin.set.save_rate'))}</button>
                 </div>
               </form>
-            `).join('') : '<p class="adm-crud-sub">Este espacio se reserva mediante Day Pass y Membresías en la pestaña Planes.</p>'}
-            ${hasHiddenSundayRule ? '<p class="adm-sunday-note">Domingos cerrados en Horarios de atención. Si activas el interruptor de Domingo arriba, podrás editar su tarifa aquí.</p>' : ''}
+            `).join('') : `<p class="adm-crud-sub">${htmlEscape(t('admin.set.plans_only_note'))}</p>`}
+            ${hasHiddenSundayRule ? `<p class="adm-sunday-note">${htmlEscape(t('admin.set.sunday_hidden_note'))}</p>` : ''}
           </div>
         </section>
       `;
@@ -13393,8 +13937,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="adm-section">
         <div class="adm-tab-header">
           <div>
-            <h1 class="adm-tab-title">Horarios y tarifas</h1>
-            <p class="adm-tab-sub">Configura los horarios operativos, reglas globales, tarifas por espacio y días feriados en vivo.</p>
+            <h1 class="adm-tab-title">${htmlEscape(t('admin.set.title'))}</h1>
+            <p class="adm-tab-sub">${htmlEscape(t('admin.set.sub'))}</p>
           </div>
         </div>
 
@@ -13403,80 +13947,80 @@ document.addEventListener('DOMContentLoaded', () => {
           <!-- Izquierda: Horarios de atención -->
           <form class="adm-split-col" onsubmit="window.adminSaveGroupedHours(event)">
             <div class="adm-split-col-body">
-              <h2 class="adm-split-title">Horarios de atención</h2>
+              <h2 class="adm-split-title">${htmlEscape(t('admin.set.hours_title'))}</h2>
               <div class="adm-hours-list">
                 <!-- Lunes a Viernes -->
                 <div class="adm-hour-row ${monHour.abierto ? '' : 'is-closed'}">
                   <div class="adm-hour-left">
-                    ${renderAdminSwitch(monHour.abierto, "window.adminToggleDayGroupOpen('weekdays')", 'Lunes a Viernes activo', false)}
-                    <span class="adm-hour-day">Lunes a Viernes</span>
+                    ${renderAdminSwitch(monHour.abierto, "window.adminToggleDayGroupOpen('weekdays')", `${t('admin.set.weekdays')} ${t('admin.common.active')}`, false)}
+                    <span class="adm-hour-day">${htmlEscape(t('admin.set.weekdays'))}</span>
                   </div>
                   ${monHour.abierto ? `
                     <div class="adm-hour-range">
-                      <input type="text" name="wd_open" value="${formatHHMM(monHour.open)}" aria-label="Hora apertura lunes a viernes" class="adm-time-input" />
-                      <span class="adm-hour-sep">a</span>
-                      <input type="text" name="wd_close" value="${formatHHMM(monHour.close)}" aria-label="Hora cierre lunes a viernes" class="adm-time-input" />
+                      <input type="text" name="wd_open" value="${formatHHMM(monHour.open)}" aria-label="${htmlEscape(t('admin.set.weekdays'))}" class="adm-time-input" />
+                      <span class="adm-hour-sep">${htmlEscape(t('admin.set.to_sep'))}</span>
+                      <input type="text" name="wd_close" value="${formatHHMM(monHour.close)}" aria-label="${htmlEscape(t('admin.set.weekdays'))}" class="adm-time-input" />
                     </div>
-                  ` : '<span class="adm-closed-pill">Cerrado</span>'}
+                  ` : `<span class="adm-closed-pill">${htmlEscape(t('admin.set.closed'))}</span>`}
                 </div>
 
                 <!-- Sábado -->
                 <div class="adm-hour-row ${satHour.abierto ? '' : 'is-closed'}">
                   <div class="adm-hour-left">
-                    ${renderAdminSwitch(satHour.abierto, "window.adminToggleDayGroupOpen('saturday')", 'Sábado activo', false)}
-                    <span class="adm-hour-day">Sábado</span>
+                    ${renderAdminSwitch(satHour.abierto, "window.adminToggleDayGroupOpen('saturday')", `${t('admin.set.saturday')} ${t('admin.common.active')}`, false)}
+                    <span class="adm-hour-day">${htmlEscape(t('admin.set.saturday'))}</span>
                   </div>
                   ${satHour.abierto ? `
                     <div class="adm-hour-range">
-                      <input type="text" name="sat_open" value="${formatHHMM(satHour.open)}" aria-label="Hora apertura sábado" class="adm-time-input" />
-                      <span class="adm-hour-sep">a</span>
-                      <input type="text" name="sat_close" value="${formatHHMM(satHour.close)}" aria-label="Hora cierre sábado" class="adm-time-input" />
+                      <input type="text" name="sat_open" value="${formatHHMM(satHour.open)}" aria-label="${htmlEscape(t('admin.set.saturday'))}" class="adm-time-input" />
+                      <span class="adm-hour-sep">${htmlEscape(t('admin.set.to_sep'))}</span>
+                      <input type="text" name="sat_close" value="${formatHHMM(satHour.close)}" aria-label="${htmlEscape(t('admin.set.saturday'))}" class="adm-time-input" />
                     </div>
-                  ` : '<span class="adm-closed-pill">Cerrado</span>'}
+                  ` : `<span class="adm-closed-pill">${htmlEscape(t('admin.set.closed'))}</span>`}
                 </div>
 
                 <!-- Domingo -->
                 <div class="adm-hour-row ${sunHour.abierto ? '' : 'is-closed'}">
                   <div class="adm-hour-left">
-                    ${renderAdminSwitch(sunHour.abierto, "window.adminToggleDayGroupOpen('sunday')", 'Domingo activo', false)}
-                    <span class="adm-hour-day ${sunHour.abierto ? '' : 'is-muted'}">Domingo</span>
+                    ${renderAdminSwitch(sunHour.abierto, "window.adminToggleDayGroupOpen('sunday')", `${t('admin.set.sunday')} ${t('admin.common.active')}`, false)}
+                    <span class="adm-hour-day ${sunHour.abierto ? '' : 'is-muted'}">${htmlEscape(t('admin.set.sunday'))}</span>
                   </div>
                   ${sunHour.abierto ? `
                     <div class="adm-hour-range">
-                      <input type="text" name="sun_open" value="${formatHHMM(sunHour.open)}" aria-label="Hora apertura domingo" class="adm-time-input" />
-                      <span class="adm-hour-sep">a</span>
-                      <input type="text" name="sun_close" value="${formatHHMM(sunHour.close)}" aria-label="Hora cierre domingo" class="adm-time-input" />
+                      <input type="text" name="sun_open" value="${formatHHMM(sunHour.open)}" aria-label="${htmlEscape(t('admin.set.sunday'))}" class="adm-time-input" />
+                      <span class="adm-hour-sep">${htmlEscape(t('admin.set.to_sep'))}</span>
+                      <input type="text" name="sun_close" value="${formatHHMM(sunHour.close)}" aria-label="${htmlEscape(t('admin.set.sunday'))}" class="adm-time-input" />
                     </div>
-                  ` : '<span class="adm-closed-pill">Cerrado</span>'}
+                  ` : `<span class="adm-closed-pill">${htmlEscape(t('admin.set.closed'))}</span>`}
                 </div>
               </div>
             </div>
             <div class="adm-split-foot">
-              <button type="submit" class="adm-btn-primary">Guardar horarios</button>
+              <button type="submit" class="adm-btn-primary">${htmlEscape(t('admin.set.save_hours'))}</button>
             </div>
           </form>
 
           <!-- Derecha: Reglas globales y planes -->
           <form class="adm-split-col" onsubmit="window.adminSaveGlobalConfig(event)">
             <div class="adm-split-col-body">
-              <h2 class="adm-split-title">Reglas globales y planes</h2>
+              <h2 class="adm-split-title">${htmlEscape(t('admin.set.global_title'))}</h2>
               <div class="adm-rules-list">
                 <div class="adm-rule-row">
-                  <label for="regla-iva">IVA vigente (%)</label>
+                  <label for="regla-iva">${htmlEscape(t('admin.set.vat_label'))}</label>
                   <input id="regla-iva" name="iva_pct" type="number" min="0" max="50" step="1" value="${htmlEscape(ivaPct)}" class="adm-input adm-rule-input is-num" required />
                 </div>
                 <div class="adm-rule-row">
-                  <label for="regla-bloqueo">Bloqueo temporal pre-reserva (horas)</label>
+                  <label for="regla-bloqueo">${htmlEscape(t('admin.set.lock_label'))}</label>
                   <input id="regla-bloqueo" name="lock_hours" type="number" min="1" max="168" step="1" value="${htmlEscape(lockHours)}" class="adm-input adm-rule-input is-num" required />
                 </div>
                 <div class="adm-rule-row">
-                  <label for="regla-tope">Tope reservas individuales Área Social/día</label>
+                  <label for="regla-tope">${htmlEscape(t('admin.set.social_limit_label'))}</label>
                   <input id="regla-tope" name="social_daily_individual_limit" type="number" min="1" max="200" step="1" value="${htmlEscape(socialLimit)}" class="adm-input adm-rule-input is-num" required />
                 </div>
               </div>
             </div>
             <div class="adm-split-foot">
-              <button type="submit" class="adm-btn-primary">Guardar configuración</button>
+              <button type="submit" class="adm-btn-primary">${htmlEscape(t('admin.set.save_config'))}</button>
             </div>
           </form>
         </div>
@@ -13488,10 +14032,10 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="adm-crud-icon accent-salas" aria-hidden="true">🎟️</div>
               <div>
                 <div class="adm-crud-title-row">
-                  <h2>Salas elegibles para Bolsa de Horas</h2>
-                  <span class="adm-cat-pill accent-salas">${eligibleIds.length} activas</span>
+                  <h2>${htmlEscape(t('admin.set.eligible_title'))}</h2>
+                  <span class="adm-cat-pill accent-salas">${htmlEscape(t('admin.set.eligible_count', { count: eligibleIds.length }))}</span>
                 </div>
-                <p class="adm-crud-sub">Por defecto incluye únicamente Sala Beijing y Sala Londres (excluye Tokio, Berlín, Área Social y Metrópolis).</p>
+                <p class="adm-crud-sub">${htmlEscape(t('admin.set.eligible_sub'))}</p>
               </div>
             </div>
           </div>
@@ -13500,17 +14044,17 @@ document.addEventListener('DOMContentLoaded', () => {
               ${spaces.filter(sp => sp.id !== 'espacio-compartido').map(sp => `
                 <label class="adm-check">
                   <input type="checkbox" name="eligible_spaces" value="${htmlEscape(sp.id)}" ${eligibleIds.includes(sp.id) ? 'checked' : ''} />
-                  ${htmlEscape(sp.nombre)}
+                  ${htmlEscape(trSpace(sp))}
                 </label>
               `).join('')}
             </div>
-            <button type="submit" class="adm-btn-primary is-sm">Guardar salas elegibles</button>
+            <button type="submit" class="adm-btn-primary is-sm">${htmlEscape(t('admin.set.save_eligible'))}</button>
           </form>
         </section>
 
         <!-- Tarifas por espacio (colapsables) -->
         <div class="adm-subblock">
-          <h2 class="adm-subblock-title">Tarifas por espacio</h2>
+          <h2 class="adm-subblock-title">${htmlEscape(t('admin.set.rates_title'))}</h2>
           <div class="adm-cards-stack">
             ${rulesHtml}
           </div>
@@ -13523,24 +14067,24 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="adm-crud-icon accent-eventos" aria-hidden="true">📅</div>
               <div>
                 <div class="adm-crud-title-row">
-                  <h2>Días feriados y bloqueos especiales</h2>
-                  <span class="adm-cat-pill accent-eventos">${db.getHolidays().length} registrados</span>
+                  <h2>${htmlEscape(t('admin.set.holidays_title'))}</h2>
+                  <span class="adm-cat-pill accent-eventos">${htmlEscape(t('admin.set.holidays_count', { count: db.getHolidays().length }))}</span>
                 </div>
-                <p class="adm-crud-sub">Los domingos permanecen cerrados por defecto. Agrega o elimina feriados nacionales.</p>
+                <p class="adm-crud-sub">${htmlEscape(t('admin.set.holidays_sub'))}</p>
               </div>
             </div>
           </div>
           <form class="adm-holiday-form" onsubmit="window.adminSaveHoliday(event)">
-            <label class="adm-field"><span>Fecha</span><input class="adm-input" type="date" name="fecha" required /></label>
-            <label class="adm-field"><span>Descripción</span><input class="adm-input" name="descripcion" placeholder="Ej. Feriado nacional" required /></label>
-            <button type="submit" class="adm-btn-primary is-sm">Agregar feriado</button>
+            <label class="adm-field"><span>${htmlEscape(t('admin.set.f_date'))}</span><input class="adm-input" type="date" name="fecha" required /></label>
+            <label class="adm-field"><span>${htmlEscape(t('admin.set.f_desc'))}</span><input class="adm-input" name="descripcion" placeholder="${htmlEscape(t('admin.set.f_desc_ph'))}" required /></label>
+            <button type="submit" class="adm-btn-primary is-sm">${htmlEscape(t('admin.set.add_holiday'))}</button>
           </form>
           ${db.getHolidays().length ? `
             <div class="adm-holidays-chips">
               ${db.getHolidays().map(date => `
                 <span class="adm-holiday-chip">
                   <strong>${htmlEscape(date)}</strong>
-                  <button type="button" aria-label="Eliminar feriado ${htmlEscape(date)}" onclick="window.adminDeleteHoliday('${htmlEscape(date)}')">×</button>
+                  <button type="button" aria-label="${htmlEscape(t('admin.set.del_holiday_aria', { date }))}" onclick="window.adminDeleteHoliday('${htmlEscape(date)}')">×</button>
                 </span>
               `).join('')}
             </div>
@@ -13555,7 +14099,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const limitVal = Number(event.currentTarget.elements.social_daily_individual_limit.value || 20);
     try {
       await db.saveSocialDailyLimitRemote(limitVal);
-      await refreshLiveCatalogAndFrontend(`Tope diario de Área Social actualizado a ${limitVal} reservas.`);
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_social_limit', { limit: limitVal }));
       await renderAdminPanel();
     } catch (error) {
       showAdminToast(translateAuthError(error), true);
@@ -13569,7 +14113,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await db.saveEligibleCreditSpacesRemote(checked);
       db.saveEligibleCreditSpaceIds(checked, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend('Salas elegibles actualizadas en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_eligible_saved'));
       await renderAdminPanel();
     } catch (error) {
       alert(translateAuthError(error));
@@ -13594,7 +14138,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await db.savePricingRuleRemote(rule);
       db.savePricingRule(rule, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend('Tarifa guardada y sincronizada en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_rate_saved'));
       await renderAdminPanel();
     } catch (error) {
       alert(translateAuthError(error));
@@ -13612,13 +14156,13 @@ document.addEventListener('DOMContentLoaded', () => {
       abierto: Boolean(form.elements.abierto.checked)
     };
     if (hour.close <= hour.open) {
-      alert('La hora de cierre debe ser posterior a la hora de apertura.');
+      alert(t('admin.set.err_close_after_open'));
       return;
     }
     try {
       await db.saveBusinessHourRemote(hour);
       db.updateBusinessHour(day, hour, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend('Horario de atención guardado en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_hour_saved'));
       await renderAdminPanel();
     } catch (error) {
       alert(translateAuthError(error));
@@ -13636,7 +14180,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await db.saveHolidayRemote(holiday);
       db.saveHoliday(holiday.fecha, holiday.descripcion, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend('Feriado agregado en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_holiday_added'));
       await renderAdminPanel();
     } catch (error) {
       alert(translateAuthError(error));
@@ -13647,7 +14191,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await db.deleteHolidayRemote(date);
       db.removeHoliday(date, (state.profile && state.profile.email) || 'admin');
-      await refreshLiveCatalogAndFrontend('Feriado eliminado en vivo.');
+      await refreshLiveCatalogAndFrontend(t('admin.set.toast_holiday_deleted'));
       await renderAdminPanel();
     } catch (error) {
       alert(translateAuthError(error));
@@ -13659,9 +14203,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await db.updateReservationStatusRemote(id, status, (state.profile && state.profile.email) || 'admin');
       await renderAdminPanel();
       if (res && res.creditCreated) {
-        showAdminToast(`Membresía ${res.creditCreated.reservation_code} confirmada: se abonaron ${res.creditCreated.hours_total} horas de sala a ${res.creditCreated.client_email}.`, 'success');
+        showAdminToast(t('admin.toast.membership_confirmed', {
+          code: res.creditCreated.reservation_code,
+          hours: res.creditCreated.hours_total,
+          email: res.creditCreated.client_email
+        }), 'success');
       } else {
-        showAdminToast(`Reserva actualizada a estado "${reservationStatusLabel(status)}".`, 'success');
+        showAdminToast(t('admin.toast.status_updated', { status: reservationStatusLabel(status) }), 'success');
       }
     } catch (error) {
       showAdminToast(translateAuthError(error), 'error');
@@ -13703,15 +14251,14 @@ document.addEventListener('DOMContentLoaded', () => {
       created_at: new Date().toISOString()
     };
     if (!inquiry.name || !inquiry.email || !inquiry.message) {
-      document.getElementById('contact-form-status').textContent = 'Completa todos los campos antes de enviar.';
+      document.getElementById('contact-form-status').textContent = t('contact.err_incomplete');
       return;
     }
     const stored = JSON.parse(localStorage.getItem('metrohub_contact_inquiries') || '[]');
     stored.push(inquiry);
     localStorage.setItem('metrohub_contact_inquiries', JSON.stringify(stored));
     document.getElementById('contact-form-status').innerHTML =
-      `Mensaje guardado correctamente para <strong>info@metrohubs.net</strong>.<br>` +
-      `Gracias, ${htmlEscape(inquiry.name)}. Recibimos tu consulta de ${htmlEscape(inquiry.email)}.`;
+      t('contact.saved_html', { name: htmlEscape(inquiry.name), email: htmlEscape(inquiry.email) });
     document.getElementById('copy-contact-email').hidden = false;
     contactForm.reset();
   });
@@ -13720,9 +14267,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (copyContactEmail) copyContactEmail.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText('info@metrohubs.net');
-      document.getElementById('contact-form-status').textContent = 'Correo copiado: info@metrohubs.net';
+      document.getElementById('contact-form-status').textContent = t('contact.copied');
     } catch {
-      document.getElementById('contact-form-status').textContent = 'No se pudo copiar automáticamente. Usa info@metrohubs.net.';
+      document.getElementById('contact-form-status').textContent = t('contact.copy_failed');
     }
   });
 
@@ -13753,6 +14300,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     const route = hashRoutes[hash] || 'home';
+    if ((state.currentView === 'terms' || state.currentView === 'privacy') && route !== 'terms' && route !== 'privacy' && state.legalReturnContext) {
+      returnFromLegalView({ fromPopstate: true });
+      return;
+    }
     if (route === 'space-detail' && !state.spaceDetailType) {
       navigateTo('home', null, false);
       return;
@@ -13809,6 +14360,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderGalleryView();
   observeRevealElements();
   navigateFromHash();
+  state._appInitialized = true;
   initSlidingFilterBars(document, true);
 
   (async function restoreSessionAndRoute() {
