@@ -11068,3 +11068,140 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
     border-bottom: none;
   }
 }
+
+/* ==========================================================================
+   MICRO-ANIMACIONES DE FILTROS (SLIDING INDICATOR + MICRO-STAGGER)
+   Solo propiedades GPU (transform / opacity / width), sin layout thrashing
+   ========================================================================== */
+.mh-has-indicator {
+  position: relative;
+}
+
+.mh-filter-indicator {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, width;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.mh-filter-indicator.is-no-transition {
+  transition: none !important;
+}
+
+/* Variante subrayada editorial (Salas, Planes, Oficinas Privadas, Galería, Mis Reservas) */
+.mh-has-indicator.mh-indicator-underline .mh-filter-indicator {
+  bottom: 0;
+  height: 2.5px;
+  background: #E8861A;
+  border-radius: 99px;
+  z-index: 2;
+}
+
+/* Desactivar subrayado ::after estático cuando el indicador deslizante está activo */
+.editorial-underline-tabs.mh-has-indicator .editorial-tab-btn::after,
+.plan-profile-tabs.mh-has-indicator .segmented-btn.editorial-tab-btn::after,
+#gallery-filter-bar.mh-has-indicator .gx-tab::after,
+.office-catalog-tabs.mh-has-indicator .office-catalog-tab::after {
+  display: none !important;
+}
+
+/* Variante cápsula / pastilla (botones segmentados) */
+.mh-has-indicator.mh-indicator-pill .mh-filter-indicator {
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: #E8861A;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.mh-has-indicator.mh-indicator-pill > button,
+.mh-has-indicator.mh-indicator-pill > [role="tab"] {
+  position: relative;
+  z-index: 1;
+  transition: color 0.22s ease, transform 0.12s ease;
+}
+
+/* Preservar color y sombra exactos de la cápsula en Área Social */
+.space-segmented-toggle.mh-has-indicator .mh-filter-indicator {
+  background-color: var(--color-espresso, #1C1917);
+  box-shadow: 0 4px 12px rgba(28, 25, 23, 0.14);
+}
+
+.space-segmented-toggle.mh-has-indicator .space-segmented-btn,
+.space-segmented-toggle.mh-has-indicator .space-segmented-btn.active {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+@media (max-width: 767px) {
+  .space-segmented-toggle.mh-has-indicator .mh-filter-indicator {
+    border-radius: 12px;
+  }
+}
+
+/* Micro-pulso táctil y transición suave de texto en todos los botones de filtro */
+.mh-has-indicator > button,
+.mh-has-indicator > [role="tab"] {
+  transition: color 0.22s ease, transform 0.12s ease;
+}
+
+.mh-has-indicator > button:active,
+.mh-has-indicator > [role="tab"]:active {
+  transform: scale(0.97);
+}
+
+/* Entrada escalonada sutil (Micro-Stagger) para tarjetas y paneles filtrados */
+@keyframes mhFilterCardIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.mh-filter-enter {
+  animation: mhFilterCardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--mh-stagger, 0ms);
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-filter-indicator {
+    transition: opacity 0.12s ease !important;
+  }
+
+  .mh-has-indicator > button:active,
+  .mh-has-indicator > [role="tab"]:active {
+    transform: none !important;
+  }
+
+  @keyframes mhFilterCardInReduced {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  .mh-filter-enter {
+    animation-name: mhFilterCardInReduced;
+    animation-duration: 0.12s;
+    animation-timing-function: ease;
+    animation-delay: 0ms !important;
+    will-change: opacity;
+  }
+}

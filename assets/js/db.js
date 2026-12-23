@@ -1396,6 +1396,14 @@
       return this.adminGetReservations();
     }
 
+    invalidateAvailabilityCache() {
+      this.remoteOccupancy = {};
+      this.remoteUnitOccupancy = {};
+      this.remoteUnitRanges = {};
+      this.remoteDeskAvailability = {};
+      this.remoteSocialCalendar = {};
+    }
+
     async adminConfirmReservation(reservationId, adminNote = null) {
       const client = this.requireSupabase();
       const { data, error } = await client.rpc('confirm_reservation_and_credit_hours', {
@@ -1403,8 +1411,7 @@
         p_admin_note: adminNote || null
       });
       if (error) throw new Error(this.translateError(error));
-      this.remoteOccupancy = {};
-      this.remoteUnitOccupancy = {};
+      this.invalidateAvailabilityCache();
       return {
         reservation: data && data.reservation ? this.normalizeReservation(data.reservation) : null,
         wallet: data && data.wallet ? data.wallet : null,
@@ -1425,8 +1432,7 @@
         .select('*')
         .single();
       if (error) throw new Error(this.translateError(error));
-      this.remoteOccupancy = {};
-      this.remoteUnitOccupancy = {};
+      this.invalidateAvailabilityCache();
       return { reservation: this.normalizeReservation(data) };
     }
 

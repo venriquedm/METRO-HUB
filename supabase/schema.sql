@@ -1367,3 +1367,53 @@ INSERT INTO public.settings (clave, valor, descripcion, social_daily_individual_
 ('contact', '{"direccion": "Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela", "telefono_fijo": "+58 212 994 4327", "telefono_movil": "+58 424 283 8757", "whatsapp": "584242838757", "instagram": "@metrohub.ccs", "email": "info@metrohubs.net", "nota_iva": "*Nuestros precios no incluyen IVA (16%)*"}'::jsonb, 'Datos oficiales de ubicación, contacto y redes sociales de METRO-HUB', 20),
 ('ambiente_gallery', '{"categoria": "ambiente", "titulo": "Recepción y Áreas de Bienvenida", "fotos": ["assets/img/espacios/lobbys-y-recepcion/img-4226.jpg", "assets/img/espacios/lobbys-y-recepcion/img-4245.jpg", "assets/img/espacios/lobbys-y-recepcion/img-4237.jpg", "assets/img/espacios/lobbys-y-recepcion/img-4238.jpg", "assets/img/espacios/lobbys-y-recepcion/f4655ee8-ebc2-4687-be1e-8270c552c59c.jpg"]}'::jsonb, 'Fotografías de áreas comunes (Recepción, Lobbies de espera y Cafetería/Hidratación)', 20)
 ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, descripcion = EXCLUDED.descripcion, social_daily_individual_limit = EXCLUDED.social_daily_individual_limit, updated_at = now();
+
+-- ==============================================================================
+-- 14. REGLAS DE ESTADOS TERMINALES EN RESERVAS Y DESACTIVACIÓN DE BOLSA DE HORAS
+-- ==============================================================================
+ALTER TABLE public.hour_wallets
+    DROP CONSTRAINT IF EXISTS hour_wallets_status_check;
+
+ALTER TABLE public.hour_wallets
+    ADD CONSTRAINT hour_wallets_status_check
+    CHECK (status IN ('activa', 'agotada', 'vencida', 'cancelada'));
+
+CREATE OR REPLACE FUNCTION public.enforce_reservation_status_rules()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF OLD.status IS NOT DISTINCT FROM NEW.status THEN
+        RETURN NEW;
+    END IF;
+
+    IF OLD.status IN ('rechazada', 'cancelada') THEN
+        RAISE EXCEPTION 'La reserva ya se encuentra en estado definitivo (%) y no puede volver a confirmarse ni reactivarse.', OLD.status;
+    END IF;
+
+    IF OLD.status = 'confirmada' AND NEW.status <> 'cancelada' THEN
+        RAISE EXCEPTION 'Una reserva confirmada solo puede pasar a estado cancelada.';
+    END IF;
+
+    IF OLD.status = 'pendiente' AND NEW.status NOT IN ('confirmada', 'rechazada', 'cancelada') THEN
+        RAISE EXCEPTION 'Transición de estado no permitida (% -> %).', OLD.status, NEW.status;
+    END IF;
+
+    IF NEW.status = 'cancelada' THEN
+        UPDATE public.hour_wallets
+           SET status = 'cancelada'
+         WHERE reservation_id = NEW.id
+           AND status = 'activa';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_reservation_status_rules ON public.reservations;
+CREATE TRIGGER trg_enforce_reservation_status_rules
+BEFORE UPDATE OF status ON public.reservations
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_reservation_status_rules();

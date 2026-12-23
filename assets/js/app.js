@@ -81,9 +81,19 @@ document.addEventListener('DOMContentLoaded', () => {
       monthlyRangeStartMonth: getCaracasDate().slice(0, 7),
       monthlyRangeEndMonth: getCaracasDate().slice(0, 7),
       monthlyStartDay: Number(getInitialDate().slice(-2)),
+      lockedStartDate: null,
+      hasUserPickedStart: false,
+      monthlySelectionCleared: false,
+      insufficientGapMonthKey: null,
+      occupiedClickMonthKey: null,
+      extensionRejectNotice: null,
+      monthlyCalendarYearManual: false,
+      monthlyCalendarYear: Number(getCaracasDate().slice(0, 4)),
+      deskFetchRequestId: 0,
       dayPassDates: [],
       dayPassCalendarMonth: getCaracasDate().slice(0, 7),
       dayPassComparisonDismissed: false,
+      dismissedDayPassSuggestionTier: null,
       flexExtraDayPassEnabled: false,
       flexExtraDayPassDates: [],
       flexExtraCalendarMonth: addMonthsToMonthKey(getCaracasDate().slice(0, 7), 1),
@@ -223,8 +233,28 @@ document.addEventListener('DOMContentLoaded', () => {
     return options;
   }
 
+  function computeMonthlyEffectiveEndDate(startDateStr, durationMonths = 1) {
+    if (!startDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(startDateStr)) return startDateStr || null;
+    const months = Math.max(Number(durationMonths) || 1, 1);
+    const day = Number(startDateStr.slice(8, 10)) || 1;
+    if (day === 1) {
+      const endMonthKey = addMonthsToMonthKey(startDateStr.slice(0, 7), months - 1);
+      return getMonthDateBounds(endMonthKey).lastDay;
+    }
+    return db.computeMonthlyEndDate(startDateStr, months);
+  }
+
   function updateMonthlySelectedDate() {
     const monthKey = state.booking.monthlyRangeStartMonth;
+    if (!monthKey || Number(state.booking.durationMonths) === 0) {
+      state.booking.selectedDate = null;
+      return;
+    }
+    if (state.booking.lockedStartDate && state.booking.lockedStartDate.slice(0, 7) === monthKey) {
+      state.booking.monthlyStartDay = Number(state.booking.lockedStartDate.slice(8, 10)) || 1;
+      state.booking.selectedDate = state.booking.lockedStartDate;
+      return;
+    }
     const availableDays = getMonthlyStartDayOptions(monthKey);
     const preferredDay = state.booking.monthlyStartDay;
     const day = availableDays.includes(preferredDay) ? preferredDay : (availableDays[0] || 1);
@@ -234,16 +264,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function initializeMonthlyRange(reset = false) {
     const currentMonth = monthKeyFromDate(getCaracasDate());
-    if (reset || !state.booking.monthlyRangeStartMonth || !state.booking.monthlyRangeEndMonth) {
+    if (reset) {
       state.booking.monthlyRangeStartMonth = currentMonth;
       state.booking.monthlyRangeEndMonth = currentMonth;
       state.booking.monthlyStartDay = Number(getInitialDate().slice(-2));
+      state.booking.lockedStartDate = null;
+      state.booking.hasUserPickedStart = false;
+      state.booking.monthlySelectionCleared = false;
+      state.booking.insufficientGapMonthKey = null;
+      state.booking.occupiedClickMonthKey = null;
+      state.booking.extensionRejectNotice = null;
+      state.booking.monthlyCalendarYearManual = false;
+      state.booking.monthlyCalendarYear = Number(currentMonth.slice(0, 4));
+      state.booking.durationMonths = 1;
+      updateMonthlySelectedDate();
+      return;
     }
-    updateMonthlySelectedDate();
+    if (state.booking.monthlySelectionCleared || !state.booking.monthlyRangeStartMonth || Number(state.booking.durationMonths) === 0) {
+      if (!state.booking.monthlyCalendarYear) {
+        state.booking.monthlyCalendarYear = Number(currentMonth.slice(0, 4));
+      }
+      state.booking.monthlyRangeStartMonth = null;
+      state.booking.monthlyRangeEndMonth = null;
+      state.booking.durationMonths = 0;
+      state.booking.selectedDate = null;
+      return;
+    }
+    if (!state.booking.monthlyRangeEndMonth) {
+      state.booking.monthlyRangeEndMonth = state.booking.monthlyRangeStartMonth;
+    }
+    if (!state.booking.monthlyCalendarYear) {
+      state.booking.monthlyCalendarYear = Number(state.booking.monthlyRangeStartMonth.slice(0, 4));
+    }
     state.booking.durationMonths = monthDistance(
       state.booking.monthlyRangeStartMonth,
       state.booking.monthlyRangeEndMonth
     ) + 1;
+    updateMonthlySelectedDate();
   }
 
   function getNextOpenDate(dateKey) {
@@ -359,6 +416,10 @@ document.addEventListener('DOMContentLoaded', () => {
       link.classList.toggle('active', !hasSection && target === route);
     });
     closeMobileDrawer();
+    initSlidingFilterBars(document, true);
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => initSlidingFilterBars(document, true));
+    }
   }
 
   window.navigateTo = navigateTo;
@@ -841,9 +902,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('.segmented-btn[data-plan-type]').forEach(button => {
     button.addEventListener('click', () => {
-      state.homePlanFilter = button.dataset.planType;
-      setPlansFilterButtons(button.dataset.planType);
-      renderPlansCatalog(button.dataset.planType);
+      const nextFilter = button.dataset.planType;
+      const changed = nextFilter !== state.homePlanFilter;
+      state.homePlanFilter = nextFilter;
+      setPlansFilterButtons(nextFilter, true);
+      renderPlansCatalog(nextFilter, changed);
     });
   });
 
@@ -968,12 +1031,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function setPlansFilterButtons(filter) {
+  function setPlansFilterButtons(filter, interactive = false) {
+    let activeBtn = null;
     document.querySelectorAll('.segmented-btn[data-plan-type]').forEach(button => {
       const active = button.dataset.planType === filter;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
+      if (active) activeBtn = button;
     });
+    const tabsBar = document.querySelector('#section-plans .plan-profile-tabs');
+    if (tabsBar && activeBtn) {
+      syncFilterIndicator(tabsBar, activeBtn, !interactive);
+    }
   }
 
   const AREA_SOCIAL_PLAN_IDS = ['daypass', 'freelancer-flex', 'freelancer-pro'];
@@ -1287,6 +1356,184 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function isReducedMotionPreferred() {
     return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  // --- SISTEMA DE INDICADOR DESLIZANTE Y MICRO-STAGGER PARA FILTROS ---
+  const SLIDING_FILTER_BARS = [
+    { selector: '#editorial-rooms-filter', itemSelector: '.editorial-tab-btn', variant: 'underline' },
+    { selector: '#section-plans .plan-profile-tabs', itemSelector: '.segmented-btn', variant: 'underline' },
+    { selector: '#gallery-filter-bar', itemSelector: '.gx-tab', variant: 'underline' },
+    { selector: '.office-catalog-tabs', itemSelector: '.office-catalog-tab', variant: 'underline' },
+    { selector: '.space-segmented-toggle', itemSelector: '.space-segmented-btn', variant: 'pill' },
+    { selector: '#reservations-filter-tabs', itemSelector: '.res-filter-tab', variant: 'underline' }
+  ];
+
+  function ensureFilterIndicator(containerEl, variant = 'underline') {
+    if (!containerEl) return null;
+    const safeVariant = variant === 'pill' ? 'pill' : 'underline';
+    containerEl.classList.add('mh-has-indicator', `mh-indicator-${safeVariant}`);
+    if (containerEl.dataset) containerEl.dataset.mhIndicatorVariant = safeVariant;
+
+    let indicator = null;
+    for (let i = 0; i < containerEl.children.length; i++) {
+      if (containerEl.children[i].classList && containerEl.children[i].classList.contains('mh-filter-indicator')) {
+        indicator = containerEl.children[i];
+        break;
+      }
+    }
+    if (!indicator) {
+      indicator = document.createElement('span');
+      indicator.className = 'mh-filter-indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+      if (safeVariant === 'pill' && containerEl.firstChild) {
+        containerEl.insertBefore(indicator, containerEl.firstChild);
+      } else {
+        containerEl.appendChild(indicator);
+      }
+    }
+    return indicator;
+  }
+
+  function syncFilterIndicator(containerEl, activeBtn, immediate = false) {
+    if (!containerEl || !activeBtn) return;
+    const variant = (containerEl.dataset && containerEl.dataset.mhIndicatorVariant)
+      || (containerEl.classList.contains('mh-indicator-pill') || containerEl.classList.contains('space-segmented-toggle') ? 'pill' : 'underline');
+    const indicator = ensureFilterIndicator(containerEl, variant);
+    if (!indicator) return;
+
+    const width = activeBtn.offsetWidth;
+    const height = activeBtn.offsetHeight;
+    if (!width) {
+      indicator.style.opacity = '0';
+      return;
+    }
+
+    const isDirectParent = activeBtn.offsetParent === containerEl;
+    const containerRect = isDirectParent ? null : containerEl.getBoundingClientRect();
+    const btnRect = isDirectParent ? null : activeBtn.getBoundingClientRect();
+    const left = isDirectParent
+      ? activeBtn.offsetLeft
+      : (btnRect.left - containerRect.left + containerEl.scrollLeft);
+    const top = isDirectParent
+      ? activeBtn.offsetTop
+      : (btnRect.top - containerRect.top + containerEl.scrollTop);
+
+    const reducedMotion = isReducedMotionPreferred();
+    const skipTransition = Boolean(immediate || reducedMotion);
+
+    const applyGeometry = () => {
+      if (variant === 'pill') {
+        indicator.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        indicator.style.width = `${width}px`;
+        indicator.style.height = `${height}px`;
+      } else {
+        indicator.style.transform = `translate3d(${left}px, 0, 0)`;
+        indicator.style.width = `${width}px`;
+      }
+      indicator.style.opacity = '1';
+    };
+
+    if (skipTransition) {
+      indicator.classList.add('is-no-transition');
+      applyGeometry();
+      void indicator.offsetWidth;
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => indicator.classList.remove('is-no-transition'));
+      } else {
+        indicator.classList.remove('is-no-transition');
+      }
+    } else {
+      indicator.classList.remove('is-no-transition');
+      applyGeometry();
+    }
+
+    if (!immediate && containerEl.scrollWidth > containerEl.clientWidth + 2 && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        inline: 'center',
+        block: 'nearest'
+      });
+    }
+  }
+
+  function initSlidingFilterBars(root = document, immediate = true) {
+    const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+    SLIDING_FILTER_BARS.forEach(cfg => {
+      const bars = [];
+      if (scope !== document && typeof scope.matches === 'function' && scope.matches(cfg.selector)) {
+        bars.push(scope);
+      }
+      scope.querySelectorAll(cfg.selector).forEach(el => {
+        if (!bars.includes(el)) bars.push(el);
+      });
+      bars.forEach(bar => {
+        ensureFilterIndicator(bar, cfg.variant);
+        const activeBtn = bar.querySelector(`${cfg.itemSelector}.active`)
+          || bar.querySelector(`${cfg.itemSelector}[aria-selected="true"]`)
+          || bar.querySelector(cfg.itemSelector);
+        if (activeBtn) {
+          syncFilterIndicator(bar, activeBtn, immediate);
+        }
+      });
+    });
+  }
+
+  function applyFilterStagger(containerOrList, selector = null, opts = {}) {
+    if (!containerOrList) return;
+    const stepMs = Number.isFinite(opts.stepMs) ? opts.stepMs : 42;
+    const maxSteps = Number.isFinite(opts.maxSteps) ? opts.maxSteps : 7;
+    const reducedMotion = isReducedMotionPreferred();
+
+    const rawNodes = selector && typeof containerOrList.querySelectorAll === 'function'
+      ? Array.from(containerOrList.querySelectorAll(selector))
+      : Array.from(containerOrList);
+    const items = rawNodes.filter(el => el && !el.hidden);
+    if (!items.length) return;
+
+    items.forEach(el => {
+      if (el._mhEnterTimer) {
+        clearTimeout(el._mhEnterTimer);
+        el._mhEnterTimer = null;
+      }
+      if (el._mhEnterOnEnd) {
+        el.removeEventListener('animationend', el._mhEnterOnEnd);
+        el._mhEnterOnEnd = null;
+      }
+      el.classList.remove('mh-filter-enter');
+      el.style.removeProperty('--mh-stagger');
+    });
+
+    // Un solo reflow para todo el lote si se reutilizan nodos existentes (sin layout thrashing)
+    if (opts.retrigger) {
+      void items[0].offsetWidth;
+    }
+
+    items.forEach((el, idx) => {
+      const delay = reducedMotion ? 0 : Math.min(idx, maxSteps) * stepMs;
+      el.style.setProperty('--mh-stagger', `${delay}ms`);
+      el.classList.add('mh-filter-enter');
+
+      const cleanup = () => {
+        if (el._mhEnterTimer) {
+          clearTimeout(el._mhEnterTimer);
+          el._mhEnterTimer = null;
+        }
+        if (el._mhEnterOnEnd) {
+          el.removeEventListener('animationend', el._mhEnterOnEnd);
+          el._mhEnterOnEnd = null;
+        }
+        el.classList.remove('mh-filter-enter');
+        el.style.removeProperty('--mh-stagger');
+      };
+
+      const onEnd = (ev) => {
+        if (ev && ev.target !== el) return;
+        cleanup();
+      };
+      el._mhEnterOnEnd = onEnd;
+      el.addEventListener('animationend', onEnd);
+      el._mhEnterTimer = setTimeout(cleanup, (reducedMotion ? 160 : 380) + delay);
+    });
   }
 
   function nextFrame(cb) {
@@ -1633,14 +1880,22 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.setEditorialRoomsFilter = function(filter) {
-    state.editorialRoomsFilter = ['all', 'salas', 'eventos'].includes(filter) ? filter : 'all';
+    const nextFilter = ['all', 'salas', 'eventos'].includes(filter) ? filter : 'all';
+    const changed = nextFilter !== state.editorialRoomsFilter;
+    state.editorialRoomsFilter = nextFilter;
     state.editorialCarousel.pageIndex = 0;
+    let activeBtn = null;
     document.querySelectorAll('[data-editorial-filter]').forEach(btn => {
       const active = btn.dataset.editorialFilter === state.editorialRoomsFilter;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
+      if (active) activeBtn = btn;
     });
-    renderEditorialRoomsShowcase(state.editorialRoomsFilter, false);
+    const filterBar = document.getElementById('editorial-rooms-filter');
+    if (filterBar && activeBtn) {
+      syncFilterIndicator(filterBar, activeBtn, false);
+    }
+    renderEditorialRoomsShowcase(state.editorialRoomsFilter, changed);
   };
 
   window.stepEditorialCarousel = function(delta) {
@@ -1690,7 +1945,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderLightboxModal();
   };
 
-  function renderEditorialRoomsShowcase(filter = state.editorialRoomsFilter || 'all') {
+  function renderEditorialRoomsShowcase(filter = state.editorialRoomsFilter || 'all', animate = false) {
     const container = document.getElementById('editorial-rooms-grid');
     if (!container) return;
 
@@ -1756,6 +2011,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('');
 
     observeRevealElements();
+    if (animate) {
+      applyFilterStagger(container, '.editorial-room-piece');
+    } else {
+      const filterBar = document.getElementById('editorial-rooms-filter');
+      if (filterBar) initSlidingFilterBars(filterBar, true);
+    }
   }
 
   function renderSpacesCatalog(filter = state.homeSpaceFilter || 'all') {
@@ -2506,7 +2767,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="gx-span-5 gx-h-med gx-editorial-note-card">
           <span class="gx-bento-kicker">Atmósfera METRO-HUB</span>
           <p class="gx-editorial-note-quote">
-            Luz natural, aroma a café recién molido y mesas pensadas para conversar o avanzar sin prisa.
+            Recepción, estación de café e hidratación ilimitada y espacios pensados para recibir invitados o hacer una pausa en tu jornada.
           </p>
           <button type="button" class="editorial-inline-link" onclick="window.navigateTo('home', 'section-spaces')">
             <span>Explorar áreas</span>
@@ -2556,25 +2817,40 @@ document.addEventListener('DOMContentLoaded', () => {
     return header ? header.offsetHeight : 76;
   }
 
-  function gxApplyGalleryFilter(key, shouldScroll = false) {
+  function gxApplyGalleryFilter(key, shouldScroll = false, animate = false) {
     const safeKey = ['all', 'bienvenida', 'trabajo', 'oficinas', 'salas'].includes(key) ? key : 'all';
+    const prevKey = state.galleryFilter;
+    const changed = safeKey !== prevKey;
     state.galleryFilter = safeKey;
 
+    const bar = document.getElementById('gallery-filter-bar');
+    let activeBtn = null;
     document.querySelectorAll('#gallery-filter-bar .gx-tab').forEach(btn => {
       const on = btn.dataset.key === safeKey;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
-      if (on && btn.parentElement && btn.parentElement.scrollWidth > btn.parentElement.clientWidth) {
-        const bar = btn.parentElement;
-        bar.scrollTo({ left: btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2, behavior: 'smooth' });
-      }
+      if (on) activeBtn = btn;
     });
+    if (bar && activeBtn) {
+      syncFilterIndicator(bar, activeBtn, !animate);
+    }
 
     document.querySelectorAll('#gallery-showcase-grid .gx-chapter-section').forEach(sec => {
       const ch = sec.dataset.chapter;
       const visible = safeKey === 'all' || ch === safeKey;
       sec.hidden = !visible;
     });
+
+    if (animate && changed) {
+      const grid = document.getElementById('gallery-showcase-grid');
+      if (grid) {
+        applyFilterStagger(
+          grid,
+          '.gx-chapter-section:not([hidden]) .gx-bento-head, .gx-chapter-section:not([hidden]) .gx-bento-tile, .gx-chapter-section:not([hidden]) .gx-editorial-note-card',
+          { stepMs: 36, maxSteps: 6, retrigger: true }
+        );
+      }
+    }
 
     if (shouldScroll) {
       const sticky = document.getElementById('gallery-sticky-nav');
@@ -2589,7 +2865,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function gxScrollToChapter(key, behavior = 'smooth') {
-    gxApplyGalleryFilter(key || 'all', behavior === 'smooth');
+    gxApplyGalleryFilter(key || 'all', behavior === 'smooth', behavior === 'smooth');
   }
 
   // ---------- Render principal de Galería (Stitch V1 Bento Editorial) ----------
@@ -2668,11 +2944,11 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </section>`;
 
-    gxApplyGalleryFilter(state.galleryFilter, false);
+    gxApplyGalleryFilter(state.galleryFilter, false, false);
   }
 
   window.setGalleryFilter = function(catKey) {
-    gxApplyGalleryFilter(catKey, true);
+    gxApplyGalleryFilter(catKey, true, true);
   };
   window.gxScrollToChapter = gxScrollToChapter;
 
@@ -3134,9 +3410,101 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
   }
 
+  function renderAreaSocialModePanelHtml(space, activeTab) {
+    const safeSpace = space || db.getSpace('area-social') || {};
+    const plans = db.getPlans(true).filter(p => AREA_SOCIAL_PLAN_IDS.includes(p.id));
+    const maxCap = safeSpace.capacidad_max || safeSpace.cap_maxima || 25;
+    const eventRules = db.getPricingRules().filter(r => r.space_id === 'area-social' && r.activo !== false);
+    const evWeekday = eventRules.find(r => r.tipo_dia === 'lun_vie') || { tarifa_1h: 55, horas_umbral: 3, tarifa_desde_umbral: 40 };
+    const evSaturday = eventRules.find(r => r.tipo_dia === 'sabado') || { tarifa_1h: 65, horas_umbral: 3, tarifa_desde_umbral: 55 };
+
+    if (activeTab === 'coworking') {
+      return `
+        <div class="space-plan-cards-3">
+          ${plans.map(plan => {
+            const listItems = (plan.beneficios || plan.benefits || []).length
+              ? (plan.beneficios || plan.benefits)
+              : [plan.frecuencia, plan.espacio, plan.horas_sala].filter(Boolean);
+            const isChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === plan.id);
+            return `
+              <article class="space-plan-card" role="link" tabindex="0"
+                onclick="window.startBookingPlan('${htmlEscape(plan.id)}', 'area-social')"
+                onkeydown="window.handleCatalogCardKeydown(event)">
+                <div class="space-plan-card-top">
+                  <div class="space-plan-card-badges">
+                    <span class="space-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
+                    ${isChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                  </div>
+                  <h3 class="space-plan-card-name">${htmlEscape(plan.nombre)}</h3>
+                  <p class="space-plan-card-price">
+                    <strong>$${Number(plan.precio || 0).toFixed(0)}</strong>
+                    <span>/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'} + IVA</span>
+                  </p>
+                  <ul class="space-plan-card-list">
+                    ${listItems.map(item => `<li>${getIcon('check', 15)}<span>${htmlEscape(item)}</span></li>`).join('')}
+                  </ul>
+                </div>
+                <div class="space-plan-card-footer">
+                  <span class="space-plan-card-cta">${isChosen ? 'Consultar disponibilidad' : 'Elegir modalidad'} <span aria-hidden="true">→</span></span>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-events-card">
+        <div class="space-events-card-head">
+          <span class="space-showcase-eyebrow">ALQUILER COMPLETO PARA EVENTOS</span>
+          <h3>Reserva el Área Social por horas (hasta ${htmlEscape(maxCap)} personas)</h3>
+          <p>Ideal para talleres, networking, lanzamientos íntimos, conversatorios y encuentros corporativos. Incluye mobiliario completo (${htmlEscape(safeSpace.capacidad_mesa || '~10 mesas')}, ${htmlEscape(safeSpace.capacidad_sillas || '28 sillas y 6 muebles')}), Wi-Fi de alta velocidad e hidratación.</p>
+        </div>
+        <div class="space-events-rates">
+          <div class="space-events-rate-box">
+            <span class="space-events-rate-day">Lunes a Viernes</span>
+            <strong class="space-events-rate-price">$${Number(evWeekday.tarifa_1h || 55).toFixed(0)} / hora (1h)</strong>
+            <small>Desde ${evWeekday.horas_umbral || 3}h: $${Number(evWeekday.tarifa_desde_umbral || 40).toFixed(0)}/h + IVA · Sin tarifa plana</small>
+          </div>
+          <div class="space-events-rate-box">
+            <span class="space-events-rate-day">Sábados</span>
+            <strong class="space-events-rate-price">$${Number(evSaturday.tarifa_1h || 65).toFixed(0)} / hora (1h)</strong>
+            <small>Desde ${evSaturday.horas_umbral || 3}h: $${Number(evSaturday.tarifa_desde_umbral || 55).toFixed(0)}/h + IVA · Domingos cerrado</small>
+          </div>
+        </div>
+        <p class="space-events-wallet-note">${htmlEscape(HOUR_WALLET_NOTE)}</p>
+        <div class="space-events-actions">
+          <button type="button" class="btn-hero-pill" onclick="window.startBookingAreaSocialEvent()">
+            Reservar Área Social para evento →
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   window.setAreaSocialTab = function(tab) {
-    state.booking.areaSocialTab = tab === 'events' ? 'events' : 'coworking';
+    const prevTab = state.booking.areaSocialTab === 'events' ? 'events' : 'coworking';
+    const nextTab = tab === 'events' ? 'events' : 'coworking';
+    state.booking.areaSocialTab = nextTab;
     if (state.currentView === 'space-detail' && state.selectedDetailSpaceId === 'area-social') {
+      const toggleEl = document.querySelector('#view-space-detail .space-segmented-toggle');
+      const panelEl = document.getElementById('area-social-mode-panel');
+      if (toggleEl && panelEl) {
+        let activeBtn = null;
+        toggleEl.querySelectorAll('.space-segmented-btn').forEach(btn => {
+          const on = btn.dataset.areaSocialTab === nextTab;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', String(on));
+          if (on) activeBtn = btn;
+        });
+        if (activeBtn) syncFilterIndicator(toggleEl, activeBtn, false);
+        if (nextTab !== prevTab) {
+          panelEl.innerHTML = renderAreaSocialModePanelHtml(db.getSpace('area-social'), nextTab);
+          applyFilterStagger(panelEl, '.space-plan-card, .space-events-card');
+        }
+        return;
+      }
       const prevPhotoIdx = state._activeDetailPhotoIndex || 0;
       renderSpaceDetailView();
       if (prevPhotoIdx > 0) {
@@ -3328,76 +3696,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
           <div class="space-segmented-toggle" role="tablist" aria-label="Concepto de uso de Área Social">
             <button type="button" role="tab" aria-selected="${activeTab === 'coworking'}"
+              data-area-social-tab="coworking"
               class="space-segmented-btn ${activeTab === 'coworking' ? 'active' : ''}"
               onclick="window.setAreaSocialTab('coworking')">
               Trabajo Individual (Coworking)
             </button>
             <button type="button" role="tab" aria-selected="${activeTab === 'events'}"
+              data-area-social-tab="events"
               class="space-segmented-btn ${activeTab === 'events' ? 'active' : ''}"
               onclick="window.setAreaSocialTab('events')">
               Eventos Privados (Por horas)
             </button>
           </div>
 
-          ${activeTab === 'coworking' ? `
-            <div class="space-plan-cards-3">
-              ${plans.map(plan => {
-                const listItems = (plan.beneficios || plan.benefits || []).length
-                  ? (plan.beneficios || plan.benefits)
-                  : [plan.frecuencia, plan.espacio, plan.horas_sala].filter(Boolean);
-                const isChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === plan.id);
-                return `
-                  <article class="space-plan-card" role="link" tabindex="0"
-                    onclick="window.startBookingPlan('${htmlEscape(plan.id)}', 'area-social')"
-                    onkeydown="window.handleCatalogCardKeydown(event)">
-                    <div class="space-plan-card-top">
-                      <div class="space-plan-card-badges">
-                        <span class="space-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
-                        ${isChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
-                      </div>
-                      <h3 class="space-plan-card-name">${htmlEscape(plan.nombre)}</h3>
-                      <p class="space-plan-card-price">
-                        <strong>$${Number(plan.precio || 0).toFixed(0)}</strong>
-                        <span>/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'} + IVA</span>
-                      </p>
-                      <ul class="space-plan-card-list">
-                        ${listItems.map(item => `<li>${getIcon('check', 15)}<span>${htmlEscape(item)}</span></li>`).join('')}
-                      </ul>
-                    </div>
-                    <div class="space-plan-card-footer">
-                      <span class="space-plan-card-cta">${isChosen ? 'Consultar disponibilidad' : 'Elegir modalidad'} <span aria-hidden="true">→</span></span>
-                    </div>
-                  </article>
-                `;
-              }).join('')}
-            </div>
-          ` : `
-            <div class="space-events-card">
-              <div class="space-events-card-head">
-                <span class="space-showcase-eyebrow">ALQUILER COMPLETO PARA EVENTOS</span>
-                <h3>Reserva el Área Social por horas (hasta ${htmlEscape(maxCap)} personas)</h3>
-                <p>Ideal para talleres, networking, lanzamientos íntimos, conversatorios y encuentros corporativos. Incluye mobiliario completo (${htmlEscape(space.capacidad_mesa || '~10 mesas')}, ${htmlEscape(space.capacidad_sillas || '28 sillas y 6 muebles')}), Wi-Fi de alta velocidad e hidratación.</p>
-              </div>
-              <div class="space-events-rates">
-                <div class="space-events-rate-box">
-                  <span class="space-events-rate-day">Lunes a Viernes</span>
-                  <strong class="space-events-rate-price">$${Number(evWeekday.tarifa_1h || 55).toFixed(0)} / hora (1h)</strong>
-                  <small>Desde ${evWeekday.horas_umbral || 3}h: $${Number(evWeekday.tarifa_desde_umbral || 40).toFixed(0)}/h + IVA · Sin tarifa plana</small>
-                </div>
-                <div class="space-events-rate-box">
-                  <span class="space-events-rate-day">Sábados</span>
-                  <strong class="space-events-rate-price">$${Number(evSaturday.tarifa_1h || 65).toFixed(0)} / hora (1h)</strong>
-                  <small>Desde ${evSaturday.horas_umbral || 3}h: $${Number(evSaturday.tarifa_desde_umbral || 55).toFixed(0)}/h + IVA · Domingos cerrado</small>
-                </div>
-              </div>
-              <p class="space-events-wallet-note">${htmlEscape(HOUR_WALLET_NOTE)}</p>
-              <div class="space-events-actions">
-                <button type="button" class="btn-hero-pill" onclick="window.startBookingAreaSocialEvent()">
-                  Reservar Área Social para evento →
-                </button>
-              </div>
-            </div>
-          `}
+          <div id="area-social-mode-panel">
+            ${renderAreaSocialModePanelHtml(space, activeTab)}
+          </div>
 
           <p class="space-iva-footnote">Precios expresados en USD · No incluyen IVA (${ivaPct}%).</p>
         </div>
@@ -3456,9 +3770,30 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.setOfficeCatalogFilter = function(filter) {
-    state.officeCatalogFilter = ['all', 'exclusive', 'flexible'].includes(filter) ? filter : 'all';
+    const prevFilter = ['all', 'exclusive', 'flexible'].includes(state.officeCatalogFilter)
+      ? state.officeCatalogFilter
+      : 'all';
+    const nextFilter = ['all', 'exclusive', 'flexible'].includes(filter) ? filter : 'all';
+    state.officeCatalogFilter = nextFilter;
     state.officeCatalogPage = 0;
     if (state.currentView === 'space-detail' && state.spaceDetailType === 'office-catalog') {
+      const tabsEl = document.querySelector('#view-space-detail .office-catalog-tabs');
+      const gridEl = document.getElementById('office-catalog-grid');
+      if (tabsEl && gridEl) {
+        let activeBtn = null;
+        tabsEl.querySelectorAll('.office-catalog-tab').forEach(btn => {
+          const on = btn.dataset.officeFilter === nextFilter;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', String(on));
+          if (on) activeBtn = btn;
+        });
+        if (activeBtn) syncFilterIndicator(tabsEl, activeBtn, false);
+        if (nextFilter !== prevFilter) {
+          gridEl.innerHTML = renderOfficeCatalogCardsHtml(nextFilter);
+          applyFilterStagger(gridEl, '.office-boutique-card');
+        }
+        return;
+      }
       renderSpaceDetailView();
     }
   };
@@ -3707,7 +4042,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
   }
 
-  function renderOfficeCatalog() {
+  function renderOfficeCatalogCardsHtml(filter = state.officeCatalogFilter || 'all') {
     const rawUnits = getOfficialOfficeUnits(true);
     const pending = state.pendingPlanContext;
     const isMixedPlanFilter = Boolean(pending && (pending.planId === 'escritorio-fijo-oficina-privada' || pending.planId === 'equipo-metrohub-4'));
@@ -3719,9 +4054,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return ac === bc ? 0 : (ac ? -1 : 1);
     });
 
-    const activeFilter = ['all', 'exclusive', 'flexible'].includes(state.officeCatalogFilter)
-      ? state.officeCatalogFilter
-      : 'all';
+    const activeFilter = ['all', 'exclusive', 'flexible'].includes(filter) ? filter : 'all';
     const units = orderedUnits.filter(unit => {
       const flexible = isFlexibleUnit(unit);
       if (activeFilter === 'exclusive') return !flexible;
@@ -3729,42 +4062,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     });
 
-    const ivaPct = db.getSettings().iva_alicuota || 16;
     const deskPlan = db.getPlan('escritorio-fijo-oficina-privada');
     const team4Plan = db.getPlan('equipo-metrohub-4');
     const deskPrice = deskPlan && deskPlan.precio != null ? Number(deskPlan.precio) : 200;
     const team4Price = team4Plan && team4Plan.precio != null ? Number(team4Plan.precio) : 780;
-    const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch03OficinaEjecutiva || 'assets/img/espacios/oficina-5/img-4228.jpg';
 
-    const includedItems = [
-      { label: 'Acceso L–S', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' },
-      { label: 'Huella biométrica', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>' },
-      { label: 'Hasta 50 impresiones', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>' },
-      { label: 'Hasta 10h de sala', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
-      { label: 'Branding incluido', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 4.8 5.3.8-3.85 3.75.9 5.3L12 15.15 7.25 17.65l.9-5.3L4.3 8.6l5.3-.8L12 3z"/></svg>' }
-    ];
-
-    const includedStripHtml = `
-      <div class="space-hero-included-strip" aria-label="Incluido en las oficinas privadas">
-        <span class="space-hero-included-label">INCLUIDO:</span>
-        <div class="space-hero-included-list">
-          ${includedItems.map(item => `
-            <span class="space-hero-included-item">${item.icon}<span>${htmlEscape(item.label)}</span></span>
-          `).join('')}
-        </div>
-      </div>
-    `;
-
-    const planContextBannerHtml = pending && (isMixedPlanFilter || pending.planId === 'oficinas-privadas') ? `
-      <div class="office-plan-context-note" role="status">
-        <strong>Plan seleccionado: ${htmlEscape(pending.planName)}</strong>
-        <span>${isMixedPlanFilter
-          ? 'Elige Oficina 10 u Oficina 11 para seleccionar tu modalidad y ver disponibilidad.'
-          : 'Explora las fotos reales y reserva directamente la oficina privada que prefieras.'}</span>
-      </div>
-    ` : '';
-
-    const renderOfficeCard = (unit) => {
+    return units.map((unit) => {
       const unitPrice = Number(unit.monthly_price || 550);
       const isMixed = isFlexibleUnit(unit);
       const photos = getOfficePhotoSet(unit);
@@ -3832,7 +4135,47 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         </article>
       `;
-    };
+    }).join('');
+  }
+
+  function renderOfficeCatalog() {
+    const pending = state.pendingPlanContext;
+    const isMixedPlanFilter = Boolean(pending && (pending.planId === 'escritorio-fijo-oficina-privada' || pending.planId === 'equipo-metrohub-4'));
+
+    const activeFilter = ['all', 'exclusive', 'flexible'].includes(state.officeCatalogFilter)
+      ? state.officeCatalogFilter
+      : 'all';
+
+    const ivaPct = db.getSettings().iva_alicuota || 16;
+    const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch03OficinaEjecutiva || 'assets/img/espacios/oficina-5/img-4228.jpg';
+
+    const includedItems = [
+      { label: 'Acceso L–S', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' },
+      { label: 'Huella biométrica', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>' },
+      { label: 'Hasta 50 impresiones', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>' },
+      { label: 'Hasta 10h de sala', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
+      { label: 'Branding incluido', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 4.8 5.3.8-3.85 3.75.9 5.3L12 15.15 7.25 17.65l.9-5.3L4.3 8.6l5.3-.8L12 3z"/></svg>' }
+    ];
+
+    const includedStripHtml = `
+      <div class="space-hero-included-strip" aria-label="Incluido en las oficinas privadas">
+        <span class="space-hero-included-label">INCLUIDO:</span>
+        <div class="space-hero-included-list">
+          ${includedItems.map(item => `
+            <span class="space-hero-included-item">${item.icon}<span>${htmlEscape(item.label)}</span></span>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    const planContextBannerHtml = pending && (isMixedPlanFilter || pending.planId === 'oficinas-privadas') ? `
+      <div class="office-plan-context-note" role="status">
+        <strong>Plan seleccionado: ${htmlEscape(pending.planName)}</strong>
+        <span>${isMixedPlanFilter
+          ? 'Elige Oficina 10 u Oficina 11 para seleccionar tu modalidad y ver disponibilidad.'
+          : 'Explora las fotos reales y reserva directamente la oficina privada que prefieras.'}</span>
+      </div>
+    ` : '';
 
     return `
       ${renderStitchSpaceHero('OFICINAS PRIVADAS', heroPhoto, includedStripHtml)}
@@ -3841,12 +4184,15 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="container">
           <div class="office-catalog-tabs" role="tablist" aria-label="Filtrar oficinas por modalidad">
             <button type="button" role="tab" aria-selected="${activeFilter === 'all'}"
+              data-office-filter="all"
               class="office-catalog-tab ${activeFilter === 'all' ? 'active' : ''}"
               onclick="window.setOfficeCatalogFilter('all')">Todas</button>
             <button type="button" role="tab" aria-selected="${activeFilter === 'flexible'}"
+              data-office-filter="flexible"
               class="office-catalog-tab ${activeFilter === 'flexible' ? 'active' : ''}"
               onclick="window.setOfficeCatalogFilter('flexible')">Por escritorio fijo</button>
             <button type="button" role="tab" aria-selected="${activeFilter === 'exclusive'}"
+              data-office-filter="exclusive"
               class="office-catalog-tab ${activeFilter === 'exclusive' ? 'active' : ''}"
               onclick="window.setOfficeCatalogFilter('exclusive')">Alquiler exclusivo</button>
           </div>
@@ -3856,8 +4202,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <section class="office-catalog-section">
         <div class="container">
           ${planContextBannerHtml}
-          <div class="office-catalog-grid-3x2">
-            ${units.map(renderOfficeCard).join('')}
+          <div class="office-catalog-grid-3x2" id="office-catalog-grid">
+            ${renderOfficeCatalogCardsHtml(activeFilter)}
           </div>
           <footer id="oficinas-deposito" class="office-catalog-footnote">
             <p>Aplica depósito en garantía reembolsable equivalente a 1 mes al formalizar · Precios expresados en USD, no incluyen IVA (${ivaPct}%).</p>
@@ -4176,6 +4522,7 @@ document.addEventListener('DOMContentLoaded', () => {
           : `<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button><p>Espacio no encontrado.</p></div>`;
       }
     }
+    initSlidingFilterBars(container, true);
   }
 
   window.openPlanVisualPreview = function(planId) {
@@ -4360,7 +4707,7 @@ document.addEventListener('DOMContentLoaded', () => {
     goToInfiniteCarouselPage('plans', pageIndex);
   };
 
-  function renderPlansCatalog(filter = state.homePlanFilter || 'all') {
+  function renderPlansCatalog(filter = state.homePlanFilter || 'all', animate = false) {
     const container = document.getElementById('plans-cards-grid');
     if (!container) return;
 
@@ -4404,6 +4751,13 @@ document.addEventListener('DOMContentLoaded', () => {
         </article>
       `;
     }).join('');
+
+    if (animate) {
+      applyFilterStagger(container, '.landing-plan-card');
+    } else {
+      const tabsBar = document.querySelector('#section-plans .plan-profile-tabs');
+      if (tabsBar) initSlidingFilterBars(tabsBar, true);
+    }
   }
 
   window.contactPlan = function(planId) {
@@ -4460,6 +4814,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.dayPassDates = plan.tipo === 'por_dia' ? [initDate] : [];
     state.booking.dayPassCalendarMonth = initDate.slice(0, 7);
     state.booking.dayPassComparisonDismissed = false;
+    state.booking.dismissedDayPassSuggestionTier = null;
     state.booking.flexExtraDayPassEnabled = false;
     state.booking.flexExtraDayPassDates = [];
     state.booking.flexExtraCalendarMonth = addMonthsToMonthKey(state.booking.monthlyRangeEndMonth, 1);
@@ -4919,6 +5274,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.rentalType = 'hour';
     state.booking.isSocialEvent = (spaceId === 'area-social');
     state.booking.dayPassComparisonDismissed = false;
+    state.booking.dismissedDayPassSuggestionTier = null;
     const sp = db.getSpace(spaceId);
     if (sp) {
       state.booking.peopleCount = Math.min(Math.max(state.booking.peopleCount || (spaceId === 'area-social' ? 15 : 2), 1), sp.capacidad_max || sp.cap_maxima);
@@ -4926,9 +5282,122 @@ document.addEventListener('DOMContentLoaded', () => {
     renderBookingFlow();
   };
 
-  window.changeDayPassToFreelancerFlex = function(primaryMonthKey) {
+  const DAYPASS_RECO_TIER_RANK = { flex: 1, pro_upgrade: 2, pro_savings: 3 };
+
+  function evaluateDayPassRecommendation(dayPassDates, ivaAlicuotaOverride = null) {
+    const dates = Array.isArray(dayPassDates) ? dayPassDates : [];
+    if (!dates.length) return null;
+
+    const dayPassPlan = db.getPlan('daypass');
     const flexPlan = db.getPlan('freelancer-flex');
-    if (!flexPlan) return;
+    const proPlan = db.getPlan('freelancer-pro');
+    const dayPassPrice = Number((dayPassPlan && dayPassPlan.precio != null) ? dayPassPlan.precio : 10);
+    const flexPrice = Number((flexPlan && flexPlan.precio != null) ? flexPlan.precio : 100);
+    const proPrice = Number((proPlan && proPlan.precio != null) ? proPlan.precio : 160);
+    const ivaAlicuota = Number(ivaAlicuotaOverride != null ? ivaAlicuotaOverride : 16);
+    const ivaRate = ivaAlicuota / 100;
+
+    const flexTotalWithIva = Math.round(flexPrice * (1 + ivaRate) * 100) / 100;
+    const proTotalWithIva = Math.round(proPrice * (1 + ivaRate) * 100) / 100;
+
+    const countsByMonth = dates.reduce((groups, dateKey) => {
+      const monthKey = String(dateKey || '').slice(0, 7);
+      if (monthKey.length === 7) groups[monthKey] = (groups[monthKey] || 0) + 1;
+      return groups;
+    }, {});
+
+    const qualifying = Object.entries(countsByMonth)
+      .map(([monthKey, days]) => {
+        const dayPassMonthTotal = Math.round(days * dayPassPrice * (1 + ivaRate) * 100) / 100;
+        return { monthKey, days, dayPassMonthTotal };
+      })
+      .filter(entry => entry.dayPassMonthTotal > flexTotalWithIva)
+      .sort((a, b) => (b.days - a.days) || a.monthKey.localeCompare(b.monthKey));
+
+    if (!qualifying.length) return null;
+
+    const best = qualifying[0];
+    const monthLabel = formatMonthLabel(best.monthKey);
+    let tier = 'flex';
+    if (best.days >= 16 || best.dayPassMonthTotal >= proTotalWithIva) {
+      tier = 'pro_savings';
+    } else if (best.days >= 13) {
+      tier = 'pro_upgrade';
+    }
+
+    const savingsVsFlex = Math.max(0, Math.round((best.dayPassMonthTotal - flexTotalWithIva) * 100) / 100);
+    const diffToPro = Math.max(0, Math.round((proTotalWithIva - best.dayPassMonthTotal) * 100) / 100);
+    const savingsVsPro = Math.max(0, Math.round((best.dayPassMonthTotal - proTotalWithIva) * 100) / 100);
+
+    return {
+      tier,
+      tierRank: DAYPASS_RECO_TIER_RANK[tier] || 1,
+      monthKey: best.monthKey,
+      monthLabel,
+      days: best.days,
+      dayPassPrice,
+      flexPrice,
+      proPrice,
+      ivaAlicuota,
+      dayPassMonthTotal: best.dayPassMonthTotal,
+      flexTotalWithIva,
+      proTotalWithIva,
+      savingsVsFlex,
+      diffToPro,
+      savingsVsPro
+    };
+  }
+
+  function buildDayPassRecommendationHtml(reco) {
+    if (!reco) return '';
+    const dismissedRank = DAYPASS_RECO_TIER_RANK[state.booking.dismissedDayPassSuggestionTier] || 0;
+    if (reco.tierRank <= dismissedRank) return '';
+
+    if (reco.tier === 'flex') {
+      return `
+        <div class="plan-comparison-alert daypass-reco-alert" role="status" data-reco-tier="flex">
+          <strong>¡Te conviene más el Plan Freelancer Flex en ${htmlEscape(reco.monthLabel)}!</strong>
+          <p>Llevas ${reco.days} días en ${htmlEscape(reco.monthLabel)} ($${reco.dayPassMonthTotal.toFixed(2)} USD con IVA). Con Freelancer Flex pagas solo $${reco.flexTotalWithIva.toFixed(2)} USD/mes con IVA (ahorras $${reco.savingsVsFlex.toFixed(2)} USD) e incluye 12 días de acceso al mes, 1 hora de sala (Beijing o Londres) y acceso biométrico.</p>
+          <div class="plan-comparison-actions">
+            <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-flex', '${reco.monthKey}')">Cambiar a Freelancer Flex ($${reco.flexPrice} + IVA)</button>
+            <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison('flex')">Continuar con Day Pass</button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (reco.tier === 'pro_upgrade') {
+      return `
+        <div class="plan-comparison-alert daypass-reco-alert" role="status" data-reco-tier="pro_upgrade">
+          <strong>Por ${reco.days} días en ${htmlEscape(reco.monthLabel)}, te conviene pasar a Freelancer Pro</strong>
+          <p>Llevas ${reco.days} días en ${htmlEscape(reco.monthLabel)} ($${reco.dayPassMonthTotal.toFixed(2)} USD con IVA). Por solo $${reco.diffToPro.toFixed(2)} USD adicionales, Freelancer Pro ($${reco.proTotalWithIva.toFixed(2)} USD/mes con IVA) te da acceso continuo de Lunes a Sábado, 4 horas de sala (Beijing o Londres), 20 impresiones y acceso biométrico. Si ajustas a 12 días, Freelancer Flex te sale en $${reco.flexTotalWithIva.toFixed(2)} USD.</p>
+          <div class="plan-comparison-actions">
+            <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-pro', '${reco.monthKey}')">Cambiar a Freelancer Pro ($${reco.proPrice} + IVA)</button>
+            <button type="button" class="btn btn-outline" onclick="window.changeDayPassToPlan('freelancer-flex', '${reco.monthKey}')">Cambiar a Freelancer Flex (12 días)</button>
+            <button type="button" class="daypass-reco-dismiss-link" onclick="window.dismissDayPassComparison('pro_upgrade')">Continuar con Day Pass</button>
+          </div>
+        </div>
+      `;
+    }
+
+    const savingsPhrase = reco.savingsVsPro > 0
+      ? `(ahorras $${reco.savingsVsPro.toFixed(2)} USD)`
+      : `(por el mismo monto que tus ${reco.days} días)`;
+    return `
+      <div class="plan-comparison-alert daypass-reco-alert" role="status" data-reco-tier="pro_savings">
+        <strong>¡Ahorras cambiando a Freelancer Pro en ${htmlEscape(reco.monthLabel)}!</strong>
+        <p>Llevas ${reco.days} días en ${htmlEscape(reco.monthLabel)} ($${reco.dayPassMonthTotal.toFixed(2)} USD con IVA). Con Freelancer Pro pagas $${reco.proTotalWithIva.toFixed(2)} USD/mes con IVA ${savingsPhrase} con acceso continuo de Lunes a Sábado, 4 horas de sala (Beijing o Londres), 20 impresiones y acceso biométrico.</p>
+        <div class="plan-comparison-actions">
+          <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-pro', '${reco.monthKey}')">Cambiar a Freelancer Pro ($${reco.proPrice} + IVA)</button>
+          <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison('pro_savings')">Continuar con Day Pass</button>
+        </div>
+      </div>
+    `;
+  }
+
+  window.changeDayPassToPlan = function(targetPlanId, primaryMonthKey) {
+    const targetPlan = db.getPlan(targetPlanId);
+    if (!targetPlan) return;
 
     const currentDates = (state.booking.dayPassDates || []).slice().sort();
     const countsByMonth = currentDates.reduce((acc, dateKey) => {
@@ -4942,35 +5411,49 @@ document.addEventListener('DOMContentLoaded', () => {
       .map(([mk]) => mk)
       .sort();
 
-    const startMonth = primaryMonthKey || qualifyingMonths[0] || monthKeyFromDate(getCaracasDate());
+    const currentMonth = monthKeyFromDate(getCaracasDate());
+    const startMonth = primaryMonthKey || qualifyingMonths[0] || (currentDates[0] ? currentDates[0].slice(0, 7) : currentMonth);
     let endMonth = startMonth;
-    // Incluir meses consecutivos que también superen 10 días
+    // Incluir meses consecutivos que también superen 10 días (hasta 12 meses continuos)
     let probe = addMonthsToMonthKey(startMonth, 1);
-    while (qualifyingMonths.includes(probe)) {
+    while (qualifyingMonths.includes(probe) && (monthDistance(startMonth, probe) + 1) <= MONTHLY_MAX_DURATION_MONTHS) {
       endMonth = probe;
       probe = addMonthsToMonthKey(probe, 1);
     }
 
-    // Conservar los días sueltos de otros meses fuera del rango de Freelancer Flex
-    const preservedExtraDates = currentDates.filter(d => {
-      const mk = d.slice(0, 7);
-      return mk < startMonth || mk > endMonth;
-    });
+    // Conservar los días sueltos de otros meses solo cuando el destino es Freelancer Flex
+    const preservedExtraDates = targetPlan.id === 'freelancer-flex'
+      ? currentDates.filter(d => {
+          const mk = d.slice(0, 7);
+          return mk < startMonth || mk > endMonth;
+        })
+      : [];
 
-    state.booking.selectedPlanId = flexPlan.id;
+    state.booking.selectedPlanId = targetPlan.id;
     state.booking.selectedSpaceId = null;
     state.booking.selectedUnitId = null;
     state.booking.rentalType = 'month';
     state.booking.monthlyRangeStartMonth = startMonth;
     state.booking.monthlyRangeEndMonth = endMonth;
+    state.booking.monthlyCalendarYear = Number(startMonth.slice(0, 4));
+    state.booking.monthlyCalendarYearManual = true;
+    state.booking.hasUserPickedStart = true;
+    state.booking.monthlySelectionCleared = false;
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
+    state.booking.durationMonths = monthDistance(startMonth, endMonth) + 1;
     const firstDateInStartMonth = currentDates.find(d => d.slice(0, 7) === startMonth);
     const validStartDays = getMonthlyStartDayOptions(startMonth);
     const preferredStartDay = firstDateInStartMonth ? Number(firstDateInStartMonth.slice(-2)) : (validStartDays[0] || 1);
-    state.booking.monthlyStartDay = validStartDays.includes(preferredStartDay) ? preferredStartDay : (validStartDays[0] || 1);
+    const chosenStartDay = validStartDays.includes(preferredStartDay) ? preferredStartDay : (validStartDays[0] || 1);
+    state.booking.monthlyStartDay = chosenStartDay;
+    state.booking.lockedStartDate = `${startMonth}-${String(chosenStartDay).padStart(2, '0')}`;
     initializeMonthlyRange(false);
 
     state.booking.dayPassDates = [];
     state.booking.dayPassComparisonDismissed = false;
+    state.booking.dismissedDayPassSuggestionTier = null;
     state.booking.flexExtraDayPassDates = preservedExtraDates;
     state.booking.flexExtraDayPassEnabled = preservedExtraDates.length > 0;
     state.booking.flexExtraCalendarMonth = preservedExtraDates.length
@@ -4980,8 +5463,26 @@ document.addEventListener('DOMContentLoaded', () => {
     renderBookingFlow();
   };
 
-  window.dismissDayPassComparison = function() {
+  window.changeDayPassToFreelancerFlex = function(primaryMonthKey) {
+    window.changeDayPassToPlan('freelancer-flex', primaryMonthKey);
+  };
+
+  window.dismissDayPassComparison = function(tier = null) {
     state.booking.dayPassComparisonDismissed = true;
+    if (tier && DAYPASS_RECO_TIER_RANK[tier]) {
+      state.booking.dismissedDayPassSuggestionTier = tier;
+    } else {
+      const activeReco = evaluateDayPassRecommendation(state.booking.dayPassDates);
+      state.booking.dismissedDayPassSuggestionTier = activeReco ? activeReco.tier : 'flex';
+    }
+    const recoSlot = document.getElementById('daypass-recommendation-slot');
+    if (recoSlot) {
+      recoSlot.dataset.lastHtml = '';
+      recoSlot.innerHTML = '';
+      const sidebarRecoSlot = document.getElementById('daypass-sidebar-reco-slot');
+      if (sidebarRecoSlot) sidebarRecoSlot.innerHTML = '';
+      return;
+    }
     renderBookingFlow();
   };
 
@@ -5017,6 +5518,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (plan.tipo === 'por_dia') {
       state.booking.dayPassCalendarMonth = initDate.slice(0, 7);
       state.booking.dayPassComparisonDismissed = false;
+      state.booking.dismissedDayPassSuggestionTier = null;
     }
     const step1Bounds = db.getPlanPeopleBounds(planId, state.booking.selectedUnitId, state.booking.desksCount);
     state.booking.peopleCount = step1Bounds.defaultVal || step1Bounds.min;
@@ -5172,7 +5674,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderPlanStep2(container) {
     const plan = db.getPlan(state.booking.selectedPlanId);
     if (!plan) throw new Error('Selecciona un plan vigente antes de continuar.');
-    if (!db.isBusinessDayOpen(state.booking.selectedDate)) {
+    if (plan.tipo === 'por_dia' && !db.isBusinessDayOpen(state.booking.selectedDate)) {
       state.booking.selectedDate = getNextOpenDate(state.booking.selectedDate);
     }
 
@@ -5228,16 +5730,24 @@ document.addEventListener('DOMContentLoaded', () => {
       state.booking.lastDeskFetchKey = fetchKey;
       return;
     }
-    if (state.booking.isFetchingDeskAvailability || state.booking.lastDeskFetchKey === fetchKey) return;
+    if (state.booking.lastDeskFetchKey === fetchKey && state.booking.isFetchingDeskAvailability) return;
+    const reqId = ++state.booking.deskFetchRequestId;
     state.booking.isFetchingDeskAvailability = true;
     state.booking.lastDeskFetchKey = fetchKey;
     db.loadDeskAvailability(targetType, targetId, startDate, endDate).then(() => {
+      if (reqId !== state.booking.deskFetchRequestId) return;
       state.booking.isFetchingDeskAvailability = false;
-      if (state.currentView === 'booking' && state.booking.currentStep === 2) {
+      if (state.currentView !== 'booking' || state.booking.currentStep !== 2) return;
+      if (targetType === 'office' && state.booking.selectedUnitId !== targetId) return;
+      if (document.getElementById('monthly-calendar-grid')) {
+        patchMonthlyStep2Dom();
+      } else {
         renderBookingFlow();
       }
     }).catch(err => {
-      state.booking.isFetchingDeskAvailability = false;
+      if (reqId === state.booking.deskFetchRequestId) {
+        state.booking.isFetchingDeskAvailability = false;
+      }
       console.warn('No se pudo consultar disponibilidad de escritorios:', err);
     });
   }
@@ -5255,12 +5765,219 @@ document.addEventListener('DOMContentLoaded', () => {
     db.loadUnitOccupiedRanges(fromDateStr, toDateStr).then(() => {
       state.booking.isFetchingUnitRanges = false;
       if (state.currentView === 'booking' && state.booking.currentStep === 2) {
-        renderBookingFlow();
+        if (document.getElementById('monthly-calendar-grid')) {
+          patchMonthlyStep2Dom();
+        } else {
+          renderBookingFlow();
+        }
       }
     }).catch(err => {
       state.booking.isFetchingUnitRanges = false;
       console.warn('No se pudo cargar rangos de oficinas:', err);
     });
+  }
+
+  function normalizeEffectiveOccupiedEnd(startIso, endIso) {
+    // Las reservas mensuales iniciadas el día 1 guardadas por db.computeMonthlyEndDate
+    // terminan el día 1 del mes siguiente (ej. 01/03/2027 -> 01/04/2027 cubre marzo completo: 01/03..31/03).
+    if (
+      startIso && endIso &&
+      startIso.endsWith('-01') &&
+      endIso.endsWith('-01') &&
+      endIso > startIso
+    ) {
+      return addDaysToIso(endIso, -1);
+    }
+    return endIso;
+  }
+
+  function mergeDisplayOccupiedRanges(ranges) {
+    const list = (ranges || [])
+      .filter(r => r && r.start && r.end)
+      .map(r => ({
+        start: r.start,
+        end: normalizeEffectiveOccupiedEnd(r.start, r.end),
+        rawEnd: r.rawEnd || r.end
+      }))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (!list.length) return [];
+    const merged = [{ ...list[0] }];
+    for (let i = 1; i < list.length; i++) {
+      const cur = merged[merged.length - 1];
+      const next = list[i];
+      if (next.start <= addDaysToIso(cur.end, 1)) {
+        if (next.end > cur.end) cur.end = next.end;
+        if (next.rawEnd > cur.rawEnd) cur.rawEnd = next.rawEnd;
+      } else {
+        merged.push({ ...next });
+      }
+    }
+    return merged;
+  }
+
+  function formatMergedRangesEs(ranges) {
+    const merged = mergeDisplayOccupiedRanges(ranges);
+    if (!merged.length) return '';
+    const parts = merged.map(r => `del ${formatIsoSlash(r.start)} al ${formatIsoSlash(r.rawEnd || r.end)}`);
+    if (parts.length === 1) return parts[0];
+    if (parts.length === 2) return `${parts[0]} y ${parts[1]}`;
+    return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+  }
+
+  function ensureOfficeRangeDesksLoaded(unitId, ranges) {
+    if (!unitId || !Array.isArray(ranges) || !ranges.length || !db.isSupabaseConfigured()) return;
+    const seen = new Set();
+    ranges.forEach(r => {
+      if (!r || !r.start || !r.end) return;
+      const effEnd = normalizeEffectiveOccupiedEnd(r.start, r.end);
+      const key = `${r.start}:${effEnd}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (db.hasLoadedDeskAvailability('office', unitId, r.start, effEnd)) return;
+      db.loadDeskAvailability('office', unitId, r.start, effEnd).then(() => {
+        if (state.currentView === 'booking' && state.booking.currentStep === 2) {
+          if (document.getElementById('monthly-calendar-grid')) {
+            patchMonthlyStep2Dom();
+          }
+        }
+      }).catch(() => {});
+    });
+  }
+
+  function computeUnitAvailabilityEntry(unit, allUnitRanges, startDate, endDate, planId) {
+    if (!unit) return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps: [], deskAvail: null, hasRealDesk: false };
+    const isFixedDesk = planId === 'escritorio-fijo-oficina-privada';
+    const totalD = Math.max(Number(unit.total_desks || 1), 1);
+    const overlaps = getOverlappingUnitRanges((allUnitRanges && allUnitRanges[unit.id]) || [], startDate, endDate);
+
+    if (isFixedDesk) {
+      if (overlaps.length === 0) {
+        const freeDesk = {
+          target_type: 'office',
+          target_id: unit.id,
+          total_desks: totalD,
+          occupied_desks: 0,
+          available_desks: totalD,
+          full_office_available: true
+        };
+        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail: freeDesk, hasRealDesk: true };
+      }
+
+      // Calcular escritorios disponibles reales sobre los rangos solapados (sin falsos positivos de borde)
+      const rangeAvails = [];
+      let allRangesLoaded = true;
+      overlaps.forEach(r => {
+        const effEnd = normalizeEffectiveOccupiedEnd(r.start, r.end);
+        if (db.hasLoadedDeskAvailability('office', unit.id, r.start, effEnd)) {
+          rangeAvails.push(db.getCachedDeskAvailability('office', unit.id, r.start, effEnd));
+        } else {
+          allRangesLoaded = false;
+        }
+      });
+
+      if (allRangesLoaded && rangeAvails.length > 0) {
+        const minAvail = Math.min(...rangeAvails.map(a => Math.max(Number(a.available_desks || 0), 0)));
+        const occD = Math.min(Math.max(totalD - minAvail, 0), totalD);
+        const deskAvail = {
+          target_type: 'office',
+          target_id: unit.id,
+          total_desks: totalD,
+          occupied_desks: occD,
+          available_desks: minAvail,
+          full_office_available: occD === 0
+        };
+        if (minAvail <= 0) {
+          return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        }
+        if (occD > 0) {
+          return { status: 'partial', label: 'Parcial', isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        }
+        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
+      }
+
+      const hasDirectDesk = db.hasLoadedDeskAvailability('office', unit.id, startDate, endDate);
+      if (hasDirectDesk) {
+        const deskAvail = db.getCachedDeskAvailability('office', unit.id, startDate, endDate);
+        const availD = Number(deskAvail.available_desks || 0);
+        const occD = Number(deskAvail.occupied_desks || 0);
+        if (availD <= 0) {
+          return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        }
+        if (occD > 0) {
+          return { status: 'partial', label: 'Parcial', isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        }
+        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
+      }
+
+      // Modo local sin Supabase: sumar escritorios desde reservas locales
+      if (!db.isSupabaseConfigured()) {
+        const localOcc = computeLocalOfficeOccupiedDesks(unit, startDate, endDate);
+        const availD = Math.max(totalD - localOcc, 0);
+        const deskAvail = {
+          target_type: 'office',
+          target_id: unit.id,
+          total_desks: totalD,
+          occupied_desks: localOcc,
+          available_desks: availD,
+          full_office_available: localOcc === 0
+        };
+        if (availD <= 0) return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        if (localOcc > 0) return { status: 'partial', label: 'Parcial', isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
+      }
+
+      // Mientras llega el RPC por rango: conservador (0 libres) para jamás sombrear fechas ocupadas
+      const conservativeDesk = {
+        target_type: 'office',
+        target_id: unit.id,
+        total_desks: totalD,
+        occupied_desks: totalD,
+        available_desks: 0,
+        full_office_available: false
+      };
+      return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail: conservativeDesk, hasRealDesk: false };
+    }
+
+    // Oficina completa o Plan Equipo 4p: única fuente de verdad (rangos reales 12m + RPC real si ya respondió, jamás fallback optimista)
+    const hasRealDesk = overlaps.length > 0 && db.hasLoadedDeskAvailability('office', unit.id, startDate, endDate);
+    const deskAvail = hasRealDesk ? db.getCachedDeskAvailability('office', unit.id, startDate, endDate) : null;
+    const isBusy = overlaps.length > 0 || (hasRealDesk && deskAvail && !deskAvail.full_office_available);
+    return {
+      status: isBusy ? 'busy' : 'free',
+      label: isBusy ? 'Ocupada' : 'Disponible',
+      isBusy,
+      fullOfficeAvailable: !isBusy,
+      overlaps,
+      deskAvail,
+      hasRealDesk
+    };
+  }
+
+  function computeLocalOfficeOccupiedDesks(unit, startDate, endDate) {
+    if (!unit) return 0;
+    const totalD = Math.max(Number(unit.total_desks || 1), 1);
+    let occ = 0;
+    db.getReservations()
+      .filter(r => r && r.unit_id === unit.id && ['pendiente', 'confirmada'].includes(r.estado || r.status))
+      .forEach(r => {
+        const s = String(r.start_date || r.fecha_inicio || '').slice(0, 10);
+        const rawE = String(r.end_date || r.fecha_fin || '').slice(0, 10);
+        if (!s || !rawE) return;
+        const e = normalizeEffectiveOccupiedEnd(s, rawE);
+        if (s <= endDate && e >= startDate) {
+          const isFull = Boolean(r.full_office) || ['oficinas-privadas', 'equipo-4', 'equipo-metrohub-4'].includes(r.plan_id);
+          occ += isFull ? totalD : Math.max(Number(r.desks_count || 1), 1);
+        }
+      });
+    return Math.min(occ, totalD);
+  }
+
+  function buildUnitAvailabilityMap(eligibleOffices, allUnitRanges, startDate, endDate, planId) {
+    const map = {};
+    (eligibleOffices || []).forEach(u => {
+      map[u.id] = computeUnitAvailabilityEntry(u, allUnitRanges, startDate, endDate, planId);
+    });
+    return map;
   }
 
   function addDaysToIso(isoDate, deltaDays) {
@@ -5290,48 +6007,414 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function getOverlappingUnitRanges(unitRanges, startDate, endDate) {
-    return (unitRanges || []).filter(r => r && r.start && r.end && r.start <= endDate && r.end >= startDate);
+    return (unitRanges || []).filter(r => {
+      if (!r || !r.start || !r.end) return false;
+      const effEnd = normalizeEffectiveOccupiedEnd(r.start, r.end);
+      return r.start <= endDate && effEnd >= startDate;
+    });
   }
 
-  function evaluateOfficeMonthOccupancy(unitRanges, monthKey, todayIso) {
-    const bounds = getMonthDateBounds(monthKey);
-    const mStart = monthKey === todayIso.slice(0, 7) && todayIso > bounds.firstDay ? todayIso : bounds.firstDay;
-    const mEnd = bounds.lastDay;
-    const overlaps = getOverlappingUnitRanges(unitRanges, mStart, mEnd);
-    if (!overlaps.length) return { status: 'free', label: 'Disponible', tooltip: '' };
+  const MONTHLY_CAL_NAMES_ES = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  ];
+  const MONTHLY_CAL_SHORT_ES = [
+    'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+    'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'
+  ];
+  const MONTHLY_NAV_YEAR_HORIZON = 5;
+  const MONTHLY_MAX_DURATION_MONTHS = 12;
 
-    let freeDays = 0;
-    let firstFreeDay = null;
-    let firstDayBlocked = false;
-    for (let cursor = mStart; cursor <= mEnd; cursor = addDaysToIso(cursor, 1)) {
-      const blocked = overlaps.some(r => cursor >= r.start && cursor <= r.end);
-      if (cursor === mStart) firstDayBlocked = blocked;
-      if (!blocked) {
-        freeDays++;
-        if (!firstFreeDay) firstFreeDay = cursor;
+  function getMonthlyYearBounds(todayIso = getCaracasDate()) {
+    const currentMonth = monthKeyFromDate(todayIso);
+    const minYear = Number(currentMonth.slice(0, 4));
+    const maxYear = minYear + MONTHLY_NAV_YEAR_HORIZON;
+    const maxMonth = `${maxYear}-12`;
+    const windowFrom = `${currentMonth}-01`;
+    const windowTo = `${maxYear + 1}-12-31`;
+    return { currentMonth, minYear, maxYear, maxMonth, windowFrom, windowTo };
+  }
+
+  // =========================================================================
+  // MOTOR CENTRALIZADO Y PURO DE DISPONIBILIDAD (CALENDARIO + AVISOS + CTAs)
+  // =========================================================================
+  const sharedZonePrefetchedYears = new Set();
+
+  function normalizeSharedZoneDeskAvail(rawAvail) {
+    const catalogTotal = Math.max(Number(getSharedZoneTotalDesks() || 6), 1);
+    const rawTotal = rawAvail ? Number(rawAvail.total_desks || 0) : 0;
+    const effectiveTotal = rawTotal > 0 ? rawTotal : catalogTotal;
+    const occupied = rawAvail ? Math.max(Number(rawAvail.occupied_desks || 0), 0) : 0;
+    const available = (rawTotal > 0 && rawAvail && rawAvail.available_desks != null)
+      ? Math.max(Number(rawAvail.available_desks), 0)
+      : Math.max(effectiveTotal - occupied, 0);
+    return {
+      target_type: 'shared_zone',
+      target_id: 'espacio-compartido',
+      total_desks: effectiveTotal,
+      occupied_desks: Math.min(occupied, effectiveTotal),
+      available_desks: Math.min(available, effectiveTotal),
+      full_office_available: occupied === 0 && effectiveTotal > 0
+    };
+  }
+
+  function ensureSharedZoneMonthDesksLoaded(activeYear, currentMonth, maxMonth) {
+    if (!db.isSupabaseConfigured() || !activeYear) return;
+    const yrKey = String(activeYear);
+    if (sharedZonePrefetchedYears.has(yrKey)) return;
+    const todayIso = getCaracasDate();
+    const promises = [];
+    for (let mNum = 1; mNum <= 12; mNum++) {
+      const mk = `${activeYear}-${String(mNum).padStart(2, '0')}`;
+      if (mk < currentMonth || mk > maxMonth) continue;
+      const bounds = getMonthDateBounds(mk);
+      const mStart = mk === currentMonth && todayIso > bounds.firstDay ? todayIso : bounds.firstDay;
+      const mEnd = bounds.lastDay;
+      if (!db.hasLoadedDeskAvailability('shared_zone', 'espacio-compartido', mStart, mEnd)) {
+        promises.push(db.loadDeskAvailability('shared_zone', 'espacio-compartido', mStart, mEnd));
       }
     }
-    const tooltip = overlaps.map(r => `Ocupada del ${formatIsoSlash(r.start)} al ${formatIsoSlash(r.end)}`).join(' · ');
-    if (freeDays === 0) {
-      return { status: 'full', label: 'Ocupada', tooltip };
-    }
-    if (firstDayBlocked && firstFreeDay) {
-      return { status: 'partial', label: `Libre desde ${formatIsoShort(firstFreeDay)}`, tooltip, firstFreeDay };
-    }
-    return { status: 'partial', label: 'Ocupada parcial', tooltip, firstFreeDay };
+    sharedZonePrefetchedYears.add(yrKey);
+    if (!promises.length) return;
+    Promise.allSettled(promises).then(() => {
+      if (
+        state.currentView === 'booking' &&
+        state.booking.currentStep === 2 &&
+        ['espacio-compartido-fijo', 'equipo-metrohub-6'].includes(state.booking.selectedPlanId)
+      ) {
+        if (document.getElementById('monthly-calendar-grid')) {
+          patchMonthlyStep2Dom();
+        }
+      }
+    });
   }
 
-  function findNextFreeStartDate(unitRanges, durationMonths, fromIso, maxWindowEndIso) {
-    if (!unitRanges || !unitRanges.length) return fromIso;
+  function buildActiveAvailabilityContext(plan, opts = {}) {
+    const todayIso = getCaracasDate();
+    const { currentMonth, minYear, maxYear, maxMonth, windowFrom, windowTo } = getMonthlyYearBounds(todayIso);
+    const planId = plan ? plan.id : state.booking.selectedPlanId;
+
+    const isSharedDeskIndividual = planId === 'espacio-compartido-fijo';
+    const isSharedTeam6 = planId === 'equipo-metrohub-6';
+    const isSharedZonePlan = isSharedDeskIndividual || isSharedTeam6;
+    const isOfficeFixedDesk = planId === 'escritorio-fijo-oficina-privada';
+    const isOfficeTeam4 = planId === 'equipo-metrohub-4';
+    const isFullOfficePlan = planId === 'oficinas-privadas';
+    const isOfficePlan = isOfficeFixedDesk || isOfficeTeam4 || isFullOfficePlan;
+
+    const unitId = opts.unitId !== undefined ? opts.unitId : state.booking.selectedUnitId;
+    const unit = (isOfficePlan && unitId) ? db.getPhysicalUnit(unitId) : null;
+    const allUnitRanges = isOfficePlan ? db.getCachedUnitOccupiedRanges(windowFrom, windowTo) : {};
+    const rawUnitRanges = (isOfficePlan && unit) ? (allUnitRanges[unit.id] || []) : [];
+    const effectiveRanges = rawUnitRanges
+      .filter(r => r && r.start && r.end)
+      .map(r => ({
+        start: r.start,
+        end: normalizeEffectiveOccupiedEnd(r.start, r.end),
+        rawEnd: r.end
+      }))
+      .sort((a, b) => a.start.localeCompare(b.start));
+
+    const totalDesks = isOfficePlan && unit
+      ? Math.max(Number(unit.total_desks || 1), 1)
+      : (isSharedZonePlan ? Math.max(Number(getSharedZoneTotalDesks() || 6), 1) : 1);
+
+    const requestedDesks = (isOfficeFixedDesk || isSharedDeskIndividual)
+      ? Math.max(Number(opts.desksCount != null ? opts.desksCount : (state.booking.desksCount || 1)), 1)
+      : (isSharedTeam6 ? Math.max(Number(opts.desksCount != null ? opts.desksCount : (state.booking.desksCount || 6)), 1) : totalDesks);
+
+    const rangesLoaded = isOfficePlan ? db.hasLoadedUnitOccupiedRanges(windowFrom, windowTo) : true;
+    const enforceOccupancy = Boolean((isOfficePlan && unit) || isSharedZonePlan);
+    const selectedStartDate = opts.selectedStartDate || state.booking.selectedDate || null;
+    const selectedEndDate = opts.selectedEndDate || (selectedStartDate && Number(state.booking.durationMonths) > 0
+      ? computeMonthlyEffectiveEndDate(selectedStartDate, Number(state.booking.durationMonths) || 1)
+      : null);
+
+    return {
+      todayIso, currentMonth, minYear, maxYear, maxMonth, windowFrom, windowTo, planId,
+      isSharedDeskIndividual, isSharedTeam6, isSharedZonePlan,
+      isOfficeFixedDesk, isOfficeTeam4, isFullOfficePlan, isOfficePlan,
+      unit, unitId: unit ? unit.id : null, allUnitRanges, rawUnitRanges,
+      effectiveRanges, totalDesks, requestedDesks, rangesLoaded, enforceOccupancy,
+      selectedStartDate, selectedEndDate
+    };
+  }
+
+  function freeDesksOnDate(dateStr, ctx) {
+    if (!ctx || !dateStr) return 0;
+    if (ctx.isFullOfficePlan || ctx.isOfficeTeam4) {
+      const busy = ctx.effectiveRanges.some(r => dateStr >= r.start && dateStr <= r.end);
+      return busy ? 0 : ctx.totalDesks;
+    }
+    if (ctx.isOfficeFixedDesk && ctx.unit) {
+      const covering = ctx.effectiveRanges.filter(r => dateStr >= r.start && dateStr <= r.end);
+      if (!covering.length) return ctx.totalDesks;
+      // Evaluar disponibilidad de escritorios real sobre cada rango que cubre dateStr
+      let minFree = ctx.totalDesks;
+      let allLoaded = true;
+      for (let i = 0; i < covering.length; i++) {
+        const r = covering[i];
+        if (db.hasLoadedDeskAvailability('office', ctx.unit.id, r.start, r.end)) {
+          const d = db.getCachedDeskAvailability('office', ctx.unit.id, r.start, r.end);
+          minFree = Math.min(minFree, Math.max(Number(d.available_desks || 0), 0));
+        } else {
+          allLoaded = false;
+        }
+      }
+      if (allLoaded) return minFree;
+      if (!db.isSupabaseConfigured()) {
+        const occ = computeLocalOfficeOccupiedDesks(ctx.unit, dateStr, dateStr);
+        return Math.max(ctx.totalDesks - occ, 0);
+      }
+      // Mientras responde get_desk_availability por rango, asumir ocupado (0 libres) para jamás sombrear fechas ocupadas
+      return 0;
+    }
+    if (ctx.isSharedZonePlan) {
+      if (!db.isSupabaseConfigured()) {
+        let occ = 0;
+        db.getReservations()
+          .filter(r => r && ['pendiente', 'confirmada'].includes(r.estado || r.status) &&
+            ['espacio-compartido', 'espacio-compartido-fijo', 'equipo-6', 'equipo-metrohub-6'].includes(r.plan_id))
+          .forEach(r => {
+            const s = String(r.start_date || r.fecha_inicio || '').slice(0, 10);
+            const rawE = String(r.end_date || r.fecha_fin || '').slice(0, 10);
+            if (!s || !rawE) return;
+            const e = normalizeEffectiveOccupiedEnd(s, rawE);
+            if (dateStr >= s && dateStr <= e) occ += Math.max(Number(r.desks_count || 1), 1);
+          });
+        return Math.max(ctx.totalDesks - occ, 0);
+      }
+      const mk = dateStr.slice(0, 7);
+      const mBounds = getMonthDateBounds(mk);
+      const mStart = mk === ctx.currentMonth && ctx.todayIso > mBounds.firstDay ? ctx.todayIso : mBounds.firstDay;
+      if (db.hasLoadedDeskAvailability('shared_zone', 'espacio-compartido', mStart, mBounds.lastDay)) {
+        return normalizeSharedZoneDeskAvail(
+          db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', mStart, mBounds.lastDay)
+        ).available_desks;
+      }
+      if (
+        ctx.selectedStartDate && ctx.selectedEndDate &&
+        dateStr >= ctx.selectedStartDate && dateStr <= ctx.selectedEndDate &&
+        db.hasLoadedDeskAvailability('shared_zone', 'espacio-compartido', ctx.selectedStartDate, ctx.selectedEndDate)
+      ) {
+        return normalizeSharedZoneDeskAvail(
+          db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', ctx.selectedStartDate, ctx.selectedEndDate)
+        ).available_desks;
+      }
+      return ctx.totalDesks;
+    }
+    return ctx.totalDesks;
+  }
+
+  function isDateBlockedForActiveContext(dateStr, ctx) {
+    if (!dateStr || !ctx) return true;
+    if (dateStr < ctx.todayIso) return true;
+    if (!ctx.enforceOccupancy) return false;
+    if (ctx.isFullOfficePlan || ctx.isOfficeTeam4) {
+      return ctx.effectiveRanges.some(r => dateStr >= r.start && dateStr <= r.end);
+    }
+    if (ctx.isOfficeFixedDesk || ctx.isSharedZonePlan) {
+      return freeDesksOnDate(dateStr, ctx) < ctx.requestedDesks;
+    }
+    return false;
+  }
+
+  function findFirstBlockingDateInRange(startDateStr, endDateStr, ctx) {
+    if (!startDateStr || !endDateStr || endDateStr < startDateStr || !ctx) return startDateStr || null;
+    if (!ctx.enforceOccupancy) return startDateStr < ctx.todayIso ? startDateStr : null;
+    let cursor = startDateStr;
+    let guard = 0;
+    while (cursor <= endDateStr && guard < 420) {
+      guard++;
+      if (isDateBlockedForActiveContext(cursor, ctx)) return cursor;
+      cursor = addDaysToIso(cursor, 1);
+    }
+    return null;
+  }
+
+  function isRangeAvailableForActiveContext(startDateStr, endDateStr, ctx) {
+    if (!startDateStr || !endDateStr || endDateStr < startDateStr || !ctx) return false;
+    if (startDateStr < ctx.todayIso) return false;
+    return findFirstBlockingDateInRange(startDateStr, endDateStr, ctx) === null;
+  }
+
+  function getValidMonthlyStartDays(monthKey, ctx) {
+    if (!monthKey) return [];
+    const openDays = getMonthlyStartDayOptions(monthKey);
+    if (!ctx || !ctx.enforceOccupancy) return openDays;
+    return openDays.filter(day => {
+      const candStart = `${monthKey}-${String(day).padStart(2, '0')}`;
+      if (isDateBlockedForActiveContext(candStart, ctx)) return false;
+      const candEnd = computeMonthlyEffectiveEndDate(candStart, 1);
+      return isRangeAvailableForActiveContext(candStart, candEnd, ctx);
+    });
+  }
+
+  function evaluateMonthStatus(year, month, ctx) {
+    const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+    if (!ctx || monthKey < ctx.currentMonth || monthKey > ctx.maxMonth) {
+      return { status: 'past_or_out', monthKey, label: '', tooltip: '', monthOverlaps: [] };
+    }
+
+    const bounds = getMonthDateBounds(monthKey);
+    const mStart = monthKey === ctx.currentMonth && ctx.todayIso > bounds.firstDay ? ctx.todayIso : bounds.firstDay;
+    const mEnd = bounds.lastDay;
+    const monthOverlaps = ctx.effectiveRanges.filter(r => r.start <= mEnd && r.end >= mStart);
+
+    const freeDatesInMonth = [];
+    let blockedDaysCount = 0;
+    let firstDayBlocked = false;
+    let minFreeDesksInMonth = ctx.totalDesks;
+    for (let cursor = mStart; cursor <= mEnd; cursor = addDaysToIso(cursor, 1)) {
+      const blocked = isDateBlockedForActiveContext(cursor, ctx);
+      if (cursor === mStart) firstDayBlocked = blocked;
+      if (ctx.isOfficeFixedDesk || ctx.isSharedZonePlan) {
+        const freeToday = freeDesksOnDate(cursor, ctx);
+        if (freeToday < minFreeDesksInMonth) minFreeDesksInMonth = freeToday;
+      }
+      if (blocked) {
+        blockedDaysCount++;
+      } else {
+        freeDatesInMonth.push(cursor);
+      }
+    }
+
+    const blockedOverlaps = monthOverlaps.filter(r => findFirstBlockingDateInRange(r.start, r.end, ctx) !== null);
+    const mergedTooltipText = formatMergedRangesEs(blockedOverlaps);
+    const tooltip = mergedTooltipText ? `Ocupada ${mergedTooltipText}` : '';
+
+    if (freeDatesInMonth.length === 0) {
+      return {
+        status: 'occupied',
+        monthKey,
+        label: 'Ocupada',
+        tooltip,
+        monthOverlaps
+      };
+    }
+
+    // Buscar primera fecha libre en M que permita al menos 1 mes completo continuo (priorizando día hábil abierto)
+    let firstBookableOpen = null;
+    let firstBookableAny = null;
+    for (let i = 0; i < freeDatesInMonth.length; i++) {
+      const candStart = freeDatesInMonth[i];
+      const candEnd = computeMonthlyEffectiveEndDate(candStart, 1);
+      if (isRangeAvailableForActiveContext(candStart, candEnd, ctx)) {
+        if (!firstBookableAny) firstBookableAny = candStart;
+        if (db.isBusinessDayOpen(candStart)) {
+          firstBookableOpen = candStart;
+          break;
+        }
+      }
+    }
+    const firstBookableDate = firstBookableOpen || firstBookableAny;
+
+    if (!firstBookableDate) {
+      // Hay días libres en M, pero NO cabe 1 mes completo continuo → Solo consulta
+      const firstFreeDate = freeDatesInMonth[0];
+      const maxProbeEnd = computeMonthlyEffectiveEndDate(firstFreeDate, 1);
+      let lastFreeDate = firstFreeDate;
+      let nextBlockStart = null;
+      let cursor = addDaysToIso(firstFreeDate, 1);
+      let guard = 0;
+      while (cursor <= maxProbeEnd && guard < 40) {
+        guard++;
+        if (isDateBlockedForActiveContext(cursor, ctx)) {
+          nextBlockStart = cursor;
+          break;
+        }
+        lastFreeDate = cursor;
+        cursor = addDaysToIso(cursor, 1);
+      }
+      const freeDaysCount = Math.max(
+        1,
+        Math.round((Date.parse(`${lastFreeDate}T00:00:00Z`) - Date.parse(`${firstFreeDate}T00:00:00Z`)) / 86400000) + 1
+      );
+      const shortName = MONTHLY_CAL_SHORT_ES[month - 1] || '';
+      const fDay = Number(firstFreeDate.slice(8, 10));
+      const lDay = Number(lastFreeDate.slice(8, 10));
+      const gapLabel = lastFreeDate.slice(0, 7) === monthKey
+        ? (fDay === lDay ? `Libre ${fDay} ${shortName}` : `Libre ${fDay}–${lDay} ${shortName}`)
+        : `Libre ${fDay} ${shortName}–${lDay} ${MONTHLY_CAL_SHORT_ES[Number(lastFreeDate.slice(5, 7)) - 1] || ''}`;
+      const gapTooltip = nextBlockStart
+        ? `Disponible del ${formatIsoSlash(firstFreeDate)} al ${formatIsoSlash(lastFreeDate)} (${freeDaysCount} ${freeDaysCount === 1 ? 'día' : 'días'}) · Reservada desde el ${formatIsoSlash(nextBlockStart)}`
+        : `Disponible del ${formatIsoSlash(firstFreeDate)} al ${formatIsoSlash(lastFreeDate)} (${freeDaysCount} ${freeDaysCount === 1 ? 'día' : 'días'}) · Solo consulta`;
+      return {
+        status: 'insufficient_gap',
+        monthKey,
+        label: gapLabel,
+        sublabel: 'Solo consulta',
+        tooltip: gapTooltip,
+        firstFreeDate,
+        lastFreeDate,
+        freeDaysCount,
+        nextBlockStart,
+        monthOverlaps
+      };
+    }
+
+    if (blockedDaysCount === 0 && (firstBookableDate === mStart || !firstDayBlocked)) {
+      const hasPartialDesks = Boolean((ctx.isOfficeFixedDesk || ctx.isSharedZonePlan) && minFreeDesksInMonth < ctx.totalDesks && minFreeDesksInMonth >= ctx.requestedDesks);
+      const deskHint = hasPartialDesks
+        ? (minFreeDesksInMonth === 1 ? `1 de ${ctx.totalDesks} libre` : `${minFreeDesksInMonth} de ${ctx.totalDesks} libres`)
+        : '';
+      return {
+        status: 'available',
+        monthKey,
+        label: deskHint || 'Disponible',
+        deskHint,
+        tooltip: hasPartialDesks ? `Quedan ${deskHint} en este mes` : '',
+        firstFreeDay: firstBookableDate,
+        firstBookableDate,
+        monthOverlaps: []
+      };
+    }
+
+    return {
+      status: 'partial',
+      monthKey,
+      label: firstDayBlocked ? `Libre desde ${formatIsoShort(firstBookableDate)}` : 'Ocupada parcial',
+      tooltip,
+      firstFreeDay: firstBookableDate,
+      firstBookableDate,
+      monthOverlaps
+    };
+  }
+
+  function findFirstBookableMonthInHorizon(ctx, fromMonthKey = null) {
+    if (!ctx) return null;
+    const startMk = fromMonthKey && fromMonthKey > ctx.currentMonth ? fromMonthKey : ctx.currentMonth;
+    let cursorMk = startMk;
+    let guard = 0;
+    while (cursorMk <= ctx.maxMonth && guard < 80) {
+      guard++;
+      const [y, m] = cursorMk.split('-').map(Number);
+      const st = evaluateMonthStatus(y, m, ctx);
+      if (st.status === 'available' || st.status === 'partial') {
+        return st;
+      }
+      cursorMk = addMonthsToMonthKey(cursorMk, 1);
+    }
+    return null;
+  }
+
+  function findNextFreeStartDateForContext(ctx, durationMonths, fromIso) {
+    if (!ctx || !fromIso || fromIso > ctx.windowTo) return null;
+    if (!ctx.enforceOccupancy || !ctx.effectiveRanges.length) return fromIso;
     let candidate = fromIso;
     let guard = 0;
-    while (candidate <= maxWindowEndIso && guard < 40) {
+    while (candidate <= ctx.windowTo && guard < 120) {
       guard++;
-      const candEnd = db.computeMonthlyEndDate(candidate, durationMonths);
-      const overlaps = getOverlappingUnitRanges(unitRanges, candidate, candEnd);
-      if (!overlaps.length) return candidate;
-      const latestEnd = overlaps.reduce((acc, r) => (r.end > acc ? r.end : acc), overlaps[0].end);
-      const nextCand = addDaysToIso(latestEnd, 1);
+      if (candidate.slice(0, 7) > ctx.maxMonth) return null;
+      const candEnd = computeMonthlyEffectiveEndDate(candidate, durationMonths);
+      const blocker = findFirstBlockingDateInRange(candidate, candEnd, ctx);
+      if (!blocker) return candidate;
+      // Saltar al día siguiente del bloque que cubre blocker
+      const covering = ctx.effectiveRanges.filter(r => blocker >= r.start && blocker <= r.end);
+      const jumpEnd = covering.length
+        ? covering.reduce((acc, r) => (r.end > acc ? r.end : acc), covering[0].end)
+        : blocker;
+      const nextCand = addDaysToIso(jumpEnd, 1);
       if (nextCand <= candidate) break;
       candidate = nextCand;
     }
@@ -5340,24 +6423,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.applyMonthlyQuickStartDate = function(isoDate) {
     if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return;
-    const currentMonth = monthKeyFromDate(getCaracasDate());
-    const maxMonth = addMonthsToMonthKey(currentMonth, 11);
+    const { currentMonth, maxMonth } = getMonthlyYearBounds();
     const targetMonth = isoDate.slice(0, 7);
     if (targetMonth < currentMonth || targetMonth > maxMonth) return;
+
+    const plan = state.booking.selectedPlanId ? db.getPlan(state.booking.selectedPlanId) : null;
+    const ctx = buildActiveAvailabilityContext(plan);
     const targetDay = Number(isoDate.slice(8, 10)) || 1;
-    const desiredDur = Math.max(Number(state.booking.durationMonths || 1), 1);
-    let endMonth = addMonthsToMonthKey(targetMonth, desiredDur - 1);
-    if (endMonth > maxMonth) endMonth = maxMonth;
+    let desiredDur = Math.max(Number(state.booking.durationMonths || 1), 1);
+    const maxAllowedDur = Math.min(MONTHLY_MAX_DURATION_MONTHS, monthDistance(targetMonth, maxMonth) + 1);
+    if (desiredDur > maxAllowedDur) desiredDur = maxAllowedDur;
+    // Asegurar que la duración deseada sea 100% libre desde isoDate
+    while (desiredDur > 1 && !isRangeAvailableForActiveContext(isoDate, computeMonthlyEffectiveEndDate(isoDate, desiredDur), ctx)) {
+      desiredDur--;
+    }
+    if (!isRangeAvailableForActiveContext(isoDate, computeMonthlyEffectiveEndDate(isoDate, 1), ctx)) {
+      return;
+    }
+    const endMonth = addMonthsToMonthKey(targetMonth, desiredDur - 1);
 
     state.booking.monthlyRangeStartMonth = targetMonth;
     state.booking.monthlyRangeEndMonth = endMonth;
     state.booking.monthlyStartDay = targetDay;
-    state.booking.durationMonths = monthDistance(targetMonth, endMonth) + 1;
+    state.booking.lockedStartDate = isoDate;
+    state.booking.hasUserPickedStart = true;
+    state.booking.monthlySelectionCleared = false;
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
+    state.booking.monthlyCalendarYear = Number(targetMonth.slice(0, 4));
+    state.booking.monthlyCalendarYearManual = true;
+    state.booking.durationMonths = desiredDur;
     updateMonthlySelectedDate();
-    state.booking.lastMonthlyFetchKey = '';
-    state.booking.lastDeskFetchKey = '';
-    state.booking.lastSocialFetchKey = '';
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.openOfficePhotosLightbox = function(unitId) {
@@ -5443,49 +6545,18 @@ document.addEventListener('DOMContentLoaded', () => {
         <button type="button" onclick="window.toggleDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
       </span>
     `).join('');
-    const dayPassByMonth = state.booking.dayPassDates.reduce((groups, dateKey) => {
-      const monthKey = dateKey.slice(0, 7);
-      groups[monthKey] = (groups[monthKey] || 0) + 1;
-      return groups;
-    }, {});
-    const qualifyingMonths = Object.entries(dayPassByMonth)
-      .filter(([, count]) => count >= 11)
-      .sort(([monthA], [monthB]) => monthA.localeCompare(monthB));
-    const suggestedMonth = qualifyingMonths[0];
-    const showFlexComparison = Boolean(suggestedMonth) && !state.booking.dayPassComparisonDismissed;
-    const suggestedMonthKey = suggestedMonth ? suggestedMonth[0] : null;
-    const suggestedMonthCount = suggestedMonth ? suggestedMonth[1] : 0;
-
-    let extraMonthsSummary = '';
-    let extraDaysTotalCount = 0;
-    if (suggestedMonthKey) {
-      let flexEndMonth = suggestedMonthKey;
-      const qualKeys = qualifyingMonths.map(([mk]) => mk);
-      let probe = addMonthsToMonthKey(suggestedMonthKey, 1);
-      while (qualKeys.includes(probe)) {
-        flexEndMonth = probe;
-        probe = addMonthsToMonthKey(probe, 1);
-      }
-      const otherMonthEntries = Object.entries(dayPassByMonth)
-        .filter(([mk]) => mk < suggestedMonthKey || mk > flexEndMonth)
-        .sort(([a], [b]) => a.localeCompare(b));
-      extraDaysTotalCount = otherMonthEntries.reduce((sum, [, c]) => sum + c, 0);
-      extraMonthsSummary = otherMonthEntries.map(([mk]) => formatMonthLabel(mk)).join(', ');
+    const dayPassReco = evaluateDayPassRecommendation(state.booking.dayPassDates, quote.ivaAlicuota);
+    if (!dayPassReco) {
+      state.booking.dismissedDayPassSuggestionTier = null;
+      state.booking.dayPassComparisonDismissed = false;
     }
-
-    const flexComparisonHtml = showFlexComparison ? `
-      <div class="plan-comparison-alert" role="status">
-        <strong>Tu selección supera 10 días en ${formatMonthLabel(suggestedMonthKey)}</strong>
-        <p>En ${formatMonthLabel(suggestedMonthKey)} seleccionaste ${suggestedMonthCount} días en Day Pass ($${suggestedMonthCount * 10} + IVA) vs. Freelancer Flex = $100/mes + IVA (cubre hasta 12 días en ese mes + 1h de sala).</p>
-        ${extraDaysTotalCount > 0 ? `
-          <p>Tus ${extraDaysTotalCount} ${extraDaysTotalCount === 1 ? 'día adicional' : 'días adicionales'} en ${htmlEscape(extraMonthsSummary)} ($${extraDaysTotalCount * 10} + IVA) se conservarán como Day Pass dentro del mismo pedido para que no pagues un mes completo extra.</p>
-        ` : `
-          <p>Freelancer Flex cubre hasta 12 días dentro de ese mes, acceso biométrico y 1 hora de sala de reuniones.</p>
-        `}
-        <div class="plan-comparison-actions">
-          <button type="button" class="btn btn-primary" onclick="window.changeDayPassToFreelancerFlex('${suggestedMonthKey}')">Cambiar a Freelancer Flex</button>
-          <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison()">Continuar con Day Pass</button>
-        </div>
+    const flexComparisonHtml = buildDayPassRecommendationHtml(dayPassReco);
+    const showRecoPill = Boolean(flexComparisonHtml && dayPassReco);
+    const sidebarRecoPillHtml = showRecoPill ? `
+      <div class="sidebar-flex-saving-pill">
+        <span>💡 ${dayPassReco.tier === 'flex'
+          ? `Ahorras cambiando ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Flex`
+          : `Te conviene cambiar ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Pro`}</span>
       </div>
     ` : '';
 
@@ -5538,11 +6609,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
         </div>
       ` : ''}
-      ${showFlexComparison ? `
-        <div class="sidebar-flex-saving-pill">
-          <span>💡 Ahorras cambiando ${htmlEscape(formatMonthLabel(suggestedMonthKey))} a Freelancer Flex</span>
-        </div>
-      ` : ''}
+      <div id="daypass-sidebar-reco-slot">${sidebarRecoPillHtml}</div>
       ${selectedDayEvents.length ? `
         <div class="sidebar-social-event-alert">
           <strong>⚠️ Evento en Área Social:</strong>
@@ -5587,22 +6654,22 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="booking-step-shell">
         <div class="availability-grid-layout">
           <div class="availability-main-col">
-            ${flexComparisonHtml}
-
-            ${socialEventsBannerHtml}
+            <div id="daypass-social-events-slot">${socialEventsBannerHtml}</div>
 
             <div class="daypass-strict-notice">
               <strong>Day Pass · Área Social:</strong> Cubre puestos flexibles por día (aforo diario hasta ${db.getSocialDailyIndividualLimit()} reservas individuales; no incluye salas de reuniones). Domingos cerrado.
             </div>
 
+            <div id="daypass-recommendation-slot">${flexComparisonHtml}</div>
+
             ${renderDayPassDateStrip(state.booking.selectedDate, socialStatus)}
 
             <div class="booking-surface-card booking-daypass-chips-card">
               <div class="daypass-chips-heading">
-                <strong>Días agregados a tu Day Pass (${state.booking.dayPassDates.length})</strong>
-                <button type="button" class="booking-text-action" onclick="window.clearDayPassDates()" ${state.booking.dayPassDates.length ? '' : 'disabled'}>Deseleccionar todo</button>
+                <strong id="daypass-chips-count">Días agregados a tu Day Pass (${state.booking.dayPassDates.length})</strong>
+                <button type="button" id="daypass-clear-btn" class="booking-text-action" onclick="window.clearDayPassDates()" ${state.booking.dayPassDates.length ? '' : 'disabled'}>Deseleccionar todo</button>
               </div>
-              <div class="daypass-days-chips">${dateChips || '<span class="booking-muted-empty">Ningún día seleccionado aún.</span>'}</div>
+              <div class="daypass-days-chips" id="daypass-days-chips">${dateChips || '<span class="booking-muted-empty">Ningún día seleccionado aún.</span>'}</div>
             </div>
 
             ${extraRoomSection}
@@ -5620,6 +6687,11 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    const recoSlotInit = document.getElementById('daypass-recommendation-slot');
+    if (recoSlotInit) recoSlotInit.dataset.lastHtml = flexComparisonHtml;
+    const socialSlotInit = document.getElementById('daypass-social-events-slot');
+    if (socialSlotInit) socialSlotInit.dataset.lastHtml = socialEventsBannerHtml;
 
     const mobileVal = document.getElementById('mobile-bottom-total-val');
     const mobileBtn = document.getElementById('mobile-bottom-action-btn');
@@ -5774,13 +6846,214 @@ document.addEventListener('DOMContentLoaded', () => {
     renderBookingFlow();
   };
 
-  function renderMonthlyPlanStep2(container, plan) {
+  function getMonthlyAvailableYears(currentMonth, maxMonth) {
+    const startY = Number(String(currentMonth).slice(0, 4));
+    const endY = Number(String(maxMonth).slice(0, 4));
+    const years = [];
+    for (let y = startY; y <= endY; y++) years.push(y);
+    return years;
+  }
+
+  function computeMonthCoverage(monthKey, effectiveStartDate, effectiveEndDate, startMonth) {
+    if (!effectiveStartDate || !effectiveEndDate || !startMonth) return null;
+    const bounds = getMonthDateBounds(monthKey);
+    if (effectiveEndDate < bounds.firstDay || effectiveStartDate > bounds.lastDay) return null;
+
+    const covStart = effectiveStartDate > bounds.firstDay ? effectiveStartDate : bounds.firstDay;
+    const covEnd = effectiveEndDate < bounds.lastDay ? effectiveEndDate : bounds.lastDay;
+    const sDay = Number(covStart.slice(8, 10));
+    const eDay = Number(covEnd.slice(8, 10));
+    const daysInMonth = bounds.daysInMonth;
+    const monthIdx = Number(monthKey.slice(5, 7)) - 1;
+    const shortName = MONTHLY_CAL_SHORT_ES[monthIdx] || '';
+    const effectiveEndMonth = effectiveEndDate.slice(0, 7);
+
+    const covStartPct = ((sDay - 1) / daysInMonth) * 100;
+    const covWidthPct = ((eDay - sDay + 1) / daysInMonth) * 100;
+
+    if (sDay === 1 && eDay === daysInMonth) {
+      const isStart = monthKey === startMonth;
+      const isEnd = monthKey === effectiveEndMonth;
+      const roleTag = isStart ? 'Inicio' : (isEnd ? 'Fin' : 'Incluido');
+      return {
+        kind: 'full',
+        isStart,
+        isEnd,
+        isOverflow: false,
+        roleTag,
+        rangeText: `1–${daysInMonth} ${shortName}`,
+        label: `${roleTag} · 1–${daysInMonth} ${shortName}`,
+        covStartPct: 0,
+        covWidthPct: 100
+      };
+    }
+
+    if (sDay > 1 && eDay === daysInMonth) {
+      return {
+        kind: 'partial-start',
+        isStart: true,
+        isEnd: false,
+        isOverflow: false,
+        roleTag: 'Inicio',
+        rangeText: `${sDay}–${daysInMonth} ${shortName}`,
+        label: `Inicio · ${sDay}–${daysInMonth} ${shortName}`,
+        covStartPct,
+        covWidthPct
+      };
+    }
+
+    if (sDay === 1 && eDay < daysInMonth) {
+      return {
+        kind: 'partial-end',
+        isStart: false,
+        isEnd: true,
+        isOverflow: true,
+        roleTag: 'Cierre',
+        rangeText: `Hasta ${eDay} ${shortName}`,
+        label: `Hasta ${eDay} ${shortName}`,
+        covStartPct: 0,
+        covWidthPct: (eDay / daysInMonth) * 100
+      };
+    }
+
+    return {
+      kind: 'partial-mid',
+      isStart: monthKey === startMonth,
+      isEnd: monthKey === effectiveEndMonth,
+      isOverflow: false,
+      roleTag: 'Parcial',
+      rangeText: `${sDay}–${eDay} ${shortName}`,
+      label: `${sDay}–${eDay} ${shortName}`,
+      covStartPct,
+      covWidthPct
+    };
+  }
+
+  function buildMonthlyCalendarCellsHtml(
+    activeYear,
+    availCtx,
+    hasSelection,
+    startMonth,
+    effectiveStartDate,
+    effectiveEndDate,
+    activeGapMonthKey,
+    activeOccMonthKey
+  ) {
+    const selectionValid = Boolean(
+      hasSelection &&
+      effectiveStartDate &&
+      effectiveEndDate &&
+      isRangeAvailableForActiveContext(effectiveStartDate, effectiveEndDate, availCtx)
+    );
+
+    return MONTHLY_CAL_NAMES_ES.map((monthName, idx) => {
+      const monthNum = idx + 1;
+      const monthKey = `${activeYear}-${String(monthNum).padStart(2, '0')}`;
+      const mStatus = evaluateMonthStatus(activeYear, monthNum, availCtx);
+      const rawCov = selectionValid
+        ? computeMonthCoverage(monthKey, effectiveStartDate, effectiveEndDate, startMonth)
+        : null;
+
+      // 1. Fuera de horizonte [hoy, hoy + 1 año]
+      if (mStatus.status === 'past_or_out') {
+        if (rawCov && rawCov.isOverflow) {
+          return `
+            <button type="button" class="month-calendar-cell month-covered-partial-end month-overflow month-disabled-overflow" data-month-key="${monthKey}" disabled
+              aria-label="${monthName} ${activeYear}: ${htmlEscape(rawCov.label)}" aria-pressed="true">
+              <div class="month-cell-top">
+                <span class="month-calendar-name">${monthName}</span>
+              </div>
+              <span class="month-calendar-status">${htmlEscape(rawCov.label)}</span>
+              <span class="month-cov-track" aria-hidden="true">
+                <span class="month-cov-fill" style="--cov-start:${rawCov.covStartPct.toFixed(2)}%; --cov-width:${rawCov.covWidthPct.toFixed(2)}%;"></span>
+              </span>
+            </button>
+          `;
+        }
+        return `
+          <button type="button" class="month-calendar-cell month-disabled" data-month-key="${monthKey}" disabled
+            aria-label="${monthName} ${activeYear}: no disponible" aria-pressed="false">
+            <div class="month-cell-top">
+              <span class="month-calendar-name">${monthName}</span>
+            </div>
+          </button>
+        `;
+      }
+
+      const titleAttr = mStatus.tooltip ? ` title="${htmlEscape(mStatus.tooltip)}"` : '';
+
+      // 2. Mes 100% OCUPADO: estilo fijo e intocable, JAMÁS se pinta en naranja
+      if (mStatus.status === 'occupied') {
+        const isOccActive = activeOccMonthKey === monthKey;
+        return `
+          <button type="button" class="month-calendar-cell month-occupied-full ${isOccActive ? 'is-occ-active' : ''}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
+            aria-label="${monthName} ${activeYear}: Ocupada" aria-pressed="false">
+            <div class="month-cell-top">
+              <span class="month-calendar-name">${monthName}</span>
+              <span class="month-occ-badge">Ocupada</span>
+            </div>
+          </button>
+        `;
+      }
+
+      // 3. Mes con días libres insuficientes ("Solo consulta"): JAMÁS se pinta en naranja ni habilita cotización
+      if (mStatus.status === 'insufficient_gap') {
+        const isGapActive = activeGapMonthKey === monthKey;
+        return `
+          <button type="button" class="month-calendar-cell month-insufficient-gap ${isGapActive ? 'is-gap-active' : ''}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
+            aria-label="${monthName} ${activeYear}: ${htmlEscape(mStatus.label)}, Solo consulta" aria-pressed="false">
+            <div class="month-cell-top">
+              <span class="month-calendar-name">${monthName}</span>
+              <span class="month-gap-badge">Solo consulta</span>
+            </div>
+            <span class="month-calendar-status">${htmlEscape(mStatus.label)}</span>
+          </button>
+        `;
+      }
+
+      // 4. Mes disponible o parcial CUBIERTO por una selección 100% válida
+      if (rawCov) {
+        const kindClass = rawCov.kind === 'full'
+          ? `month-covered-full ${rawCov.isStart || rawCov.isEnd ? 'month-start-end' : 'month-intermediate'}`
+          : (rawCov.kind === 'partial-start'
+            ? 'month-covered-partial-start month-start-end'
+            : (rawCov.kind === 'partial-end' ? 'month-covered-partial-end month-overflow' : 'month-covered-partial-mid month-intermediate'));
+        const badgeHtml = rawCov.kind === 'full'
+          ? `<span class="month-role-badge ${rawCov.isStart ? 'is-start' : (rawCov.isEnd ? 'is-end' : 'is-mid')}">${htmlEscape(rawCov.roleTag)}</span>`
+          : '';
+        const statusText = rawCov.kind === 'full' ? rawCov.rangeText : rawCov.label;
+        return `
+          <button type="button" class="month-calendar-cell ${kindClass}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
+            aria-label="${monthName} ${activeYear}: ${htmlEscape(rawCov.label)}" aria-pressed="true">
+            <div class="month-cell-top">
+              <span class="month-calendar-name">${monthName}</span>
+              ${badgeHtml}
+            </div>
+            <span class="month-calendar-status">${htmlEscape(statusText)}</span>
+            <span class="month-cov-track" aria-hidden="true">
+              <span class="month-cov-fill" style="--cov-start:${rawCov.covStartPct.toFixed(2)}%; --cov-width:${rawCov.covWidthPct.toFixed(2)}%;"></span>
+            </span>
+          </button>
+        `;
+      }
+
+      // 5. Mes disponible o parcial SIN selección encima
+      const partialClass = (mStatus.status === 'partial' || mStatus.deskHint) ? 'month-occupied-partial' : '';
+      const statusText = mStatus.status === 'partial' ? mStatus.label : (mStatus.deskHint || '');
+      return `
+        <button type="button" class="month-calendar-cell month-available ${partialClass}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
+          aria-label="${monthName} ${activeYear}: ${htmlEscape(statusText || 'Disponible')}" aria-pressed="false">
+          <div class="month-cell-top">
+            <span class="month-calendar-name">${monthName}</span>
+          </div>
+          ${statusText ? `<span class="month-calendar-status">${htmlEscape(statusText)}</span>` : ''}
+        </button>
+      `;
+    }).join('');
+  }
+
+  function computeMonthlyStep2Model(plan) {
     initializeMonthlyRange(false);
-    const startDate = state.booking.selectedDate;
-    const durationMonths = state.booking.durationMonths || 1;
-    const endDate = db.computeMonthlyEndDate(startDate, durationMonths);
-    const startMonth = state.booking.monthlyRangeStartMonth;
-    const endMonth = state.booking.monthlyRangeEndMonth;
 
     const isFreelancerFlex = plan.id === 'freelancer-flex';
     const isFreelancerPro = plan.id === 'freelancer-pro';
@@ -5792,17 +7065,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const isFullOfficePlan = plan.id === 'oficinas-privadas';
     const isOfficePlan = isOfficeFixedDesk || isOfficeTeam4 || isFullOfficePlan;
 
-    if (isFreelancerFlex) {
-      state.booking.flexExtraDayPassDates = (state.booking.flexExtraDayPassDates || [])
-        .filter(d => {
-          const mk = d.slice(0, 7);
-          return mk < startMonth || mk > endMonth;
-        })
-        .sort();
-    }
-    const extraDayPassDates = isFreelancerFlex ? (state.booking.flexExtraDayPassDates || []) : [];
+    const todayIso = getCaracasDate();
+    const { currentMonth, minYear, maxYear, maxMonth, windowFrom, windowTo } = getMonthlyYearBounds(todayIso);
+    const availableYears = getMonthlyAvailableYears(currentMonth, maxMonth);
+    const allUnitRanges = isOfficePlan ? db.getCachedUnitOccupiedRanges(windowFrom, windowTo) : {};
 
-    // Unidades elegibles para planes de oficina
     const eligibleOffices = isOfficePlan
       ? getOfficialOfficeUnits(true).filter(u => (isOfficeFixedDesk || isOfficeTeam4) ? (u.supports_fixed_desk && u.supports_team_4_plan) : true)
       : [];
@@ -5813,23 +7080,128 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const selectedOffice = isOfficePlan ? eligibleOffices.find(u => u.id === state.booking.selectedUnitId) : null;
 
-    // Disponibilidad real de escritorios (Zona Compartida u Oficina)
+    // Contexto único de disponibilidad para el calendario y avisos
+    const availCtx = buildActiveAvailabilityContext(plan, {
+      unitId: selectedOffice ? selectedOffice.id : null
+    });
+
+    // Regla 2A: Prohibido preseleccionar o sombrear fechas no disponibles o aún no verificadas
+    const clearMonthlySelectionInState = () => {
+      state.booking.monthlyRangeStartMonth = null;
+      state.booking.monthlyRangeEndMonth = null;
+      state.booking.durationMonths = 0;
+      state.booking.hasUserPickedStart = false;
+      state.booking.monthlySelectionCleared = true;
+      state.booking.lockedStartDate = null;
+      state.booking.selectedDate = null;
+    };
+
+    if (isOfficePlan && !availCtx.rangesLoaded && !state.booking.hasUserPickedStart) {
+      clearMonthlySelectionInState();
+    } else if (state.booking.monthlyRangeStartMonth && Number(state.booking.durationMonths) > 0 && state.booking.selectedDate) {
+      const candStart = state.booking.selectedDate;
+      const candEnd = computeMonthlyEffectiveEndDate(candStart, Number(state.booking.durationMonths) || 1);
+      if (!isRangeAvailableForActiveContext(candStart, candEnd, availCtx)) {
+        clearMonthlySelectionInState();
+      }
+    }
+
+    const hasSelection = Boolean(state.booking.monthlyRangeStartMonth && Number(state.booking.durationMonths) > 0 && state.booking.selectedDate);
+    const startMonth = hasSelection ? state.booking.monthlyRangeStartMonth : null;
+    const endMonth = hasSelection ? state.booking.monthlyRangeEndMonth : null;
+    const durationMonths = hasSelection ? Math.max(Number(state.booking.durationMonths) || 1, 1) : 0;
+    const startDate = hasSelection ? state.booking.selectedDate : null;
+    const endDate = hasSelection ? computeMonthlyEffectiveEndDate(startDate, durationMonths) : null;
+
+    // Primer mes reservable en el horizonte de 12 meses (para salto automático de año y CTA "Ir al próximo mes libre")
+    const firstBookableMonth = availCtx.enforceOccupancy
+      ? findFirstBookableMonthInHorizon(availCtx)
+      : null;
+
+    // Si el año visible no tiene ningún mes reservable y el usuario no forzó el año manualmente, saltar al año del primer mes libre
+    if (!availableYears.includes(Number(state.booking.monthlyCalendarYear))) {
+      state.booking.monthlyCalendarYear = startMonth ? Number(startMonth.slice(0, 4)) : availableYears[0];
+      if (!availableYears.includes(state.booking.monthlyCalendarYear)) {
+        state.booking.monthlyCalendarYear = availableYears[0];
+      }
+    }
+    if (availCtx.enforceOccupancy && availCtx.rangesLoaded && !state.booking.monthlyCalendarYearManual && !hasSelection && firstBookableMonth) {
+      const curYr = Number(state.booking.monthlyCalendarYear);
+      let yearHasBookable = false;
+      for (let mNum = 1; mNum <= 12; mNum++) {
+        const st = evaluateMonthStatus(curYr, mNum, availCtx);
+        if (st.status === 'available' || st.status === 'partial') {
+          yearHasBookable = true;
+          break;
+        }
+      }
+      if (!yearHasBookable) {
+        const nextYr = Number(firstBookableMonth.monthKey.slice(0, 4));
+        if (availableYears.includes(nextYr)) {
+          state.booking.monthlyCalendarYear = nextYr;
+        }
+      }
+    }
+    const activeYear = Number(state.booking.monthlyCalendarYear);
+
+    if (isFreelancerFlex && hasSelection) {
+      state.booking.flexExtraDayPassDates = (state.booking.flexExtraDayPassDates || [])
+        .filter(d => {
+          const mk = d.slice(0, 7);
+          return mk < startMonth || mk > endMonth;
+        })
+        .sort();
+    }
+    const extraDayPassDates = isFreelancerFlex ? (state.booking.flexExtraDayPassDates || []) : [];
+
+    const refStartDate = startDate || getInitialDate();
+    const refEndDate = endDate || computeMonthlyEffectiveEndDate(refStartDate, 1);
+    const unitAvailabilityMap = isOfficePlan
+      ? buildUnitAvailabilityMap(eligibleOffices, allUnitRanges, refStartDate, refEndDate, plan.id)
+      : {};
+    const selectedUnitAvail = (isOfficePlan && selectedOffice) ? unitAvailabilityMap[selectedOffice.id] : null;
+
     let deskAvail = null;
     if (isSharedZonePlan) {
-      deskAvail = db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', startDate, endDate);
-      const maxForPlan = isSharedTeam6 ? Math.min(6, deskAvail.available_desks) : deskAvail.available_desks;
+      let rawShared = db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', refStartDate, refEndDate);
+      if (hasSelection && !db.hasLoadedDeskAvailability('shared_zone', 'espacio-compartido', refStartDate, refEndDate)) {
+        const mBounds = getMonthDateBounds(refStartDate.slice(0, 7));
+        const mStart = refStartDate.slice(0, 7) === currentMonth && todayIso > mBounds.firstDay ? todayIso : mBounds.firstDay;
+        if (refStartDate === mStart && refEndDate === mBounds.lastDay && db.hasLoadedDeskAvailability('shared_zone', 'espacio-compartido', mStart, mBounds.lastDay)) {
+          rawShared = db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', mStart, mBounds.lastDay);
+        }
+      }
+      deskAvail = normalizeSharedZoneDeskAvail(rawShared);
+      const maxForPlan = isSharedTeam6
+        ? Math.min(6, deskAvail.total_desks, deskAvail.available_desks)
+        : Math.min(deskAvail.total_desks, deskAvail.available_desks);
       if (deskAvail.available_desks > 0) {
         state.booking.desksCount = Math.min(Math.max(Number(state.booking.desksCount || 1), 1), Math.max(maxForPlan, 1));
       } else {
-        state.booking.desksCount = 0;
+        state.booking.desksCount = Math.max(Number(state.booking.desksCount || 1), 1);
       }
     } else if (isOfficePlan && selectedOffice) {
-      deskAvail = db.getCachedDeskAvailability('office', selectedOffice.id, startDate, endDate);
+      const totalD = Math.max(Number(selectedOffice.total_desks || 1), 1);
+      if (selectedUnitAvail && selectedUnitAvail.deskAvail) {
+        deskAvail = {
+          ...selectedUnitAvail.deskAvail,
+          full_office_available: selectedUnitAvail.fullOfficeAvailable
+        };
+      } else {
+        deskAvail = {
+          target_type: 'office',
+          target_id: selectedOffice.id,
+          total_desks: totalD,
+          occupied_desks: selectedUnitAvail && selectedUnitAvail.isBusy ? totalD : 0,
+          available_desks: selectedUnitAvail && selectedUnitAvail.isBusy ? 0 : totalD,
+          full_office_available: selectedUnitAvail ? selectedUnitAvail.fullOfficeAvailable : true
+        };
+      }
       if (isOfficeFixedDesk) {
         if (deskAvail.available_desks > 0) {
           state.booking.desksCount = Math.min(Math.max(Number(state.booking.desksCount || 1), 1), deskAvail.available_desks);
         } else {
-          state.booking.desksCount = 0;
+          state.booking.desksCount = 1;
         }
       } else {
         state.booking.desksCount = Number(selectedOffice.total_desks || 4) || 1;
@@ -5839,359 +7211,396 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const activeDesksCount = Math.max(Number(state.booking.desksCount || 1), 1);
-    const quote = db.calculateMonthlyPlanQuote(plan.id, durationMonths, extraDayPassDates, {
-      desksCount: activeDesksCount,
-      unitId: selectedOffice ? selectedOffice.id : null
-    });
-
-    // Estado de eventos en Área Social para Freelancer Flex / Pro
-    let socialEventsBannerHtml = '';
-    if (isFreelancerFlex || isFreelancerPro) {
-      const socialStatus = db.getCachedSocialAreaStatus(startDate, endDate);
-      socialEventsBannerHtml = renderSocialEventsAlertBanner(socialStatus, []);
-    }
+    const quote = hasSelection
+      ? db.calculateMonthlyPlanQuote(plan.id, durationMonths, extraDayPassDates, {
+          desksCount: activeDesksCount,
+          unitId: selectedOffice ? selectedOffice.id : null
+        })
+      : {
+          unitMonthlyPrice: Number((selectedOffice && selectedOffice.monthly_price) || plan.precio || 0),
+          monthlyPrice: Number((selectedOffice && selectedOffice.monthly_price) || plan.precio || 0),
+          monthlySubtotal: 0,
+          extraDayPassCount: extraDayPassDates.length,
+          extraDayPassUnitPrice: 10,
+          extraDayPassSubtotal: 0,
+          subtotal: 0,
+          ivaAlicuota: 16,
+          ivaMonto: 0,
+          total: 0
+        };
 
     const isPerDesk = isSharedDeskIndividual || isOfficeFixedDesk;
     const hoursPerMonth = isPerDesk
       ? Number(plan.horas_sala_mes || 0) * activeDesksCount
       : Number(plan.horas_sala_mes || 0);
     const totalCreditedHours = hoursPerMonth * durationMonths;
-    const hoursCopy = hoursPerMonth > 0
+    const hoursCopy = (hasSelection && hoursPerMonth > 0)
       ? (durationMonths === 1
         ? `Incluye ${hoursPerMonth} ${hoursPerMonth === 1 ? 'hora' : 'horas'} de sala abonadas a tu cuenta para usar en Sala Beijing o Sala Londres.`
         : `Incluye ${totalCreditedHours} horas de sala acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses) para usar en Sala Beijing o Sala Londres durante todo el período (${formatDateRange(startDate, endDate)}).`)
       : null;
 
-    const todayIso = getCaracasDate();
-    const currentMonth = monthKeyFromDate(todayIso);
-    const maxMonth = addMonthsToMonthKey(currentMonth, 11);
-    const windowFrom = `${currentMonth}-01`;
-    const windowTo = getMonthDateBounds(maxMonth).lastDay;
-    const allUnitRanges = isOfficePlan ? db.getCachedUnitOccupiedRanges(windowFrom, windowTo) : {};
-    const selectedOfficeRanges = (isOfficePlan && selectedOffice) ? (allUnitRanges[selectedOffice.id] || []) : [];
-    const overlappingRanges = (isOfficePlan && selectedOffice) ? getOverlappingUnitRanges(selectedOfficeRanges, startDate, endDate) : [];
-    const nextFreeDate = (isOfficePlan && selectedOffice && !isOfficeFixedDesk)
-      ? findNextFreeStartDate(selectedOfficeRanges, durationMonths, todayIso, windowTo)
+    const showMonthOccupancy = availCtx.enforceOccupancy;
+    const selectedOfficeRanges = availCtx.effectiveRanges;
+    const overlappingRanges = (hasSelection && isOfficePlan && selectedOffice)
+      ? getOverlappingUnitRanges(availCtx.rawUnitRanges, startDate, endDate)
+      : [];
+    const searchFromIso = (startDate && startDate > todayIso) ? startDate : todayIso;
+    const nextFreeDate = (isOfficePlan && selectedOffice)
+      ? findNextFreeStartDateForContext(availCtx, Math.max(durationMonths, 1), searchFromIso)
       : null;
 
-    const monthOptions = Array.from({ length: 12 }, (_, index) => addMonthsToMonthKey(currentMonth, index));
-    const startDayOptions = getMonthlyStartDayOptions(startMonth);
-    const showMonthOccupancy = Boolean(isOfficePlan && selectedOffice && !isOfficeFixedDesk);
-    const monthlyCalendarHtml = `
-      <div class="monthly-calendar">
-        <div class="monthly-calendar-header">
-          <div>
-            <strong>Selecciona el rango mensual</strong>
-            <span>Próximos 12 meses · ${formatMonthLabel(currentMonth)} a ${formatMonthLabel(maxMonth)}</span>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.resetMonthlyRange()">Reiniciar selección</button>
-        </div>
-        <div class="monthly-calendar-grid" role="group" aria-label="Calendario de meses">
-          ${monthOptions.map(monthKey => {
-            const inRange = monthKey >= startMonth && monthKey <= endMonth;
-            const isStart = monthKey === startMonth;
-            const isEnd = monthKey === endMonth;
-            const occ = showMonthOccupancy
-              ? evaluateOfficeMonthOccupancy(selectedOfficeRanges, monthKey, todayIso)
-              : { status: 'free', label: 'Disponible', tooltip: '' };
-            const selClass = isStart || isEnd ? 'month-start-end' : (inRange ? 'month-intermediate' : 'month-available');
-            const occClass = occ.status === 'full' ? 'month-occupied-full' : (occ.status === 'partial' ? 'month-occupied-partial' : '');
-            const baseLabel = isStart && isEnd ? 'Inicio y fin' : (isStart ? 'Inicio' : (isEnd ? 'Fin' : (inRange ? 'Incluido' : '')));
-            const label = occ.status === 'full'
-              ? 'Ocupada'
-              : (occ.status === 'partial' ? occ.label : baseLabel);
-            const titleAttr = occ.tooltip ? ` title="${htmlEscape(occ.tooltip)}"` : '';
-            return `
-              <button type="button" class="month-calendar-cell ${selClass} ${occClass}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
-                aria-label="${formatMonthLabel(monthKey)}: ${htmlEscape(label || 'Disponible')}" aria-pressed="${inRange}">
-                <span class="month-calendar-name">${formatMonthLabel(monthKey)}</span>
-                ${label ? `<span class="month-calendar-status">${htmlEscape(label)}</span>` : ''}
-              </button>
-            `;
-          }).join('')}
-        </div>
-        ${showMonthOccupancy ? `
-          <div class="monthly-calendar-legend" aria-label="Leyenda de disponibilidad mensual">
-            <span><i class="leg-dot is-free"></i>Disponible</span>
-            <span><i class="leg-dot is-partial"></i>Parcialmente ocupada</span>
-            <span><i class="leg-dot is-full"></i>Ocupada</span>
-            <span><i class="leg-dot is-selected"></i>Seleccionado</span>
-          </div>
-        ` : ''}
-        <div class="monthly-start-day-control">
-          <label for="monthly-start-day">Día exacto de inicio</label>
-          <select id="monthly-start-day" class="form-control" onchange="window.setMonthlyStartDay(this.value)">
-            ${startDayOptions.map(day => `<option value="${day}" ${day === state.booking.monthlyStartDay ? 'selected' : ''}>${day}</option>`).join('')}
-          </select>
-          <span>${formatDateRange(startDate, endDate)}${(() => {
-            const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => h.name.toLowerCase() + 's');
-            return closedNames.length ? ` · ${closedNames.join(', ')} cerrados` : '';
-          })()}</span>
-        </div>
-      </div>
-    `;
-
-    const extraChipsHtml = extraDayPassDates.map(d => `
-      <span class="daypass-day-chip">
-        ${htmlEscape(d)}
-        <button type="button" onclick="window.toggleFlexExtraDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
-      </span>
-    `).join('');
-
-    const flexExtraSectionHtml = isFreelancerFlex ? `
-      <div class="flex-extra-days-box">
-        <button type="button" class="flex-extra-days-toggle" aria-expanded="${Boolean(state.booking.flexExtraDayPassEnabled)}" onclick="window.toggleFlexExtraDayPassPanel()">
-          <span>+ ¿Necesitas días adicionales en Área Social fuera de los meses de tu plan? (Day Pass · $10/día + IVA)</span>
-          <span class="flex-extra-days-toggle-pill">${state.booking.flexExtraDayPassEnabled ? (extraDayPassDates.length ? `${extraDayPassDates.length} ${extraDayPassDates.length === 1 ? 'día' : 'días'}` : 'Activo') : 'Opcional'}</span>
-        </button>
-        ${state.booking.flexExtraDayPassEnabled ? `
-          <div class="flex-extra-days-body">
-            ${renderFlexExtraDayPassCalendar(startMonth, endMonth)}
-            <div>
-              <div class="daypass-chips-heading">
-                <strong>Días adicionales seleccionados (${extraDayPassDates.length}):</strong>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.clearFlexExtraDayPassDates()" ${extraDayPassDates.length ? '' : 'disabled'}>Deseleccionar días adicionales</button>
-              </div>
-              <div class="daypass-days-chips">${extraChipsHtml || '<span style="font-size:0.78rem; color:var(--color-neutral-muted);">Ningún día adicional seleccionado. Cambia de mes en el calendario para agregar días fuera de tu plan.</span>'}</div>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    ` : '';
-
-    // --- BLOQUE ZONA COMPARTIDA (INVENTARIO POR ESCRITORIO) ---
-    let sharedZoneBlockHtml = '';
-    if (isSharedZonePlan && deskAvail) {
-      const totalD = Number(deskAvail.total_desks || getSharedZoneTotalDesks());
-      const occD = Number(deskAvail.occupied_desks || 0);
-      const availD = Number(deskAvail.available_desks || 0);
-      const team6Plan = db.getPlan('equipo-metrohub-6');
-      const team6Price = team6Plan && team6Plan.precio != null ? Number(team6Plan.precio) : 850;
-      const indUnitPrice = Number(plan.precio || 180);
-
-      const showTeam6Suggestion = isSharedDeskIndividual && activeDesksCount >= 5 && (activeDesksCount * indUnitPrice) > team6Price && !state.booking.sharedZoneSuggestionDismissed;
-      const suggestionHtml = showTeam6Suggestion ? `
-        <div class="plan-comparison-alert" role="status">
-          <strong>💡 ¡Ahorra cambiando al Plan Equipo Metro-Hub!</strong>
-          <p><strong>${activeDesksCount} escritorios individuales = $${(activeDesksCount * indUnitPrice).toLocaleString('en-US')}/mes + IVA</strong> vs. <strong>Plan Equipo Metro-Hub (hasta 6 escritorios) = $${team6Price}/mes + IVA</strong> (Ahorras <strong>$${((activeDesksCount * indUnitPrice) - team6Price).toLocaleString('en-US')}/mes</strong>).</p>
-          <p>Además incluye <strong>9h de sala/mes</strong> (Beijing/Londres), <strong>branding de la marca</strong> y <strong>prioridad de reservas</strong>.</p>
-          <div class="plan-comparison-actions">
-            <button type="button" class="btn btn-primary" onclick="window.switchSharedZoneToTeam6()">Cambiar a Plan Equipo ($${team6Price}/mes)</button>
-            <button type="button" class="btn btn-outline" onclick="window.dismissSharedZoneSuggestion()">Continuar con escritorios individuales</button>
-          </div>
-        </div>
-      ` : '';
-
-      const team6ShortageHtml = (isSharedTeam6 && availD > 0 && availD < 6) ? `
-        <div class="social-event-alert-banner" role="status">
-          <div class="social-event-alert-title">⚠️ Disponibilidad parcial en Zona Compartida</div>
-          <p class="social-event-alert-note" style="margin:0;">Actualmente hay <strong>${occD} escritorio(s) ocupado(s)</strong> en la zona compartida para estas fechas. Solo quedan <strong>${availD} escritorios disponibles</strong> para el Plan Equipo.</p>
-        </div>
-      ` : '';
-
-      const maxSelectable = isSharedTeam6 ? Math.min(6, availD) : availD;
-      sharedZoneBlockHtml = `
-        ${suggestionHtml}
-        ${team6ShortageHtml}
-        <div class="desk-inventory-card">
-          <div class="desk-inventory-header">
-            <div>
-              <strong>Zona Compartida – Escritorios Fijos</strong>
-              <span class="desk-inventory-sub">${formatDateRange(startDate, endDate)}</span>
-            </div>
-            <span class="desk-availability-pill ${availD > 0 ? 'is-ok' : 'is-empty'}">
-              Disponibles: ${availD} de ${totalD} escritorios fijos
-            </span>
-          </div>
-          ${availD === 0 ? `
-            <div class="auth-denied-box" style="margin-top:0.75rem;">
-              <strong>Sin escritorios disponibles</strong>
-              <p style="margin:0.25rem 0 0;">No hay escritorios disponibles en la Zona Compartida para el período seleccionado. Prueba con otra fecha de inicio.</p>
-            </div>
-          ` : `
-            <div class="desk-stepper-row">
-              <div>
-                <strong>${isSharedTeam6 ? '¿Cuántos escritorios necesita tu equipo?' : 'Cantidad de escritorios a reservar'}</strong>
-                <small style="display:block; color:var(--color-neutral-muted);">
-                  ${isSharedTeam6
-                    ? `Plan Equipo cubre hasta 6 escritorios (máximo disponible ahora: ${maxSelectable}).`
-                    : `$${indUnitPrice}/escritorio/mes + IVA · Incluye ${4 * activeDesksCount}h de sala/mes (Beijing/Londres).`}
-                </small>
-              </div>
-              <div class="persons-stepper-control desk-stepper-control">
-                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxSelectable})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="Reducir escritorios">-</button>
-                <span class="persons-count-num">${activeDesksCount}</span>
-                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxSelectable})" ${activeDesksCount >= maxSelectable ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
-              </div>
-            </div>
-          `}
-        </div>
-      `;
+    // Aviso "Solo consulta" al hacer clic en un mes insufficient_gap
+    let insufficientGapNotice = null;
+    const activeGapMonthKey = state.booking.insufficientGapMonthKey;
+    if (showMonthOccupancy && activeGapMonthKey && activeGapMonthKey >= currentMonth && activeGapMonthKey <= maxMonth) {
+      const [gy, gm] = activeGapMonthKey.split('-').map(Number);
+      const gapOcc = evaluateMonthStatus(gy, gm, availCtx);
+      if (gapOcc.status === 'insufficient_gap') {
+        const nextSearchFrom = gapOcc.nextBlockStart || addDaysToIso(gapOcc.lastFreeDate, 1);
+        const rawNextMonthly = findNextFreeStartDateForContext(availCtx, 1, nextSearchFrom);
+        const nextMonthlyFreeDate = (rawNextMonthly && rawNextMonthly.slice(0, 7) <= maxMonth) ? rawNextMonthly : null;
+        insufficientGapNotice = {
+          monthKey: activeGapMonthKey,
+          ...gapOcc,
+          nextMonthlyFreeDate
+        };
+      }
     }
 
-    // --- BLOQUE OFICINAS PRIVADAS (6 OFICINAS EN CUADRÍCULA 2 COLUMNAS + DETALLE) ---
-    let officeSelectorCardHtml = '';
-    let officeDetailCardHtml = '';
-    const unitIsBusyForRange = (u) => {
-      if (!u) return false;
-      if (selectedOffice && u.id === selectedOffice.id && deskAvail) {
-        return isOfficeFixedDesk ? Number(deskAvail.available_desks || 0) <= 0 : !deskAvail.full_office_available;
+    // Aviso al hacer clic en un mes "Ocupada"
+    let occupiedClickNotice = null;
+    const activeOccMonthKey = state.booking.occupiedClickMonthKey;
+    if (showMonthOccupancy && activeOccMonthKey && activeOccMonthKey >= currentMonth && activeOccMonthKey <= maxMonth) {
+      const [oy, om] = activeOccMonthKey.split('-').map(Number);
+      const occSt = evaluateMonthStatus(oy, om, availCtx);
+      if (occSt.status === 'occupied') {
+        const mBounds = getMonthDateBounds(activeOccMonthKey);
+        const mCheckStart = activeOccMonthKey === currentMonth && todayIso > mBounds.firstDay ? todayIso : mBounds.firstDay;
+        const mAltMap = isOfficePlan
+          ? buildUnitAvailabilityMap(eligibleOffices, allUnitRanges, mCheckStart, mBounds.lastDay, plan.id)
+          : {};
+        const altFreeOffices = eligibleOffices.filter(u => selectedOffice && u.id !== selectedOffice.id && mAltMap[u.id] && !mAltMap[u.id].isBusy);
+        occupiedClickNotice = {
+          monthKey: activeOccMonthKey,
+          monthLabel: formatMonthLabel(activeOccMonthKey),
+          ranges: occSt.monthOverlaps.length ? occSt.monthOverlaps : availCtx.effectiveRanges,
+          altFreeOffices
+        };
       }
-      if (isOfficeFixedDesk) return false;
-      return getOverlappingUnitRanges(allUnitRanges[u.id] || [], startDate, endDate).length > 0;
-    };
+    }
 
-    if (isOfficePlan) {
-      officeSelectorCardHtml = `
-        <div class="booking-surface-card office-selector-block">
-          <div class="booking-office-selector-head">
-            <h2 class="booking-card-heading">${isFullOfficePlan ? 'Selecciona tu Oficina Privada' : 'Elige tu oficina (Oficina 10 u Oficina 11)'}</h2>
-            <span class="booking-card-count">${eligibleOffices.length} ${eligibleOffices.length === 1 ? 'oficina' : 'oficinas'}</span>
-          </div>
-          <div class="physical-units-grid">
-            ${eligibleOffices.map(u => {
-              const isSelected = selectedOffice && u.id === selectedOffice.id;
-              const uPrice = Number(u.monthly_price || 550);
-              const uThumb = getOfficePhotoSet(u)[0];
-              const uBusy = unitIsBusyForRange(u);
-              return `
-                <div role="button" tabindex="0"
-                  class="unit-slot-card unit-visual-card ${uBusy ? 'is-busy-card' : 'is-available'} ${isSelected ? 'is-selected' : ''}"
-                  onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')"
-                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.selectMonthlyUnit('${htmlEscape(u.id)}');}">
-                  <img class="unit-card-thumb" src="${htmlEscape(uThumb)}" alt="${htmlEscape(u.nombre)}" loading="lazy" />
-                  <div class="unit-card-content">
-                    <div class="unit-card-top-row">
-                      <span class="unit-slot-name">${htmlEscape(u.nombre)}</span>
-                      <span class="unit-avail-pill ${uBusy ? 'is-busy' : 'is-free'}">${uBusy ? 'Ocupada' : 'Disponible'}</span>
-                    </div>
-                    <span class="unit-card-price">
-                      ${isFullOfficePlan ? `${htmlEscape(formatOfficeCapacityRange(u))} · $${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
-                    </span>
-                    <div class="unit-card-bottom-row">
-                      <span class="unit-slot-meta">${isFullOfficePlan ? 'Uso exclusivo' : htmlEscape(formatOfficeCapacityRange(u))}</span>
-                      <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openOfficePhotosLightbox('${htmlEscape(u.id)}')">Ver fotos</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
+    const extensionRejectNotice = state.booking.extensionRejectNotice || null;
 
-      let officeDetailAvailabilityHtml = '';
-      if (selectedOffice && deskAvail) {
-        const totalD = Number(deskAvail.total_desks || selectedOffice.total_desks || 1);
-        const availD = Number(deskAvail.available_desks || 0);
-        const fullAvail = Boolean(deskAvail.full_office_available);
-
-        if (isOfficeFixedDesk) {
-          const deskUnitPrice = Number(plan.precio || 200);
-          const team4Price = Number((db.getPlan('equipo-metrohub-4') || {}).precio || 780);
-          const fullOfficePrice = Number(selectedOffice.monthly_price || 850);
-          const show4DeskComparison = activeDesksCount >= 4 && !state.booking.officeDeskSuggestionDismissed;
-          officeDetailAvailabilityHtml = `
-            ${show4DeskComparison ? `
-              <div class="plan-comparison-alert" role="status">
-                <strong>Estás reservando los 4 escritorios de ${htmlEscape(selectedOffice.nombre)} ($${activeDesksCount * deskUnitPrice}/mes + IVA)</strong>
-                <p>Compara tus dos alternativas preferenciales para esta misma oficina:</p>
-                <p>• <strong>Plan Equipo 4 Personas ($${team4Price}/mes + IVA):</strong> Ahorras $${(activeDesksCount * deskUnitPrice) - team4Price}/mes e incluye branding y prioridad de reservas.<br>
-                   • <strong>Oficina Completa ($${fullOfficePrice}/mes + IVA):</strong> Uso exclusivo y libertad total como tu propia oficina, 50 impresiones y 10h de sala/mes.</p>
-                <div class="plan-comparison-actions">
-                  <button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'team_4', 'office-catalog')">Cambiar a Plan Equipo ($${team4Price})</button>
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'full', 'office-catalog')">Cambiar a Oficina Completa ($${fullOfficePrice})</button>
-                  <button type="button" class="btn btn-outline btn-sm" onclick="window.dismissOfficeDeskSuggestion()">Continuar individual</button>
-                </div>
-              </div>
-            ` : ''}
-            <div class="desk-inventory-card">
-              <div class="desk-inventory-header">
-                <div>
-                  <strong>${htmlEscape(selectedOffice.nombre)} · Escritorios Fijos</strong>
-                  <span class="desk-inventory-sub">Alquilas únicamente tu escritorio fijo; es posible compartir la oficina con otros miembros.</span>
-                </div>
-                <span class="desk-availability-pill ${availD > 0 ? 'is-ok' : 'is-empty'}">
-                  Disponibles: ${availD} de ${totalD} escritorios
-                </span>
-              </div>
-              ${availD > 0 ? `
-                <div class="desk-stepper-row">
-                  <div>
-                    <strong>Cantidad de escritorios en ${htmlEscape(selectedOffice.nombre)}</strong>
-                    <small style="display:block; color:var(--color-neutral-muted);">$${deskUnitPrice}/escritorio/mes + IVA · 30 impresiones y ${8 * activeDesksCount}h de sala/mes (Beijing/Londres).</small>
-                  </div>
-                  <div class="persons-stepper-control desk-stepper-control">
-                    <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${availD})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="Reducir escritorios">-</button>
-                    <span class="persons-count-num">${activeDesksCount}</span>
-                    <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${availD})" ${activeDesksCount >= availD ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
-                  </div>
-                </div>
-              ` : ''}
-            </div>
-          `;
-        } else if (isOfficeTeam4) {
-          officeDetailAvailabilityHtml = `
-            <div class="desk-inventory-card">
-              <div class="desk-inventory-header">
-                <div>
-                  <strong>${htmlEscape(selectedOffice.nombre)} · Plan Equipo 4 Personas ($${Number(plan.precio || 780)}/mes)</strong>
-                  <span class="desk-inventory-sub">Reservas los ${totalD} escritorios fijos de la oficina a un precio preferencial.</span>
-                </div>
-                <span class="desk-availability-pill ${fullAvail ? 'is-ok' : 'is-empty'}">
-                  ${fullAvail ? `${totalD} de ${totalD} escritorios libres` : `Solo ${availD} de ${totalD} libres`}
-                </span>
-              </div>
-            </div>
-          `;
-        } else {
-          officeDetailAvailabilityHtml = `
-            <div class="desk-inventory-card">
-              <div class="desk-inventory-header">
-                <div>
-                  <strong>${htmlEscape(selectedOffice.nombre)} · Oficina Completa ($${Number(selectedOffice.monthly_price || 550).toLocaleString('en-US')}/mes + IVA)</strong>
-                  <span class="desk-inventory-sub">Uso exclusivo y libertad total sobre la oficina · 50 impresiones · 10h de sala/mes · Branding.</span>
-                </div>
-                <span class="desk-availability-pill ${fullAvail ? 'is-ok' : 'is-empty'}">
-                  ${fullAvail ? 'Disponible todo el período' : 'Ocupada en estas fechas'}
-                </span>
-              </div>
-            </div>
-          `;
+    // Aviso informativo no invasivo cuando no hay selección y la oficina tiene rangos realmente bloqueados para la modalidad/escritorios activos
+    const blockedDisplayRanges = availCtx.effectiveRanges.filter(r => findFirstBlockingDateInRange(r.start, r.end, availCtx) !== null);
+    const initialOccupiedInfo = (!hasSelection && isOfficePlan && selectedOffice && availCtx.rangesLoaded && blockedDisplayRanges.length > 0)
+      ? {
+          rangesText: formatMergedRangesEs(blockedDisplayRanges),
+          firstBookableMonth,
+          freeOtherOffices: eligibleOffices.filter(u => u.id !== selectedOffice.id && unitAvailabilityMap[u.id] && !unitAvailabilityMap[u.id].isBusy)
         }
-      }
-
-      officeDetailCardHtml = officeDetailAvailabilityHtml;
-    }
+      : null;
 
     let canProceed = true;
     let disabledReason = 'Fechas no disponibles';
-    if (isSharedZonePlan) {
-      if (!deskAvail || deskAvail.available_desks <= 0 || state.booking.desksCount <= 0) {
+    if (!hasSelection) {
+      canProceed = false;
+      disabledReason = 'Selecciona al menos 1 mes';
+    } else if (!isRangeAvailableForActiveContext(startDate, endDate, availCtx)) {
+      canProceed = false;
+      disabledReason = 'Fechas no disponibles';
+    } else if (isSharedZonePlan) {
+      if (!deskAvail || deskAvail.available_desks < activeDesksCount) {
         canProceed = false;
         disabledReason = 'Fechas no disponibles';
       }
     } else if (isOfficePlan) {
-      if (!selectedOffice || !deskAvail) {
+      if (!selectedOffice || !selectedUnitAvail) {
         canProceed = false;
         disabledReason = 'Elige una oficina';
-      } else if (isOfficeFixedDesk && (deskAvail.available_desks <= 0 || state.booking.desksCount <= 0)) {
+      } else if (isOfficeFixedDesk && (!deskAvail || deskAvail.available_desks < activeDesksCount)) {
         canProceed = false;
         disabledReason = 'Fechas no disponibles';
-      } else if ((isOfficeTeam4 || isFullOfficePlan) && !deskAvail.full_office_available) {
+      } else if ((isOfficeTeam4 || isFullOfficePlan) && !selectedUnitAvail.fullOfficeAvailable) {
         canProceed = false;
         disabledReason = 'Fechas no disponibles';
       }
     }
 
-    // --- AVISO PROTAGONISTA DE INDISPONIBILIDAD (ARRIBA, SIN SCROLL) ---
-    let officeUnavailableBannerHtml = '';
-    if (isOfficePlan && selectedOffice && deskAvail && !canProceed) {
-      const availD = Number(deskAvail.available_desks || 0);
+    // Límites para botones compactos - 1 mes / + 1 mes (auto-deshabilitado si +1 choca, llega a 12 meses o excede el horizonte)
+    const canDecDuration = hasSelection && durationMonths > 1;
+    const nextEndMonth = hasSelection ? addMonthsToMonthKey(startMonth, durationMonths) : null;
+    const nextPlusOneEndDate = hasSelection ? computeMonthlyEffectiveEndDate(startDate, durationMonths + 1) : null;
+    const nextPlusOneBlocker = (hasSelection && nextPlusOneEndDate)
+      ? findFirstBlockingDateInRange(startDate, nextPlusOneEndDate, availCtx)
+      : null;
+    const nextPlusOneConflict = Boolean(nextPlusOneBlocker);
+    const reachedMaxDuration = hasSelection && durationMonths >= MONTHLY_MAX_DURATION_MONTHS;
+    const exceedsNavHorizon = Boolean(hasSelection && nextEndMonth && nextEndMonth > maxMonth);
+    const canIncDuration = Boolean(hasSelection && !reachedMaxDuration && !exceedsNavHorizon && !nextPlusOneConflict);
+    const incDisabledTitle = nextPlusOneConflict
+      ? `No disponible: reservada desde el ${formatIsoSlash(nextPlusOneBlocker)}`
+      : (reachedMaxDuration
+        ? 'Cada solicitud admite un máximo de 12 meses continuos'
+        : (exceedsNavHorizon ? `Límite del calendario (${maxYear}) alcanzado` : ''));
+
+    return {
+      plan, availCtx, hasSelection, startDate, endDate, durationMonths, startMonth, endMonth,
+      isFreelancerFlex, isFreelancerPro, isSharedDeskIndividual, isSharedTeam6, isSharedZonePlan,
+      isOfficeFixedDesk, isOfficeTeam4, isFullOfficePlan, isOfficePlan, isPerDesk,
+      extraDayPassDates, todayIso, currentMonth, minYear, maxYear, maxMonth, availableYears, activeYear,
+      windowFrom, windowTo, allUnitRanges, eligibleOffices, selectedOffice,
+      unitAvailabilityMap, selectedUnitAvail, deskAvail, activeDesksCount, quote,
+      hoursPerMonth, totalCreditedHours, hoursCopy, selectedOfficeRanges,
+      overlappingRanges, nextFreeDate, firstBookableMonth, canProceed, disabledReason,
+      showMonthOccupancy, insufficientGapNotice, occupiedClickNotice,
+      extensionRejectNotice, initialOccupiedInfo, canDecDuration, canIncDuration, incDisabledTitle
+    };
+  }
+
+  function buildMonthlyDynamicFragments(m) {
+    const {
+      plan, availCtx, hasSelection, startDate, endDate, durationMonths, startMonth, activeYear,
+      isSharedDeskIndividual, isSharedTeam6, isOfficeFixedDesk, isOfficeTeam4, isFullOfficePlan,
+      isOfficePlan, isSharedZonePlan, isPerDesk, extraDayPassDates, eligibleOffices, selectedOffice,
+      unitAvailabilityMap, deskAvail, activeDesksCount, quote, hoursPerMonth, hoursCopy,
+      overlappingRanges, nextFreeDate, firstBookableMonth, canProceed, disabledReason,
+      insufficientGapNotice, occupiedClickNotice, extensionRejectNotice, initialOccupiedInfo,
+      canDecDuration, canIncDuration, incDisabledTitle
+    } = m;
+
+    let officeDetailCardHtml = '';
+    if (isOfficePlan && selectedOffice && deskAvail) {
       const totalD = Number(deskAvail.total_desks || selectedOffice.total_desks || 1);
-      const freeOtherOffices = eligibleOffices.filter(u => u.id !== selectedOffice.id && !unitIsBusyForRange(u));
+      const availD = Number(deskAvail.available_desks || 0);
+      const maxOfficeDesks = Math.min(totalD, availD);
+      const fullAvail = Boolean(deskAvail.full_office_available);
+
+      if (isOfficeFixedDesk) {
+        const deskUnitPrice = Number(plan.precio || 200);
+        const team4Price = Number((db.getPlan('equipo-metrohub-4') || {}).precio || 780);
+        const fullOfficePrice = Number(selectedOffice.monthly_price || 850);
+        const show4DeskComparison = hasSelection && activeDesksCount >= 4 && !state.booking.officeDeskSuggestionDismissed;
+        officeDetailCardHtml = `
+          ${show4DeskComparison ? `
+            <div class="plan-comparison-alert" role="status">
+              <strong>Estás reservando los 4 escritorios de ${htmlEscape(selectedOffice.nombre)} ($${activeDesksCount * deskUnitPrice}/mes + IVA)</strong>
+              <p>Compara tus dos alternativas preferenciales para esta misma oficina:</p>
+              <p>• <strong>Plan Equipo 4 Personas ($${team4Price}/mes + IVA):</strong> Ahorras $${(activeDesksCount * deskUnitPrice) - team4Price}/mes e incluye branding y prioridad de reservas.<br>
+                 • <strong>Oficina Completa ($${fullOfficePrice}/mes + IVA):</strong> Uso exclusivo y libertad total como tu propia oficina, 50 impresiones y 10h de sala/mes.</p>
+              <div class="plan-comparison-actions">
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'team_4', 'office-catalog')">Cambiar a Plan Equipo ($${team4Price})</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'full', 'office-catalog')">Cambiar a Oficina Completa ($${fullOfficePrice})</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.dismissOfficeDeskSuggestion()">Continuar individual</button>
+              </div>
+            </div>
+          ` : ''}
+          <div class="desk-inventory-card">
+            <div class="desk-inventory-header">
+              <div>
+                <strong>${htmlEscape(selectedOffice.nombre)} · Escritorios Fijos</strong>
+                <span class="desk-inventory-sub">Alquilas únicamente tu escritorio fijo; es posible compartir la oficina con otros miembros.</span>
+              </div>
+              <span class="desk-availability-pill ${!hasSelection && availD === 0 ? 'is-empty' : (availD > 0 ? 'is-ok' : 'is-empty')}">
+                Disponibles: ${availD} de ${totalD} escritorios
+              </span>
+            </div>
+            ${hasSelection && maxOfficeDesks > 0 ? `
+              <div class="desk-stepper-row">
+                <div>
+                  <strong>Cantidad de escritorios en ${htmlEscape(selectedOffice.nombre)}</strong>
+                  <small style="display:block; color:var(--color-neutral-muted);">$${deskUnitPrice}/escritorio/mes + IVA · 30 impresiones y ${8 * activeDesksCount}h de sala/mes (Beijing/Londres).</small>
+                </div>
+                <div class="persons-stepper-control desk-stepper-control">
+                  <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxOfficeDesks})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="Reducir escritorios">-</button>
+                  <span class="persons-count-num">${activeDesksCount}</span>
+                  <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxOfficeDesks})" ${activeDesksCount >= maxOfficeDesks ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else if (isOfficeTeam4) {
+        officeDetailCardHtml = `
+          <div class="desk-inventory-card">
+            <div class="desk-inventory-header">
+              <div>
+                <strong>${htmlEscape(selectedOffice.nombre)} · Plan Equipo 4 Personas ($${Number(plan.precio || 780)}/mes)</strong>
+                <span class="desk-inventory-sub">Reservas los ${totalD} escritorios fijos de la oficina a un precio preferencial.</span>
+              </div>
+              <span class="desk-availability-pill ${!hasSelection ? 'is-neutral' : (fullAvail ? 'is-ok' : 'is-empty')}">
+                ${!hasSelection ? 'Selecciona un período' : (fullAvail ? `${totalD} de ${totalD} escritorios libres` : `Solo ${availD} de ${totalD} libres`)}
+              </span>
+            </div>
+          </div>
+        `;
+      } else {
+        officeDetailCardHtml = `
+          <div class="desk-inventory-card">
+            <div class="desk-inventory-header">
+              <div>
+                <strong>${htmlEscape(selectedOffice.nombre)} · Oficina Completa ($${Number(selectedOffice.monthly_price || 550).toLocaleString('en-US')}/mes + IVA)</strong>
+                <span class="desk-inventory-sub">Uso exclusivo y libertad total sobre la oficina · 50 impresiones · 10h de sala/mes · Branding.</span>
+              </div>
+              <span class="desk-availability-pill ${!hasSelection ? 'is-neutral' : (fullAvail ? 'is-ok' : 'is-empty')}">
+                ${!hasSelection ? 'Selecciona un período' : (fullAvail ? 'Disponible todo el período' : 'Ocupada en estas fechas')}
+              </span>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // Prioridad única de avisos encima del calendario (sin duplicación ni ruido)
+    let officeUnavailableBannerHtml = '';
+    let gapNoticeHtml = '';
+
+    if (insufficientGapNotice && selectedOffice) {
+      const gap = insufficientGapNotice;
+      const daysLabel = `${gap.freeDaysCount} ${gap.freeDaysCount === 1 ? 'día' : 'días'}`;
+      const gapDesc = gap.nextBlockStart
+        ? `Disponible del ${formatIsoSlash(gap.firstFreeDate)} al ${formatIsoSlash(gap.lastFreeDate)} (${daysLabel}), pero no permite cotizar una membresía mensual completa porque la oficina ya está reservada desde el ${formatIsoSlash(gap.nextBlockStart)}.`
+        : `Disponible del ${formatIsoSlash(gap.firstFreeDate)} al ${formatIsoSlash(gap.lastFreeDate)} (${daysLabel}), pero no permite cotizar una membresía mensual completa.`;
+      const waMsg = `Hola administración de METRO-HUB, quiero consultar por ${selectedOffice.nombre} para el período libre del ${formatIsoSlash(gap.firstFreeDate)} al ${formatIsoSlash(gap.lastFreeDate)} (${daysLabel}). ¿Podemos evaluar este caso?`;
+      const waHref = `https://wa.me/584129524091?text=${encodeURIComponent(waMsg)}`;
+      gapNoticeHtml = `
+        <div class="monthly-gap-notice" role="status">
+          <div class="monthly-gap-notice-head">
+            <span class="monthly-gap-notice-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </span>
+            <div class="monthly-gap-notice-copy">
+              <strong>Período disponible solo por consulta · ${htmlEscape(selectedOffice.nombre)}</strong>
+              <p>${htmlEscape(gapDesc)}</p>
+            </div>
+          </div>
+          <div class="monthly-gap-notice-actions">
+            <a class="btn-gap-whatsapp" href="${waHref}" target="_blank" rel="noopener">
+              ${getIcon('whatsapp', 15)}
+              <span>Consultar este período con administración</span>
+            </a>
+            ${gap.nextMonthlyFreeDate ? `
+              <button type="button" class="btn-gap-next-date" onclick="window.applyMonthlyQuickStartDate('${gap.nextMonthlyFreeDate}')">
+                Ver próxima fecha mensual disponible
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    } else if (extensionRejectNotice) {
+      gapNoticeHtml = `
+        <div class="monthly-extension-notice" role="alert">
+          <span class="monthly-extension-notice-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+          </span>
+          <span>${htmlEscape(extensionRejectNotice)}</span>
+        </div>
+      `;
+    } else if (occupiedClickNotice && selectedOffice) {
+      const occRangesText = formatMergedRangesEs(occupiedClickNotice.ranges);
+      const nextBookLabel = firstBookableMonth ? formatMonthLabel(firstBookableMonth.monthKey) : '';
+      const nextBookIso = firstBookableMonth ? firstBookableMonth.firstBookableDate : null;
+      officeUnavailableBannerHtml = `
+        <div class="office-unavail-banner is-compact-info" role="status">
+          <div class="office-unavail-head">
+            <span class="office-unavail-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <line x1="9.5" y1="14.5" x2="14.5" y2="19.5"></line>
+                <line x1="14.5" y1="14.5" x2="9.5" y2="19.5"></line>
+              </svg>
+            </span>
+            <div class="office-unavail-copy">
+              <strong>${htmlEscape(occupiedClickNotice.monthLabel)} no disponible en ${htmlEscape(selectedOffice.nombre)}</strong>
+              <p>${htmlEscape(selectedOffice.nombre)} ocupada ${htmlEscape(occRangesText)}.</p>
+            </div>
+          </div>
+          ${(nextBookIso || occupiedClickNotice.altFreeOffices.length) ? `
+            <div class="office-unavail-actions">
+              ${nextBookIso ? `
+                <button type="button" class="btn-unavail-quick" onclick="window.applyMonthlyQuickStartDate('${nextBookIso}')">
+                  Ir al próximo mes libre (${htmlEscape(nextBookLabel)}) →
+                </button>
+              ` : ''}
+              ${occupiedClickNotice.altFreeOffices.length ? `
+                <div class="unavail-alt-offices">
+                  <span>También libres en ${htmlEscape(occupiedClickNotice.monthLabel)}:</span>
+                  <div class="unavail-alt-chips">
+                    ${occupiedClickNotice.altFreeOffices.map(u => `
+                      <button type="button" class="unavail-alt-chip" onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
+                        ${htmlEscape(u.nombre)}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (initialOccupiedInfo && selectedOffice) {
+      const nextBookLabel = initialOccupiedInfo.firstBookableMonth
+        ? formatMonthLabel(initialOccupiedInfo.firstBookableMonth.monthKey)
+        : '';
+      const nextBookIso = initialOccupiedInfo.firstBookableMonth
+        ? initialOccupiedInfo.firstBookableMonth.firstBookableDate
+        : null;
+      officeUnavailableBannerHtml = `
+        <div class="monthly-occupied-info-banner" role="status">
+          <div class="monthly-occupied-info-head">
+            <span class="monthly-occupied-info-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+            </span>
+            <p class="monthly-occupied-info-text">
+              <strong>${htmlEscape(selectedOffice.nombre)} ocupada ${htmlEscape(initialOccupiedInfo.rangesText)}.</strong>
+            </p>
+          </div>
+          ${(nextBookIso || initialOccupiedInfo.freeOtherOffices.length) ? `
+            <div class="office-unavail-actions">
+              ${nextBookIso ? `
+                <button type="button" class="btn-unavail-quick" onclick="window.applyMonthlyQuickStartDate('${nextBookIso}')">
+                  Ir al próximo mes libre (${htmlEscape(nextBookLabel)}) →
+                </button>
+              ` : ''}
+              ${initialOccupiedInfo.freeOtherOffices.length ? `
+                <div class="unavail-alt-offices">
+                  <span>También libres en estas fechas:</span>
+                  <div class="unavail-alt-chips">
+                    ${initialOccupiedInfo.freeOtherOffices.map(u => `
+                      <button type="button" class="unavail-alt-chip" onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
+                        ${htmlEscape(u.nombre)}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (hasSelection && isOfficePlan && selectedOffice && !canProceed) {
+      const availD = Number((deskAvail && deskAvail.available_desks) || 0);
+      const totalD = Number((deskAvail && deskAvail.total_desks) || selectedOffice.total_desks || 1);
+      const freeOtherOffices = eligibleOffices.filter(u => u.id !== selectedOffice.id && unitAvailabilityMap[u.id] && !unitAvailabilityMap[u.id].isBusy);
       const rangeDetailText = overlappingRanges.length
-        ? `Reservada ${overlappingRanges.map(r => `del ${formatIsoSlash(r.start)} al ${formatIsoSlash(r.end)}`).join(', ')}`
+        ? `Reservada ${formatMergedRangesEs(overlappingRanges)}`
         : (isOfficeFixedDesk
           ? `Todos los escritorios de ${selectedOffice.nombre} están ocupados en estas fechas`
           : `Esta oficina ya tiene una reserva activa en el período seleccionado`);
@@ -6250,20 +7659,51 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }
 
-    const sidebarUnavailableNote = !canProceed
+    let crossYearBannerHtml = '';
+    if (state.booking.hasUserPickedStart && hasSelection && startMonth) {
+      const startYear = Number(startMonth.slice(0, 4));
+      if (startYear !== activeYear) {
+        const startShort = `${MONTHLY_CAL_SHORT_ES[Number(startMonth.slice(5, 7)) - 1] || ''} ${startYear}`;
+        const hint = activeYear > startYear
+          ? `Haz clic en un mes de ${activeYear} para extender (máx. 12 meses) o pulsa Reiniciar selección`
+          : `Haz clic en un mes de ${activeYear} para mover el inicio o pulsa Reiniciar selección`;
+        crossYearBannerHtml = `
+          <div class="monthly-cross-year-strip" role="status">
+            <span>Inicio activo: <strong>${htmlEscape(startShort)}</strong> · ${htmlEscape(hint)}</span>
+            <button type="button" class="monthly-cross-year-jump" onclick="window.setMonthlyCalendarYear(${startYear})">Ir a ${startYear}</button>
+          </div>
+        `;
+      }
+    }
+
+    const selectionStripHtml = hasSelection ? `
+      <div class="monthly-selection-strip" role="status" aria-live="polite">
+        <span class="monthly-selection-strip-text">
+          Período seleccionado: <strong>${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))}</strong> (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'})
+        </span>
+        <div class="monthly-duration-stepper" role="group" aria-label="Ajustar duración en meses">
+          <button type="button" class="monthly-dur-btn" onclick="window.stepMonthlyDuration(-1)" ${canDecDuration ? '' : 'disabled'} aria-label="Restar 1 mes">- 1 mes</button>
+          <button type="button" class="monthly-dur-btn" onclick="window.stepMonthlyDuration(1)" ${canIncDuration ? '' : 'disabled'}${incDisabledTitle ? ` title="${htmlEscape(incDisabledTitle)}"` : ''} aria-label="Sumar 1 mes">+ 1 mes</button>
+        </div>
+      </div>
+    ` : `
+      <div class="monthly-selection-strip is-empty">
+        <span class="monthly-selection-strip-text">Elige un mes disponible para seleccionar tu período.</span>
+      </div>
+    `;
+
+    const sidebarUnavailableNote = (!canProceed && hasSelection)
       ? (overlappingRanges.length
         ? `Esta oficina está ocupada del ${formatIsoSlash(overlappingRanges[0].start)} al ${formatIsoSlash(overlappingRanges[0].end)}.`
         : (isOfficePlan && selectedOffice
           ? `${selectedOffice.nombre} no está disponible en estas fechas.`
           : 'Sin disponibilidad en las fechas seleccionadas.'))
-      : '';
+      : (!hasSelection
+        ? 'Selecciona al menos 1 mes disponible en el calendario para continuar.'
+        : '');
 
-    const monthRangeText = startMonth === endMonth
-      ? formatMonthLabel(startMonth)
-      : `${formatMonthLabel(startMonth)} – ${formatMonthLabel(endMonth)}`;
     const extraMonthsLabel = formatExtraDayPassMonthsLabel(extraDayPassDates);
-
-    const depositAmountSidebar = getRefundableDepositAmount(state.booking);
+    const depositAmountSidebar = hasSelection ? getRefundableDepositAmount(state.booking) : 0;
     const selectedOfficeThumb = selectedOffice ? (getOfficePhotoSet(selectedOffice)[0] || '') : '';
 
     const sidebarHtml = `
@@ -6292,7 +7732,11 @@ document.addEventListener('DOMContentLoaded', () => {
       ` : ''}
       <div class="selection-period-block">
         <span class="selection-detail-label">Período exacto</span>
-        <span class="selection-period-chip">${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))} · ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}</span>
+        <span class="selection-period-chip ${hasSelection ? '' : 'is-empty'}">
+          ${hasSelection
+            ? `${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))} · ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
+            : 'Sin fechas seleccionadas'}
+        </span>
       </div>
       ${quote.extraDayPassCount > 0 ? `
         <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
@@ -6302,36 +7746,43 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         </div>
       ` : ''}
-      ${hoursPerMonth > 0 ? `
+      ${hasSelection && hoursPerMonth > 0 ? `
         <div class="selection-benefit-card">
           <strong>Bolsa de Horas:</strong> ${htmlEscape(hoursCopy)}
         </div>
       ` : ''}
       <div class="selection-price-box">
-        <div class="selection-price-line">
-          <span>${isPerDesk
-            ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(0)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}:`
-            : `Subtotal (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}):`}</span>
-          <span>$${quote.monthlySubtotal.toFixed(2)}</span>
-        </div>
-        ${quote.extraDayPassCount > 0 ? `
+        ${hasSelection ? `
           <div class="selection-price-line">
-            <span>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)}):</span>
-            <span>$${quote.extraDayPassSubtotal.toFixed(2)}</span>
+            <span>${isPerDesk
+              ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(0)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}:`
+              : `Subtotal (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}):`}</span>
+            <span>$${quote.monthlySubtotal.toFixed(2)}</span>
           </div>
-          <div class="selection-price-line" style="font-weight: 600; border-top: 1px dashed var(--color-neutral-border); padding-top: 6px; margin-top: 4px;">
-            <span>Subtotal:</span>
-            <span>$${quote.subtotal.toFixed(2)}</span>
+          ${quote.extraDayPassCount > 0 ? `
+            <div class="selection-price-line">
+              <span>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)}):</span>
+              <span>$${quote.extraDayPassSubtotal.toFixed(2)}</span>
+            </div>
+            <div class="selection-price-line" style="font-weight: 600; border-top: 1px dashed var(--color-neutral-border); padding-top: 6px; margin-top: 4px;">
+              <span>Subtotal:</span>
+              <span>$${quote.subtotal.toFixed(2)}</span>
+            </div>
+          ` : ''}
+          <div class="selection-price-line">
+            <span>IVA (${quote.ivaAlicuota}%):</span>
+            <span>+$${quote.ivaMonto.toFixed(2)}</span>
           </div>
-        ` : ''}
-        <div class="selection-price-line">
-          <span>IVA (${quote.ivaAlicuota}%):</span>
-          <span>+$${quote.ivaMonto.toFixed(2)}</span>
-        </div>
-        <div class="selection-price-line total-line">
-          <span>Total USD:</span>
-          <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
-        </div>
+          <div class="selection-price-line total-line">
+            <span>Total USD:</span>
+            <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
+          </div>
+        ` : `
+          <div class="selection-price-line total-line" style="border-top: none; margin-top: 0; padding-top: 0;">
+            <span>Total USD:</span>
+            <span class="selection-price-amount">$0.00</span>
+          </div>
+        `}
       </div>
       ${depositAmountSidebar > 0 ? `
         <p class="selection-deposit-note">Depósito reembolsable: 1 mes ($${depositAmountSidebar.toFixed(2)} USD) al confirmar la reserva.</p>
@@ -6342,29 +7793,449 @@ document.addEventListener('DOMContentLoaded', () => {
       </button>
     `;
 
+    // --- BLOQUE ZONA COMPARTIDA (DINÁMICO Y SINCRONIZADO EN CADA PARCHE DOM) ---
+    let sharedZoneBlockHtml = '';
+    if (isSharedZonePlan && deskAvail) {
+      const totalD = Math.max(Number(deskAvail.total_desks || getSharedZoneTotalDesks()), 1);
+      const occD = Math.max(Number(deskAvail.occupied_desks || 0), 0);
+      const availD = Math.max(Number(deskAvail.available_desks || 0), 0);
+      const team6Plan = db.getPlan('equipo-metrohub-6');
+      const team6Price = team6Plan && team6Plan.precio != null ? Number(team6Plan.precio) : 850;
+      const indUnitPrice = Number(plan.precio || 180);
+
+      const showTeam6Suggestion = isSharedDeskIndividual && activeDesksCount >= 5 && (activeDesksCount * indUnitPrice) > team6Price && !state.booking.sharedZoneSuggestionDismissed;
+      const suggestionHtml = showTeam6Suggestion ? `
+        <div class="plan-comparison-alert" role="status">
+          <strong>💡 ¡Ahorra cambiando al Plan Equipo Metro-Hub!</strong>
+          <p><strong>${activeDesksCount} escritorios individuales = $${(activeDesksCount * indUnitPrice).toLocaleString('en-US')}/mes + IVA</strong> vs. <strong>Plan Equipo Metro-Hub (hasta 6 escritorios) = $${team6Price}/mes + IVA</strong> (Ahorras <strong>$${((activeDesksCount * indUnitPrice) - team6Price).toLocaleString('en-US')}/mes</strong>).</p>
+          <p>Además incluye <strong>9h de sala/mes</strong> (Beijing/Londres), <strong>branding de la marca</strong> y <strong>prioridad de reservas</strong>.</p>
+          <div class="plan-comparison-actions">
+            <button type="button" class="btn btn-primary" onclick="window.switchSharedZoneToTeam6()">Cambiar a Plan Equipo ($${team6Price}/mes)</button>
+            <button type="button" class="btn btn-outline" onclick="window.dismissSharedZoneSuggestion()">Continuar con escritorios individuales</button>
+          </div>
+        </div>
+      ` : '';
+
+      const team6ShortageHtml = (isSharedTeam6 && availD > 0 && availD < 6) ? `
+        <div class="social-event-alert-banner" role="status">
+          <div class="social-event-alert-title">⚠️ Disponibilidad parcial en Zona Compartida</div>
+          <p class="social-event-alert-note" style="margin:0;">Actualmente hay <strong>${occD} escritorio(s) ocupado(s)</strong> en la zona compartida para estas fechas. Solo quedan <strong>${availD} escritorios disponibles</strong> para el Plan Equipo.</p>
+        </div>
+      ` : '';
+
+      const maxSelectable = isSharedTeam6 ? Math.min(6, totalD, availD) : Math.min(totalD, availD);
+      const periodSubText = hasSelection && startDate && endDate
+        ? formatDateRange(startDate, endDate)
+        : 'Selecciona un mes para ver la disponibilidad exacta';
+
+      sharedZoneBlockHtml = `
+        ${suggestionHtml}
+        ${team6ShortageHtml}
+        <div class="desk-inventory-card">
+          <div class="desk-inventory-header">
+            <div>
+              <strong>Zona Compartida – Escritorios Fijos</strong>
+              <span class="desk-inventory-sub">${htmlEscape(periodSubText)}</span>
+            </div>
+            <span class="desk-availability-pill ${availD > 0 ? 'is-ok' : 'is-empty'}">
+              Disponibles: ${availD} de ${totalD} escritorios fijos
+            </span>
+          </div>
+          ${availD === 0 ? `
+            <div class="auth-denied-box" style="margin-top:0.75rem;">
+              <strong>Sin escritorios disponibles</strong>
+              <p style="margin:0.25rem 0 0;">No hay escritorios disponibles en la Zona Compartida para el período seleccionado. Prueba con otra fecha de inicio.</p>
+            </div>
+          ` : `
+            <div class="desk-stepper-row">
+              <div>
+                <strong>${isSharedTeam6 ? '¿Cuántos escritorios necesita tu equipo?' : 'Cantidad de escritorios a reservar'}</strong>
+                <small style="display:block; color:var(--color-neutral-muted);">
+                  ${isSharedTeam6
+                    ? `Plan Equipo cubre hasta 6 escritorios (máximo disponible ahora: ${maxSelectable}).`
+                    : `$${indUnitPrice}/escritorio/mes + IVA · Incluye ${4 * activeDesksCount}h de sala/mes (Beijing/Londres).`}
+                </small>
+              </div>
+              <div class="persons-stepper-control desk-stepper-control">
+                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxSelectable})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="Reducir escritorios">-</button>
+                <span class="persons-count-num">${activeDesksCount}</span>
+                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxSelectable})" ${activeDesksCount >= maxSelectable ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    const hoursNoticeHtml = (!isOfficePlan && hasSelection && hoursPerMonth > 0)
+      ? `<div class="daypass-strict-notice"><strong>Bolsa de Horas de Sala:</strong> ${htmlEscape(hoursCopy)}</div>`
+      : '';
+
+    return {
+      officeDetailCardHtml,
+      sharedZoneBlockHtml,
+      hoursNoticeHtml,
+      officeUnavailableBannerHtml,
+      gapNoticeHtml,
+      crossYearBannerHtml,
+      selectionStripHtml,
+      sidebarHtml
+    };
+  }
+
+  function patchMonthlyStep2Dom() {
+    const plan = state.booking.selectedPlanId ? db.getPlan(state.booking.selectedPlanId) : null;
+    const gridEl = document.getElementById('monthly-calendar-grid');
+    if (!plan || !gridEl) {
+      renderBookingFlow();
+      return;
+    }
+
+    const m = computeMonthlyStep2Model(plan);
+    const {
+      officeDetailCardHtml,
+      sharedZoneBlockHtml,
+      hoursNoticeHtml,
+      officeUnavailableBannerHtml,
+      gapNoticeHtml,
+      crossYearBannerHtml,
+      selectionStripHtml,
+      sidebarHtml
+    } = buildMonthlyDynamicFragments(m);
+
+    // 1. Actualizar navegador de años sin reconstruir la vista
+    const prevYearBtn = document.getElementById('monthly-year-nav-prev');
+    const yearLabelEl = document.getElementById('monthly-year-nav-label');
+    const nextYearBtn = document.getElementById('monthly-year-nav-next');
+    if (prevYearBtn) prevYearBtn.disabled = m.activeYear <= m.minYear;
+    if (yearLabelEl) yearLabelEl.textContent = String(m.activeYear);
+    if (nextYearBtn) nextYearBtn.disabled = m.activeYear >= m.maxYear;
+
+    // 2. Actualizar micro-cinta de cambio de año y tira de resumen + stepper
+    const crossYearSlot = document.getElementById('monthly-cross-year-slot');
+    if (crossYearSlot && crossYearSlot.dataset.lastHtml !== crossYearBannerHtml) {
+      crossYearSlot.dataset.lastHtml = crossYearBannerHtml;
+      crossYearSlot.innerHTML = crossYearBannerHtml;
+    }
+    const stripSlot = document.getElementById('monthly-selection-strip-slot');
+    if (stripSlot && stripSlot.dataset.lastHtml !== selectionStripHtml) {
+      stripSlot.dataset.lastHtml = selectionStripHtml;
+      stripSlot.innerHTML = selectionStripHtml;
+    }
+
+    // 3. Actualizar cuadrícula de 12 meses (Enero → Diciembre) con cobertura proporcional solo en fechas disponibles
+    gridEl.innerHTML = buildMonthlyCalendarCellsHtml(
+      m.activeYear,
+      m.availCtx,
+      m.hasSelection,
+      m.startMonth,
+      m.startDate,
+      m.endDate,
+      m.insufficientGapNotice ? m.insufficientGapNotice.monthKey : null,
+      m.occupiedClickNotice ? m.occupiedClickNotice.monthKey : null
+    );
+
+    // 4. Actualizar selector de día de inicio (solo fechas válidas; oculto cuando no hay selección)
+    const startDayControl = document.getElementById('monthly-start-day-control');
+    const daySelect = document.getElementById('monthly-start-day');
+    const rangeSpan = document.getElementById('monthly-start-day-range');
+    const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => h.name.toLowerCase() + 's');
+    if (startDayControl) {
+      startDayControl.hidden = !m.hasSelection;
+    }
+    if (daySelect) {
+      if (!m.hasSelection || !m.startMonth) {
+        daySelect.disabled = true;
+        if (daySelect.dataset.startMonth !== '') {
+          daySelect.dataset.startMonth = '';
+          daySelect.innerHTML = '<option value="">—</option>';
+        }
+        daySelect.value = '';
+      } else {
+        daySelect.disabled = false;
+        const startDayOptions = getValidMonthlyStartDays(m.startMonth, m.availCtx).slice();
+        const activeDay = Number(state.booking.monthlyStartDay) || 1;
+        if (startDayOptions.length && !startDayOptions.includes(activeDay) && !isDateBlockedForActiveContext(`${m.startMonth}-${String(activeDay).padStart(2, '0')}`, m.availCtx)) {
+          startDayOptions.push(activeDay);
+          startDayOptions.sort((a, b) => a - b);
+        }
+        const optKey = `${m.startMonth}:${startDayOptions.join(',')}`;
+        if (daySelect.dataset.startMonth !== optKey) {
+          daySelect.dataset.startMonth = optKey;
+          daySelect.innerHTML = startDayOptions.map(day => `<option value="${day}">${day}</option>`).join('');
+        }
+        daySelect.value = String(startDayOptions.includes(activeDay) ? activeDay : (startDayOptions[0] || ''));
+      }
+    }
+    if (rangeSpan) {
+      rangeSpan.textContent = m.hasSelection
+        ? `${formatDateRange(m.startDate, m.endDate)}${closedNames.length ? ` · ${closedNames.join(', ')} cerrados` : ''}`
+        : '';
+    }
+
+    // 5. Actualizar tarjetas de oficinas desde la única fuente de verdad (unitAvailabilityMap)
+    if (m.isOfficePlan) {
+      document.querySelectorAll('.unit-slot-card[data-unit-id]').forEach(card => {
+        const uid = card.dataset.unitId;
+        const entry = m.unitAvailabilityMap[uid];
+        if (!entry) return;
+        const isSel = Boolean(m.selectedOffice && m.selectedOffice.id === uid);
+        card.classList.toggle('is-selected', isSel);
+        card.classList.toggle('is-busy-card', entry.isBusy);
+        card.classList.toggle('is-available', !entry.isBusy);
+        const pill = card.querySelector('.unit-avail-pill');
+        if (pill) {
+          pill.className = `unit-avail-pill ${entry.status === 'busy' ? 'is-busy' : (entry.status === 'partial' ? 'is-partial' : 'is-free')}`;
+          pill.textContent = entry.label;
+        }
+      });
+    }
+
+    // 6. Actualizar banner de conflicto y aviso "Solo consulta" solo si cambió su contenido
+    const bannerSlot = document.getElementById('monthly-unavail-banner-slot');
+    if (bannerSlot && bannerSlot.dataset.lastHtml !== officeUnavailableBannerHtml) {
+      bannerSlot.dataset.lastHtml = officeUnavailableBannerHtml;
+      bannerSlot.innerHTML = officeUnavailableBannerHtml;
+    }
+    const gapSlot = document.getElementById('monthly-gap-banner-slot');
+    if (gapSlot && gapSlot.dataset.lastHtml !== gapNoticeHtml) {
+      gapSlot.dataset.lastHtml = gapNoticeHtml;
+      gapSlot.innerHTML = gapNoticeHtml;
+    }
+
+    // 7. Actualizar detalle de oficina y bloque de Zona Compartida
+    const detailSlot = document.getElementById('monthly-office-detail-slot');
+    if (detailSlot && detailSlot.dataset.lastHtml !== officeDetailCardHtml) {
+      detailSlot.dataset.lastHtml = officeDetailCardHtml;
+      detailSlot.innerHTML = officeDetailCardHtml;
+    }
+    const sharedZoneSlot = document.getElementById('monthly-shared-zone-slot');
+    if (sharedZoneSlot && sharedZoneSlot.dataset.lastHtml !== sharedZoneBlockHtml) {
+      sharedZoneSlot.dataset.lastHtml = sharedZoneBlockHtml;
+      sharedZoneSlot.innerHTML = sharedZoneBlockHtml;
+    }
+    const hoursNoticeSlot = document.getElementById('monthly-hours-notice-slot');
+    if (hoursNoticeSlot && hoursNoticeSlot.dataset.lastHtml !== hoursNoticeHtml) {
+      hoursNoticeSlot.dataset.lastHtml = hoursNoticeHtml;
+      hoursNoticeSlot.innerHTML = hoursNoticeHtml;
+    }
+
+    // 8. Actualizar panel derecho TU SELECCIÓN y barra móvil
+    const sidebarEl = document.getElementById('selection-sidebar-panel');
+    if (sidebarEl) sidebarEl.innerHTML = sidebarHtml;
+
+    const mobileVal = document.getElementById('mobile-bottom-total-val');
+    const mobileBtn = document.getElementById('mobile-bottom-action-btn');
+    if (mobileVal) mobileVal.textContent = `$${m.quote.total.toFixed(2)}`;
+    if (mobileBtn) {
+      mobileBtn.disabled = !m.canProceed;
+      mobileBtn.classList.toggle('is-blocked', !m.canProceed);
+      mobileBtn.textContent = m.canProceed ? 'Continuar a cotización →' : m.disabledReason;
+      mobileBtn.onclick = () => window.advanceStep();
+    }
+
+    // 9. Disparar consultas solo si falta caché (sin bucles ni falsos positivos de borde)
+    if (m.isSharedZonePlan) {
+      ensureSharedZoneMonthDesksLoaded(m.activeYear, m.currentMonth, m.maxMonth);
+      if (m.hasSelection) {
+        const endYr = m.endDate ? Number(m.endDate.slice(0, 4)) : m.activeYear;
+        if (endYr && endYr !== m.activeYear && endYr <= m.maxYear) {
+          ensureSharedZoneMonthDesksLoaded(endYr, m.currentMonth, m.maxMonth);
+        }
+        ensureDeskAvailabilityLoaded('shared_zone', 'espacio-compartido', m.startDate, m.endDate);
+      }
+    } else if (m.isOfficePlan && m.selectedOffice) {
+      ensureUnitRangesLoaded(m.windowFrom, m.windowTo);
+      if (m.isOfficeFixedDesk && db.hasLoadedUnitOccupiedRanges(m.windowFrom, m.windowTo)) {
+        m.eligibleOffices.forEach(u => {
+          ensureOfficeRangeDesksLoaded(u.id, m.allUnitRanges[u.id] || []);
+        });
+      }
+    } else if ((m.isFreelancerFlex || m.isFreelancerPro) && m.hasSelection) {
+      ensureSocialAreaStatusLoaded(m.startDate, m.endDate);
+    }
+  }
+
+  function renderMonthlyPlanStep2(container, plan) {
+    const m = computeMonthlyStep2Model(plan);
+    const {
+      availCtx, hasSelection, startDate, endDate, startMonth, endMonth,
+      isFreelancerFlex, isFreelancerPro, isSharedDeskIndividual, isSharedTeam6, isSharedZonePlan,
+      isOfficeFixedDesk, isFullOfficePlan, isOfficePlan, extraDayPassDates,
+      todayIso, currentMonth, minYear, maxYear, maxMonth, availableYears, activeYear,
+      windowFrom, windowTo, allUnitRanges, eligibleOffices, selectedOffice, unitAvailabilityMap,
+      deskAvail, activeDesksCount, quote, hoursPerMonth, hoursCopy,
+      canProceed, disabledReason, insufficientGapNotice, occupiedClickNotice
+    } = m;
+
+    const {
+      officeDetailCardHtml,
+      sharedZoneBlockHtml,
+      hoursNoticeHtml,
+      officeUnavailableBannerHtml,
+      gapNoticeHtml,
+      crossYearBannerHtml,
+      selectionStripHtml,
+      sidebarHtml
+    } = buildMonthlyDynamicFragments(m);
+
+    let socialEventsBannerHtml = '';
+    if ((isFreelancerFlex || isFreelancerPro) && hasSelection) {
+      const socialStatus = db.getCachedSocialAreaStatus(startDate, endDate);
+      socialEventsBannerHtml = renderSocialEventsAlertBanner(socialStatus, []);
+    }
+
+    const startDayOptions = hasSelection && startMonth ? getValidMonthlyStartDays(startMonth, availCtx).slice() : [];
+    const activeStartDay = Number(state.booking.monthlyStartDay) || 1;
+    if (hasSelection && startMonth && startDayOptions.length && !startDayOptions.includes(activeStartDay) && !isDateBlockedForActiveContext(`${startMonth}-${String(activeStartDay).padStart(2, '0')}`, availCtx)) {
+      startDayOptions.push(activeStartDay);
+      startDayOptions.sort((a, b) => a - b);
+    }
+    const daySelectOptKey = hasSelection && startMonth ? `${startMonth}:${startDayOptions.join(',')}` : '';
+    const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => h.name.toLowerCase() + 's');
+    const monthlyCalendarHtml = `
+      <div class="monthly-calendar">
+        <div class="monthly-calendar-header">
+          <div>
+            <strong>Selecciona el rango mensual</strong>
+            <span>Elige el mes de inicio y extiende hasta 12 meses continuos.</span>
+          </div>
+          <div class="monthly-calendar-header-actions">
+            <div class="monthly-year-nav" role="group" aria-label="Navegar por año">
+              <button type="button" id="monthly-year-nav-prev" class="monthly-year-nav-btn" aria-label="Año anterior" onclick="window.stepMonthlyCalendarYear(-1)" ${activeYear <= minYear ? 'disabled' : ''}>‹</button>
+              <span id="monthly-year-nav-label" class="monthly-year-nav-label" aria-live="polite">${activeYear}</span>
+              <button type="button" id="monthly-year-nav-next" class="monthly-year-nav-btn" aria-label="Año siguiente" onclick="window.stepMonthlyCalendarYear(1)" ${activeYear >= maxYear ? 'disabled' : ''}>›</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.resetMonthlyRange()">Reiniciar selección</button>
+          </div>
+        </div>
+        <div id="monthly-cross-year-slot">${crossYearBannerHtml}</div>
+        <div id="monthly-selection-strip-slot">${selectionStripHtml}</div>
+        <div class="monthly-calendar-grid" id="monthly-calendar-grid" role="group" aria-label="Calendario de meses Enero a Diciembre">
+          ${buildMonthlyCalendarCellsHtml(
+            activeYear,
+            availCtx,
+            hasSelection,
+            startMonth,
+            startDate,
+            endDate,
+            insufficientGapNotice ? insufficientGapNotice.monthKey : null,
+            occupiedClickNotice ? occupiedClickNotice.monthKey : null
+          )}
+        </div>
+        <div class="monthly-calendar-legend" aria-label="Leyenda de disponibilidad mensual">
+          <span><i class="leg-dot is-full-cov"></i>Mes completo</span>
+          <span><i class="leg-dot is-partial-cov"></i>Parcial (tu reserva)</span>
+          <span><i class="leg-dot is-occupied"></i>Ocupada</span>
+          <span><i class="leg-dot is-gap"></i>Solo consulta</span>
+        </div>
+        <div class="monthly-start-day-control" id="monthly-start-day-control" ${hasSelection ? '' : 'hidden'}>
+          <label for="monthly-start-day">Día exacto de inicio</label>
+          <select id="monthly-start-day" class="form-control" data-start-month="${htmlEscape(daySelectOptKey)}" onchange="window.setMonthlyStartDay(this.value)" ${hasSelection ? '' : 'disabled'}>
+            ${hasSelection
+              ? startDayOptions.map(day => `<option value="${day}" ${day === activeStartDay ? 'selected' : ''}>${day}</option>`).join('')
+              : '<option value="">—</option>'}
+          </select>
+          <span id="monthly-start-day-range">${hasSelection
+            ? `${formatDateRange(startDate, endDate)}${closedNames.length ? ` · ${closedNames.join(', ')} cerrados` : ''}`
+            : ''}</span>
+        </div>
+      </div>
+    `;
+
+    const extraChipsHtml = extraDayPassDates.map(d => `
+      <span class="daypass-day-chip">
+        ${htmlEscape(d)}
+        <button type="button" onclick="window.toggleFlexExtraDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
+      </span>
+    `).join('');
+
+    const flexExtraSectionHtml = isFreelancerFlex ? `
+      <div class="flex-extra-days-box">
+        <button type="button" class="flex-extra-days-toggle" aria-expanded="${Boolean(state.booking.flexExtraDayPassEnabled)}" onclick="window.toggleFlexExtraDayPassPanel()">
+          <span>+ ¿Necesitas días adicionales en Área Social fuera de los meses de tu plan? (Day Pass · $10/día + IVA)</span>
+          <span class="flex-extra-days-toggle-pill">${state.booking.flexExtraDayPassEnabled ? (extraDayPassDates.length ? `${extraDayPassDates.length} ${extraDayPassDates.length === 1 ? 'día' : 'días'}` : 'Activo') : 'Opcional'}</span>
+        </button>
+        ${state.booking.flexExtraDayPassEnabled ? `
+          <div class="flex-extra-days-body">
+            ${renderFlexExtraDayPassCalendar(startMonth || currentMonth, endMonth || currentMonth)}
+            <div>
+              <div class="daypass-chips-heading">
+                <strong>Días adicionales seleccionados (${extraDayPassDates.length}):</strong>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.clearFlexExtraDayPassDates()" ${extraDayPassDates.length ? '' : 'disabled'}>Deseleccionar días adicionales</button>
+              </div>
+              <div class="daypass-days-chips">${extraChipsHtml || '<span style="font-size:0.78rem; color:var(--color-neutral-muted);">Ningún día adicional seleccionado. Cambia de mes en el calendario para agregar días fuera de tu plan.</span>'}</div>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    ` : '';
+
+    // --- BLOQUE OFICINAS PRIVADAS (ÚNICA FUENTE DE VERDAD: unitAvailabilityMap) ---
+    let officeSelectorCardHtml = '';
+    if (isOfficePlan) {
+      officeSelectorCardHtml = `
+        <div class="booking-surface-card office-selector-block">
+          <div class="booking-office-selector-head">
+            <h2 class="booking-card-heading">${isFullOfficePlan ? 'Selecciona tu Oficina Privada' : 'Elige tu oficina (Oficina 10 u Oficina 11)'}</h2>
+            <span class="booking-card-count">${eligibleOffices.length} ${eligibleOffices.length === 1 ? 'oficina' : 'oficinas'}</span>
+          </div>
+          <div class="physical-units-grid">
+            ${eligibleOffices.map(u => {
+              const isSelected = selectedOffice && u.id === selectedOffice.id;
+              const uPrice = Number(u.monthly_price || 550);
+              const uThumb = getOfficePhotoSet(u)[0];
+              const entry = unitAvailabilityMap[u.id] || { status: 'free', label: 'Disponible', isBusy: false };
+              const pillCls = entry.status === 'busy' ? 'is-busy' : (entry.status === 'partial' ? 'is-partial' : 'is-free');
+              return `
+                <div role="button" tabindex="0"
+                  data-unit-id="${htmlEscape(u.id)}"
+                  class="unit-slot-card unit-visual-card ${entry.isBusy ? 'is-busy-card' : 'is-available'} ${isSelected ? 'is-selected' : ''}"
+                  onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')"
+                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.selectMonthlyUnit('${htmlEscape(u.id)}');}">
+                  <img class="unit-card-thumb" src="${htmlEscape(uThumb)}" alt="${htmlEscape(u.nombre)}" loading="lazy" />
+                  <div class="unit-card-content">
+                    <div class="unit-card-top-row">
+                      <span class="unit-slot-name">${htmlEscape(u.nombre)}</span>
+                      <span class="unit-avail-pill ${pillCls}">${htmlEscape(entry.label)}</span>
+                    </div>
+                    <span class="unit-card-price">
+                      ${isFullOfficePlan ? `${htmlEscape(formatOfficeCapacityRange(u))} · $${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
+                    </span>
+                    <div class="unit-card-bottom-row">
+                      <span class="unit-slot-meta">${isFullOfficePlan ? 'Uso exclusivo' : htmlEscape(formatOfficeCapacityRange(u))}</span>
+                      <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openOfficePhotosLightbox('${htmlEscape(u.id)}')">Ver fotos</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
     container.innerHTML = `
       <div class="booking-step-shell">
         <div class="availability-grid-layout">
           <div class="availability-main-col">
             ${officeSelectorCardHtml}
 
-            ${officeUnavailableBannerHtml}
+            <div id="monthly-unavail-banner-slot">${officeUnavailableBannerHtml}</div>
+
+            <div id="monthly-gap-banner-slot">${gapNoticeHtml}</div>
 
             ${monthlyCalendarHtml}
 
-            ${officeDetailCardHtml}
+            <div id="monthly-office-detail-slot">${officeDetailCardHtml}</div>
 
-            ${sharedZoneBlockHtml}
+            <div id="monthly-shared-zone-slot">${sharedZoneBlockHtml}</div>
 
             ${socialEventsBannerHtml}
 
             ${flexExtraSectionHtml}
 
-            ${!isOfficePlan && hoursPerMonth > 0 ? `
-              <div class="daypass-strict-notice">
-                <strong>Bolsa de Horas de Sala:</strong> ${htmlEscape(hoursCopy)}
-              </div>
-            ` : ''}
+            <div id="monthly-hours-notice-slot">${hoursNoticeHtml}</div>
           </div>
 
           <aside class="selection-sidebar-panel" id="selection-sidebar-panel">
@@ -6380,6 +8251,21 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
 
+    const bannerSlot = document.getElementById('monthly-unavail-banner-slot');
+    if (bannerSlot) bannerSlot.dataset.lastHtml = officeUnavailableBannerHtml;
+    const gapSlot = document.getElementById('monthly-gap-banner-slot');
+    if (gapSlot) gapSlot.dataset.lastHtml = gapNoticeHtml;
+    const crossYearSlot = document.getElementById('monthly-cross-year-slot');
+    if (crossYearSlot) crossYearSlot.dataset.lastHtml = crossYearBannerHtml;
+    const stripSlot = document.getElementById('monthly-selection-strip-slot');
+    if (stripSlot) stripSlot.dataset.lastHtml = selectionStripHtml;
+    const detailSlot = document.getElementById('monthly-office-detail-slot');
+    if (detailSlot) detailSlot.dataset.lastHtml = officeDetailCardHtml;
+    const sharedZoneSlot = document.getElementById('monthly-shared-zone-slot');
+    if (sharedZoneSlot) sharedZoneSlot.dataset.lastHtml = sharedZoneBlockHtml;
+    const hoursNoticeSlot = document.getElementById('monthly-hours-notice-slot');
+    if (hoursNoticeSlot) hoursNoticeSlot.dataset.lastHtml = hoursNoticeHtml;
+
     const mobileVal = document.getElementById('mobile-bottom-total-val');
     const mobileBtn = document.getElementById('mobile-bottom-action-btn');
     if (mobileVal) mobileVal.textContent = `$${quote.total.toFixed(2)}`;
@@ -6391,11 +8277,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (isSharedZonePlan) {
-      ensureDeskAvailabilityLoaded('shared_zone', 'espacio-compartido', startDate, endDate);
+      ensureSharedZoneMonthDesksLoaded(activeYear, currentMonth, maxMonth);
+      if (hasSelection) {
+        const endYr = endDate ? Number(endDate.slice(0, 4)) : activeYear;
+        if (endYr && endYr !== activeYear && endYr <= maxYear) {
+          ensureSharedZoneMonthDesksLoaded(endYr, currentMonth, maxMonth);
+        }
+        ensureDeskAvailabilityLoaded('shared_zone', 'espacio-compartido', startDate, endDate);
+      }
     } else if (isOfficePlan && selectedOffice) {
-      ensureDeskAvailabilityLoaded('office', selectedOffice.id, startDate, endDate);
       ensureUnitRangesLoaded(windowFrom, windowTo);
-    } else if (isFreelancerFlex || isFreelancerPro) {
+      if (isOfficeFixedDesk && db.hasLoadedUnitOccupiedRanges(windowFrom, windowTo)) {
+        eligibleOffices.forEach(u => {
+          ensureOfficeRangeDesksLoaded(u.id, allUnitRanges[u.id] || []);
+        });
+      }
+    } else if ((isFreelancerFlex || isFreelancerPro) && hasSelection) {
       ensureSocialAreaStatusLoaded(startDate, endDate);
     }
   }
@@ -6407,13 +8304,17 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.peopleCount = next;
     state.booking.sharedZoneSuggestionDismissed = false;
     state.booking.officeDeskSuggestionDismissed = false;
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.switchSharedZoneToTeam6 = function() {
-    const startDate = state.booking.selectedDate;
-    const endDate = db.computeMonthlyEndDate(startDate, state.booking.durationMonths || 1);
-    const avail = db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', startDate, endDate);
+    const refStart = state.booking.selectedDate || getInitialDate();
+    const refEnd = computeMonthlyEffectiveEndDate(refStart, state.booking.durationMonths || 1);
+    const avail = normalizeSharedZoneDeskAvail(db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', refStart, refEnd));
     state.booking.selectedPlanId = 'equipo-metrohub-6';
     const nextDesks = Math.min(Math.max(Number(state.booking.desksCount || 5), 1), Math.min(6, Number(avail.available_desks || 6)));
     state.booking.desksCount = nextDesks;
@@ -6424,12 +8325,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.dismissSharedZoneSuggestion = function() {
     state.booking.sharedZoneSuggestionDismissed = true;
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.dismissOfficeDeskSuggestion = function() {
     state.booking.officeDeskSuggestionDismissed = true;
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   function ensureMonthlyUnitsLoaded(plan, startDate, durationMonths, endDate) {
@@ -6469,65 +8378,264 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  window.selectMonthlyMonth = function(monthKey) {
-    const currentMonth = monthKeyFromDate(getCaracasDate());
-    const maxMonth = addMonthsToMonthKey(currentMonth, 11);
-    if (monthKey < currentMonth || monthKey > maxMonth) return;
-    const startMonth = state.booking.monthlyRangeStartMonth;
-    const endMonth = state.booking.monthlyRangeEndMonth;
-    const isAlreadySelected = monthKey >= startMonth && monthKey <= endMonth;
-
-    if (isAlreadySelected) {
-      state.booking.monthlyRangeStartMonth = monthKey;
-      state.booking.monthlyRangeEndMonth = monthKey;
-    } else if (monthKey > startMonth) {
-      state.booking.monthlyRangeEndMonth = monthKey;
+  window.setMonthlyCalendarYear = function(year) {
+    const { minYear, maxYear } = getMonthlyYearBounds();
+    const targetYear = Number(year);
+    if (!Number.isInteger(targetYear) || targetYear < minYear || targetYear > maxYear || state.booking.monthlyCalendarYear === targetYear) return;
+    state.booking.monthlyCalendarYear = targetYear;
+    state.booking.monthlyCalendarYearManual = true;
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
     } else {
-      state.booking.monthlyRangeStartMonth = monthKey;
-      state.booking.monthlyRangeEndMonth = monthKey;
+      renderBookingFlow();
+    }
+  };
+
+  window.stepMonthlyCalendarYear = function(delta) {
+    const currentYear = Number(state.booking.monthlyCalendarYear) || getMonthlyYearBounds().minYear;
+    window.setMonthlyCalendarYear(currentYear + Number(delta || 0));
+  };
+
+  window.selectMonthlyMonth = function(monthKey) {
+    const plan = state.booking.selectedPlanId ? db.getPlan(state.booking.selectedPlanId) : null;
+    const ctx = buildActiveAvailabilityContext(plan);
+    if (monthKey < ctx.currentMonth || monthKey > ctx.maxMonth) return;
+
+    const [yNum, mNum] = monthKey.split('-').map(Number);
+    const mStatus = evaluateMonthStatus(yNum, mNum, ctx);
+    if (mStatus.status === 'past_or_out') return;
+
+    // 1. Clic en mes OCUPADO → jamás sombrea ni cambia la selección válida; muestra aviso informativo
+    if (mStatus.status === 'occupied') {
+      state.booking.occupiedClickMonthKey = monthKey;
+      state.booking.insufficientGapMonthKey = null;
+      state.booking.extensionRejectNotice = null;
+      if (document.getElementById('monthly-calendar-grid')) {
+        patchMonthlyStep2Dom();
+      } else {
+        renderBookingFlow();
+      }
+      return;
     }
 
-    state.booking.monthlyStartDay = monthKey === currentMonth
-      ? Number(getInitialDate().slice(-2))
-      : 1;
-    state.booking.durationMonths = monthDistance(
-      state.booking.monthlyRangeStartMonth,
-      state.booking.monthlyRangeEndMonth
-    ) + 1;
-    updateMonthlySelectedDate();
+    // 2. Clic en mes con días insuficientes ("Solo consulta") → jamás sombrea ni habilita cotización
+    if (mStatus.status === 'insufficient_gap') {
+      state.booking.insufficientGapMonthKey = monthKey;
+      state.booking.occupiedClickMonthKey = null;
+      state.booking.extensionRejectNotice = null;
+      if (!state.booking.hasUserPickedStart) {
+        state.booking.monthlyRangeStartMonth = null;
+        state.booking.monthlyRangeEndMonth = null;
+        state.booking.durationMonths = 0;
+        state.booking.monthlySelectionCleared = true;
+        state.booking.lockedStartDate = null;
+        state.booking.selectedDate = null;
+      }
+      if (document.getElementById('monthly-calendar-grid')) {
+        patchMonthlyStep2Dom();
+      } else {
+        renderBookingFlow();
+      }
+      return;
+    }
+
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
+
+    const applyFreshStart = targetMonth => {
+      const validDays = getValidMonthlyStartDays(targetMonth, ctx);
+      const chosenDay = validDays.length
+        ? validDays[0]
+        : (mStatus.firstBookableDate && mStatus.firstBookableDate.slice(0, 7) === targetMonth
+          ? Number(mStatus.firstBookableDate.slice(8, 10))
+          : (targetMonth === ctx.currentMonth ? Number(getInitialDate().slice(-2)) : 1));
+      const chosenIso = `${targetMonth}-${String(chosenDay).padStart(2, '0')}`;
+      if (!isRangeAvailableForActiveContext(chosenIso, computeMonthlyEffectiveEndDate(chosenIso, 1), ctx)) {
+        return false;
+      }
+      state.booking.monthlyRangeStartMonth = targetMonth;
+      state.booking.monthlyRangeEndMonth = targetMonth;
+      state.booking.durationMonths = 1;
+      state.booking.hasUserPickedStart = true;
+      state.booking.monthlySelectionCleared = false;
+      state.booking.monthlyStartDay = chosenDay;
+      state.booking.lockedStartDate = chosenDay > 1 || mStatus.status === 'partial' ? chosenIso : null;
+      state.booking.selectedDate = chosenIso;
+      return true;
+    };
+
+    const startMonth = state.booking.monthlyRangeStartMonth;
+    const currentDur = Number(state.booking.durationMonths) || 0;
+
+    if (!state.booking.hasUserPickedStart || !startMonth || currentDur === 0) {
+      applyFreshStart(monthKey);
+    } else if (monthKey === startMonth && currentDur === 1) {
+      // Clic en el mismo Inicio con duración 1 → deselecciona por completo
+      state.booking.monthlyRangeStartMonth = null;
+      state.booking.monthlyRangeEndMonth = null;
+      state.booking.durationMonths = 0;
+      state.booking.hasUserPickedStart = false;
+      state.booking.monthlySelectionCleared = true;
+      state.booking.lockedStartDate = null;
+      state.booking.selectedDate = null;
+    } else if (monthKey === startMonth && currentDur > 1) {
+      // Clic en el mismo Inicio con duración > 1 → reduce a 1 mes manteniendo lockedStartDate
+      state.booking.monthlyRangeEndMonth = startMonth;
+      state.booking.durationMonths = 1;
+    } else if (monthKey < startMonth) {
+      // Clic en un mes anterior al Inicio → mueve el Inicio a ese mes
+      applyFreshStart(monthKey);
+    } else {
+      // Clic para EXTENDER a un mes posterior: validar tope de 12 meses y rango exacto completo (incluyendo desborde)
+      const candDur = monthDistance(startMonth, monthKey) + 1;
+      if (candDur > MONTHLY_MAX_DURATION_MONTHS) {
+        state.booking.extensionRejectNotice = 'Cada solicitud admite un máximo de 12 meses continuos';
+      } else {
+        const effStart = state.booking.lockedStartDate || state.booking.selectedDate;
+        const candEnd = computeMonthlyEffectiveEndDate(effStart, candDur);
+        const blocker = findFirstBlockingDateInRange(effStart, candEnd, ctx);
+
+        if (blocker) {
+          const monthLabelEs = formatMonthLabel(monthKey);
+          if (blocker.slice(0, 7) < monthKey) {
+            // El mes clickeado está libre después de un bloqueo intermedio → tratar como nuevo Inicio limpio
+            applyFreshStart(monthKey);
+            state.booking.extensionRejectNotice = `No es posible extender hasta ${monthLabelEs} porque la oficina está reservada desde el ${formatIsoSlash(blocker)}. Se seleccionó ${monthLabelEs} como nuevo inicio.`;
+          } else {
+            // Mantener intacta la selección válida anterior sin pintar meses ocupados
+            state.booking.extensionRejectNotice = `No es posible extender hasta ${monthLabelEs} porque la oficina está reservada desde el ${formatIsoSlash(blocker)}.`;
+          }
+        } else {
+          if (!state.booking.lockedStartDate && effStart) {
+            state.booking.lockedStartDate = effStart;
+          }
+          state.booking.monthlyRangeEndMonth = monthKey;
+          state.booking.durationMonths = candDur;
+        }
+      }
+    }
+
+    if (state.booking.monthlyRangeStartMonth && state.booking.durationMonths > 0) {
+      updateMonthlySelectedDate();
+    }
     state.booking.lastMonthlyFetchKey = '';
-    state.booking.lastDeskFetchKey = '';
     state.booking.lastSocialFetchKey = '';
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
+  };
+
+  window.stepMonthlyDuration = function(delta) {
+    if (!state.booking.monthlyRangeStartMonth || !state.booking.durationMonths) return;
+    const plan = state.booking.selectedPlanId ? db.getPlan(state.booking.selectedPlanId) : null;
+    const ctx = buildActiveAvailabilityContext(plan);
+    const startMonth = state.booking.monthlyRangeStartMonth;
+    const maxDur = Math.min(MONTHLY_MAX_DURATION_MONTHS, monthDistance(startMonth, ctx.maxMonth) + 1);
+    const nextDur = Number(state.booking.durationMonths) + Number(delta || 0);
+    if (nextDur < 1 || nextDur > maxDur) return;
+
+    const effStart = state.booking.lockedStartDate || state.booking.selectedDate;
+    const candEnd = computeMonthlyEffectiveEndDate(effStart, nextDur);
+    if (delta > 0 && !isRangeAvailableForActiveContext(effStart, candEnd, ctx)) {
+      return;
+    }
+
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
+    state.booking.hasUserPickedStart = true;
+    if (!state.booking.lockedStartDate && effStart) {
+      state.booking.lockedStartDate = effStart;
+    }
+    state.booking.durationMonths = nextDur;
+    state.booking.monthlyRangeEndMonth = addMonthsToMonthKey(startMonth, nextDur - 1);
+    updateMonthlySelectedDate();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.resetMonthlyRange = function() {
-    initializeMonthlyRange(true);
-    state.booking.selectedUnitId = null;
+    state.booking.monthlyRangeStartMonth = null;
+    state.booking.monthlyRangeEndMonth = null;
+    state.booking.durationMonths = 0;
+    state.booking.hasUserPickedStart = false;
+    state.booking.monthlySelectionCleared = true;
+    state.booking.lockedStartDate = null;
+    state.booking.selectedDate = null;
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
     state.booking.lastMonthlyFetchKey = '';
     state.booking.lastDeskFetchKey = '';
     state.booking.lastSocialFetchKey = '';
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.setMonthlyStartDay = function(day) {
-    const options = getMonthlyStartDayOptions(state.booking.monthlyRangeStartMonth);
+    if (!state.booking.monthlyRangeStartMonth || !state.booking.durationMonths) return;
+    const plan = state.booking.selectedPlanId ? db.getPlan(state.booking.selectedPlanId) : null;
+    const ctx = buildActiveAvailabilityContext(plan);
+    const validDays = getValidMonthlyStartDays(state.booking.monthlyRangeStartMonth, ctx);
     const parsed = Number.parseInt(day, 10);
-    if (!options.includes(parsed)) return;
+    if (!Number.isFinite(parsed) || !validDays.includes(parsed)) return;
+
+    const newStartIso = `${state.booking.monthlyRangeStartMonth}-${String(parsed).padStart(2, '0')}`;
+    if (!isRangeAvailableForActiveContext(newStartIso, computeMonthlyEffectiveEndDate(newStartIso, 1), ctx)) {
+      return;
+    }
+
+    // Si la duración actual excede la disponibilidad desde el nuevo día (por desborde), ajustarla sin tocar fechas ocupadas
+    let nextDur = Math.max(Number(state.booking.durationMonths || 1), 1);
+    while (nextDur > 1 && !isRangeAvailableForActiveContext(newStartIso, computeMonthlyEffectiveEndDate(newStartIso, nextDur), ctx)) {
+      nextDur--;
+    }
+
     state.booking.monthlyStartDay = parsed;
+    state.booking.lockedStartDate = newStartIso;
+    state.booking.selectedDate = newStartIso;
+    state.booking.durationMonths = nextDur;
+    state.booking.monthlyRangeEndMonth = addMonthsToMonthKey(state.booking.monthlyRangeStartMonth, nextDur - 1);
+    state.booking.hasUserPickedStart = true;
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
     updateMonthlySelectedDate();
     state.booking.lastMonthlyFetchKey = '';
-    state.booking.lastDeskFetchKey = '';
     state.booking.lastSocialFetchKey = '';
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.selectMonthlyUnit = function(unitId) {
+    if (state.booking.selectedUnitId === unitId) return;
     state.booking.selectedUnitId = unitId;
+    state.booking.hasUserPickedStart = false;
+    state.booking.lockedStartDate = null;
+    state.booking.insufficientGapMonthKey = null;
+    state.booking.occupiedClickMonthKey = null;
+    state.booking.extensionRejectNotice = null;
+    state.booking.monthlyCalendarYearManual = false;
     state.booking.lastDeskFetchKey = '';
     const bounds = db.getPlanPeopleBounds(state.booking.selectedPlanId, unitId, state.booking.desksCount);
     state.booking.peopleCount = Math.min(Math.max(state.booking.peopleCount || bounds.defaultVal || bounds.min, bounds.min), bounds.max);
-    renderBookingFlow();
+    if (document.getElementById('monthly-calendar-grid')) {
+      patchMonthlyStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   // --- DAY PASS HANDLERS ---
@@ -6573,6 +8681,7 @@ document.addEventListener('DOMContentLoaded', () => {
       calendarCells += `
         <button type="button"
           class="daypass-calendar-day ${isPast ? 'is-past-day' : ''} ${isSelected ? 'is-selected' : ''} ${!isOpen ? 'is-closed' : ''} ${isFullCapacity ? 'is-full-capacity' : ''} ${hasEvent ? 'has-social-event' : ''}"
+          data-daypass-date="${dateKey}"
           ${isOpen ? `onclick="window.toggleDayPassDate('${dateKey}')"` : 'disabled'}
           aria-label="${dateKey}${isSelected ? ', seleccionado' : ''}${isFullCapacity ? ', sin cupo disponible' : (!isOutOfRange && !isBusinessOpen ? ', cerrado' : '')}${hasEvent ? ', con evento programado en Área Social' : ''}">
           <span>${day}</span>
@@ -6604,8 +8713,167 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
   }
 
+  function patchDayPassStep2Dom() {
+    const recoSlot = document.getElementById('daypass-recommendation-slot');
+    const chipsEl = document.getElementById('daypass-days-chips');
+    const sidebarEl = document.getElementById('selection-sidebar-panel');
+    if (!recoSlot || !chipsEl || !sidebarEl) {
+      renderBookingFlow();
+      return;
+    }
+
+    const extra = state.booking.extraRoom;
+    const activeMonthKey = state.booking.dayPassCalendarMonth || (state.booking.selectedDate ? state.booking.selectedDate.slice(0, 7) : getCaracasDate().slice(0, 7));
+    const { start: monthStart, end: monthEnd } = getMonthBounds(activeMonthKey);
+    const socialStatus = db.getCachedSocialAreaStatus(monthStart, monthEnd);
+    const selectedDayEvents = collectSocialEventsList(socialStatus, state.booking.dayPassDates);
+    const socialEventsBannerHtml = renderSocialEventsAlertBanner(socialStatus, state.booking.dayPassDates);
+
+    const quote = db.calculateDayPassQuote(
+      state.booking.dayPassDates,
+      extra.enabled ? extra : null
+    );
+
+    const dayPassReco = evaluateDayPassRecommendation(state.booking.dayPassDates, quote.ivaAlicuota);
+    if (!dayPassReco) {
+      state.booking.dismissedDayPassSuggestionTier = null;
+      state.booking.dayPassComparisonDismissed = false;
+    }
+    const recoHtml = buildDayPassRecommendationHtml(dayPassReco);
+    if (recoSlot.dataset.lastHtml !== recoHtml) {
+      recoSlot.dataset.lastHtml = recoHtml;
+      recoSlot.innerHTML = recoHtml;
+    }
+
+    const socialSlot = document.getElementById('daypass-social-events-slot');
+    if (socialSlot && socialSlot.dataset.lastHtml !== socialEventsBannerHtml) {
+      socialSlot.dataset.lastHtml = socialEventsBannerHtml;
+      socialSlot.innerHTML = socialEventsBannerHtml;
+    }
+
+    // Actualizar estado seleccionado de las celdas del calendario sin destruirlo
+    const selectedSet = new Set(state.booking.dayPassDates);
+    document.querySelectorAll('.daypass-calendar-day[data-daypass-date]').forEach(btn => {
+      if (btn.disabled) return;
+      const dk = btn.dataset.daypassDate;
+      const isSel = selectedSet.has(dk);
+      btn.classList.toggle('is-selected', isSel);
+      const small = btn.querySelector('small');
+      if (isSel && !small) {
+        const tag = document.createElement('small');
+        tag.textContent = 'Incluido';
+        btn.appendChild(tag);
+      } else if (!isSel && small && small.textContent === 'Incluido') {
+        small.remove();
+      }
+    });
+
+    // Actualizar chips
+    const countEl = document.getElementById('daypass-chips-count');
+    if (countEl) countEl.textContent = `Días agregados a tu Day Pass (${state.booking.dayPassDates.length})`;
+    const clearBtn = document.getElementById('daypass-clear-btn');
+    if (clearBtn) clearBtn.disabled = state.booking.dayPassDates.length === 0;
+    const dateChips = state.booking.dayPassDates.slice().sort().map(d => `
+      <span class="daypass-day-chip">
+        ${htmlEscape(d)}
+        <button type="button" onclick="window.toggleDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
+      </span>
+    `).join('');
+    chipsEl.innerHTML = dateChips || '<span class="booking-muted-empty">Ningún día seleccionado aún.</span>';
+
+    // Actualizar panel lateral TU SELECCIÓN y barra móvil
+    const eligibleExtraSpaces = db.getSpaces(true).filter(s => ['beijing', 'londres', 'tokio', 'berlin'].includes(s.id));
+    const extraSpace = db.getSpace(extra.spaceId) || eligibleExtraSpaces[0];
+    const extraHoursCount = Object.values(extra.daysMap || {}).reduce((s, h) => s + (h ? h.length : 0), 0);
+    const extraBreakdownDays = (extra.enabled && quote.extraRoomQuote && Array.isArray(quote.extraRoomQuote.daysBreakdown))
+      ? quote.extraRoomQuote.daysBreakdown
+      : [];
+    const hasExtraRoomHours = extra.enabled && extraHoursCount > 0;
+    const sidebarRecoPillHtml = (recoHtml && dayPassReco) ? `
+      <div class="sidebar-flex-saving-pill">
+        <span>💡 ${dayPassReco.tier === 'flex'
+          ? `Ahorras cambiando ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Flex`
+          : `Te conviene cambiar ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Pro`}</span>
+      </div>
+    ` : '';
+
+    sidebarEl.innerHTML = `
+      <div class="selection-sidebar-header">
+        <h3 class="selection-sidebar-title">Tu Selección</h3>
+      </div>
+      <div class="selection-detail-item">
+        <span class="selection-detail-label">Modalidad:</span>
+        <span class="selection-detail-val">Day Pass · Área Social<small class="selection-capacity-summary">${hasExtraRoomHours ? 'Puestos flexibles + sala adicional' : 'Puestos flexibles (sin sala incluida)'}</small></span>
+      </div>
+      <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
+        <span class="selection-detail-label">Días seleccionados (${quote.daysCount}):</span>
+        <div style="font-size: 0.78rem; color: var(--color-neutral-dark); margin-top: 2px;">
+          ${state.booking.dayPassDates.slice().sort().join(', ') || 'Ninguno aún'}
+        </div>
+      </div>
+      ${hasExtraRoomHours && extraSpace ? `
+        <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
+          <span class="selection-detail-label">Sala adicional:</span>
+          <span class="selection-detail-val" style="text-align:left;">
+            ${htmlEscape(extraSpace.nombre)} (${extraHoursCount} ${extraHoursCount === 1 ? 'hora' : 'horas'})
+            <small class="selection-capacity-summary">${extraBreakdownDays.map(d => `${formatIsoShort(d.date)} · ${d.hours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')}`).join(' · ')}</small>
+          </span>
+        </div>
+      ` : ''}
+      <div id="daypass-sidebar-reco-slot">${sidebarRecoPillHtml}</div>
+      ${selectedDayEvents.length ? `
+        <div class="sidebar-social-event-alert">
+          <strong>⚠️ Evento en Área Social:</strong>
+          ${selectedDayEvents.map(ev => `<div>${htmlEscape(formatSocialEventDateEs(ev.dateKey))} (${htmlEscape(ev.start)}–${htmlEscape(ev.end)})</div>`).join('')}
+        </div>
+      ` : ''}
+      <div class="selection-price-box">
+        <div class="selection-price-line">
+          <span>Day Pass (${quote.daysCount} × $${quote.unitPrice.toFixed(2)}):</span>
+          <span>$${quote.dayPassSubtotal.toFixed(2)}</span>
+        </div>
+        ${hasExtraRoomHours && quote.extraRoomSubtotal > 0 ? (
+          extraBreakdownDays.length
+            ? extraBreakdownDays.map(d => `
+                <div class="selection-price-line">
+                  <span>${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? ' · T. plana' : (d.offerApplied ? ' · Desc.' : '')}):</span>
+                  <span>$${Number(d.daySubtotal || 0).toFixed(2)}</span>
+                </div>
+              `).join('')
+            : `
+                <div class="selection-price-line">
+                  <span>${htmlEscape(extraSpace ? extraSpace.nombre : 'Sala adicional')} (${extraHoursCount}h):</span>
+                  <span>$${quote.extraRoomSubtotal.toFixed(2)}</span>
+                </div>
+              `
+        ) : ''}
+        <div class="selection-price-line">
+          <span>IVA (${quote.ivaAlicuota}%):</span>
+          <span>+$${quote.ivaMonto.toFixed(2)}</span>
+        </div>
+        <div class="selection-price-line total-line">
+          <span>Total USD:</span>
+          <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
+        </div>
+      </div>
+      <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${quote.daysCount ? '' : 'disabled'}>
+        ${quote.daysCount ? 'Continuar a cotización →' : 'Selecciona al menos 1 día'}
+      </button>
+    `;
+
+    const mobileVal = document.getElementById('mobile-bottom-total-val');
+    const mobileBtn = document.getElementById('mobile-bottom-action-btn');
+    if (mobileVal) mobileVal.textContent = `$${quote.total.toFixed(2)}`;
+    if (mobileBtn) {
+      mobileBtn.disabled = !quote.daysCount;
+      mobileBtn.textContent = quote.daysCount ? 'Continuar a cotización →' : 'Selecciona 1 día';
+      mobileBtn.onclick = () => window.advanceStep();
+    }
+  }
+
   window.toggleDayPassDate = function(dateStr) {
     if (!db.isBusinessDayOpen(dateStr)) return;
+    const prevMonth = state.booking.dayPassCalendarMonth;
     const list = state.booking.dayPassDates;
     const idx = list.indexOf(dateStr);
     if (idx >= 0) {
@@ -6615,9 +8883,17 @@ document.addEventListener('DOMContentLoaded', () => {
       list.sort();
     }
     state.booking.selectedDate = dateStr;
-    state.booking.dayPassCalendarMonth = dateStr.slice(0, 7);
-    state.booking.dayPassComparisonDismissed = false;
-    renderBookingFlow();
+    const nextMonth = dateStr.slice(0, 7);
+    state.booking.dayPassCalendarMonth = nextMonth;
+    if (!evaluateDayPassRecommendation(state.booking.dayPassDates)) {
+      state.booking.dismissedDayPassSuggestionTier = null;
+      state.booking.dayPassComparisonDismissed = false;
+    }
+    if (prevMonth === nextMonth && document.getElementById('daypass-recommendation-slot')) {
+      patchDayPassStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   window.shiftDayPassMonth = function(offset) {
@@ -6635,7 +8911,12 @@ document.addEventListener('DOMContentLoaded', () => {
   window.clearDayPassDates = function() {
     state.booking.dayPassDates = [];
     state.booking.dayPassComparisonDismissed = false;
-    renderBookingFlow();
+    state.booking.dismissedDayPassSuggestionTier = null;
+    if (document.getElementById('daypass-recommendation-slot')) {
+      patchDayPassStep2Dom();
+    } else {
+      renderBookingFlow();
+    }
   };
 
   function ensureExtraRoomOccupancyLoaded(fromDate, toDate) {
@@ -8473,28 +10754,41 @@ document.addEventListener('DOMContentLoaded', () => {
           alert('Selecciona al menos 1 día para tu Day Pass.');
           return;
         }
+        if (plan && plan.tipo === 'mensual' && (!state.booking.monthlyRangeStartMonth || !state.booking.durationMonths || !state.booking.selectedDate)) {
+          alert('Selecciona al menos 1 mes disponible antes de continuar.');
+          return;
+        }
         if (plan && ['espacio-compartido-fijo', 'equipo-metrohub-6'].includes(plan.id)) {
           const startDate = state.booking.selectedDate;
-          const endDate = db.computeMonthlyEndDate(startDate, state.booking.durationMonths || 1);
-          const avail = db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', startDate, endDate);
+          const endDate = computeMonthlyEffectiveEndDate(startDate, state.booking.durationMonths || 1);
+          const avail = normalizeSharedZoneDeskAvail(db.getCachedDeskAvailability('shared_zone', 'espacio-compartido', startDate, endDate));
           if (!avail || avail.available_desks <= 0 || state.booking.desksCount > avail.available_desks) {
             alert(`Solo quedan ${avail ? avail.available_desks : 0} escritorio(s) disponible(s) en la Zona Compartida para estas fechas.`);
             return;
           }
         } else if (plan && ['oficinas-privadas', 'escritorio-fijo-oficina-privada', 'equipo-metrohub-4'].includes(plan.id)) {
           const startDate = state.booking.selectedDate;
-          const endDate = db.computeMonthlyEndDate(startDate, state.booking.durationMonths || 1);
+          const endDate = computeMonthlyEffectiveEndDate(startDate, state.booking.durationMonths || 1);
           if (!state.booking.selectedUnitId) {
             alert('Selecciona una oficina disponible antes de continuar.');
             return;
           }
-          const avail = db.getCachedDeskAvailability('office', state.booking.selectedUnitId, startDate, endDate);
+          const ctx = buildActiveAvailabilityContext(plan, { unitId: state.booking.selectedUnitId });
+          if (!isRangeAvailableForActiveContext(startDate, endDate, ctx)) {
+            alert(plan.id === 'escritorio-fijo-oficina-privada'
+              ? 'No hay escritorios disponibles suficientes en esta oficina para esas fechas.'
+              : 'La oficina seleccionada no está disponible completa en estas fechas.');
+            return;
+          }
+          const selectedUnitObj = db.getPhysicalUnit(state.booking.selectedUnitId);
+          const unitState = computeUnitAvailabilityEntry(selectedUnitObj, ctx.allUnitRanges, startDate, endDate, plan.id);
           if (plan.id === 'escritorio-fijo-oficina-privada') {
+            const avail = unitState.deskAvail;
             if (!avail || avail.available_desks <= 0 || state.booking.desksCount > avail.available_desks) {
               alert(`Solo quedan ${avail ? avail.available_desks : 0} escritorio(s) disponible(s) en esta oficina.`);
               return;
             }
-          } else if (!avail || !avail.full_office_available) {
+          } else if (!unitState.fullOfficeAvailable) {
             alert('La oficina seleccionada no está disponible completa en estas fechas.');
             return;
           }
@@ -8610,21 +10904,44 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.setReservationsFilter = function(filter) {
-    state.reservationsFilter = ['all', 'active', 'exchange', 'finished'].includes(filter) ? filter : 'all';
+    const prevFilter = state.reservationsFilter || 'all';
+    const nextFilter = ['all', 'active', 'exchange', 'finished'].includes(filter) ? filter : 'all';
+    const changed = nextFilter !== prevFilter;
+    state.reservationsFilter = nextFilter;
+
+    const tabsBar = document.getElementById('reservations-filter-tabs');
+    let activeBtn = null;
     document.querySelectorAll('#reservations-filter-tabs .res-filter-tab').forEach(btn => {
       const on = btn.dataset.filter === state.reservationsFilter;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
+      if (on) activeBtn = btn;
     });
+    if (tabsBar && activeBtn) {
+      syncFilterIndicator(tabsBar, activeBtn, false);
+    }
+
     let visibleCount = 0;
+    const visibleCards = [];
     document.querySelectorAll('#reservations-cards-list .res-history-card').forEach(card => {
       const cats = card.dataset.category || '';
       const show = state.reservationsFilter === 'all' || cats.split(' ').includes(state.reservationsFilter);
       card.hidden = !show;
-      if (show) visibleCount++;
+      if (show) {
+        visibleCount++;
+        visibleCards.push(card);
+      }
     });
     const emptyFilter = document.getElementById('reservations-filter-empty');
     if (emptyFilter) emptyFilter.hidden = visibleCount > 0;
+
+    if (changed) {
+      if (visibleCards.length) {
+        applyFilterStagger(visibleCards, null, { retrigger: true });
+      } else if (emptyFilter && !emptyFilter.hidden) {
+        applyFilterStagger([emptyFilter], null, { retrigger: true });
+      }
+    }
   };
 
   function renderReservationsHeroBanner() {
@@ -8853,6 +11170,7 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
     state.walletSuccessNotice = '';
+    initSlidingFilterBars(container, true);
   }
 
   // --- MODAL REDISEÑADO DE CANJE MULTI-DÍA DE HORAS DE SALA (CALENDARIO FIJO 7x6) ---
@@ -9314,12 +11632,35 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  function invalidateAppAvailabilityCaches() {
+    if (typeof db.invalidateAvailabilityCache === 'function') {
+      db.invalidateAvailabilityCache();
+    }
+    if (sharedZonePrefetchedYears && typeof sharedZonePrefetchedYears.clear === 'function') {
+      sharedZonePrefetchedYears.clear();
+    }
+    state.booking.lastUnitRangesFetchKey = '';
+    state.booking.lastMonthlyFetchKey = '';
+    state.booking.lastDeskFetchKey = '';
+    state.booking.lastSocialFetchKey = '';
+    state.booking.lastRoomFetchKey = '';
+    state.booking.lastExtraRoomFetchKey = '';
+    state.booking.extraRoomOccupancyCache = {};
+  }
+
   window.adminConfirmAndCredit = async function(id) {
+    const existing = (state._adminReservations || []).find(item => String(item.id) === String(id));
+    const existingStatus = existing ? (existing.status || existing.estado || 'pendiente') : null;
+    if (existingStatus === 'rechazada' || existingStatus === 'cancelada') {
+      showAdminToast('Esta reserva ya está cerrada de forma definitiva y no puede volver a confirmarse.', 'error');
+      return;
+    }
     const noteEl = document.getElementById(`admin-note-${id}`);
     const note = noteEl ? noteEl.value.trim() : '';
     window.closeAdminReservationDetail();
     try {
       const res = await db.adminConfirmReservation(id, note || null);
+      invalidateAppAvailabilityCaches();
       const msg = (res && res.walletCreated && res.wallet)
         ? `Reserva confirmada y ${res.wallet.total_hours}h abonadas a la Bolsa de Horas (${res.wallet.plan_name}).`
         : 'Reserva confirmada correctamente.';
@@ -9330,12 +11671,114 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  window.closeAdminStatusConfirmModal = function() {
+    const el = document.getElementById('admin-status-confirm-modal');
+    if (el) el.remove();
+  };
+
+  window.openAdminStatusConfirmModal = function(id, targetStatus, prefilledNote = null) {
+    const r = (state._adminReservations || []).find(item => String(item.id) === String(id));
+    if (!r) return;
+    const currentStatus = r.status || r.estado || 'pendiente';
+    if (currentStatus === 'rechazada' || currentStatus === 'cancelada') {
+      showAdminToast('Esta reserva ya está cerrada de forma definitiva.', 'error');
+      return;
+    }
+    if (targetStatus === 'rechazada' && currentStatus !== 'pendiente') {
+      showAdminToast('Solo se pueden rechazar solicitudes en estado pendiente.', 'error');
+      return;
+    }
+    if (targetStatus === 'cancelada' && currentStatus !== 'confirmada') {
+      showAdminToast('Solo se pueden cancelar reservas confirmadas.', 'error');
+      return;
+    }
+
+    const detailNoteEl = document.getElementById(`admin-note-${id}`);
+    const initialNote = prefilledNote !== null
+      ? prefilledNote
+      : (detailNoteEl ? detailNoteEl.value.trim() : (r.admin_notes || ''));
+
+    window.closeAdminReservationDetail();
+    window.closeAdminStatusConfirmModal();
+
+    const code = r.code || r.codigo || '—';
+    const isCancel = targetStatus === 'cancelada';
+    const hasHoursWallet = Number(r.included_room_hours || 0) > 0;
+    const title = isCancel
+      ? `¿Cancelar reserva confirmada ${code}?`
+      : `¿Rechazar solicitud ${code}?`;
+    const bodyText = isCancel
+      ? 'El espacio se liberará inmediatamente en el calendario y la reserva quedará cerrada de forma definitiva.'
+      : 'El espacio se liberará inmediatamente en el calendario. Esta acción es definitiva y la solicitud no podrá volver a confirmarse.';
+    const walletWarningHtml = (isCancel && hasHoursWallet)
+      ? '<p class="admin-confirm-wallet-note">Las horas restantes de la Bolsa de Horas asociada también quedarán desactivadas.</p>'
+      : '';
+    const noteLabel = isCancel ? 'Motivo / nota interna (opcional)' : 'Nota interna (opcional)';
+    const notePlaceholder = isCancel
+      ? 'Ej. Cancelación solicitada por el cliente...'
+      : 'Ej. Sin comprobante de pago / cliente desistió...';
+    const confirmBtnLabel = isCancel ? 'Sí, cancelar reserva' : 'Sí, rechazar';
+
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal-overlay active auth-stitch-overlay" id="admin-status-confirm-modal" onclick="if (event.target === this) window.closeAdminStatusConfirmModal()">
+        <div class="admin-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-confirm-title">
+          <div class="admin-confirm-head">
+            <span class="admin-confirm-badge is-danger">ACCIÓN DEFINITIVA</span>
+            <h3 id="admin-confirm-title">${htmlEscape(title)}</h3>
+          </div>
+          <div class="admin-confirm-body">
+            <p class="admin-confirm-copy">${htmlEscape(bodyText)}</p>
+            ${walletWarningHtml}
+            <div class="form-group" style="margin-top:0.85rem; margin-bottom:0;">
+              <label class="form-label" for="admin-confirm-note-input">${htmlEscape(noteLabel)}</label>
+              <input type="text" class="form-control" id="admin-confirm-note-input" placeholder="${htmlEscape(notePlaceholder)}" value="${htmlEscape(initialNote)}" />
+            </div>
+          </div>
+          <div class="admin-confirm-foot">
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminStatusConfirmModal()">Volver</button>
+            <button type="button" id="admin-confirm-submit-btn" class="admin-confirm-danger-btn" onclick="window.executeAdminStatusChange('${htmlEscape(r.id)}', '${htmlEscape(targetStatus)}')">${htmlEscape(confirmBtnLabel)}</button>
+          </div>
+        </div>
+      </div>
+    `);
+  };
+
+  window.executeAdminStatusChange = async function(id, targetStatus) {
+    const r = (state._adminReservations || []).find(item => String(item.id) === String(id));
+    const code = (r && (r.code || r.codigo)) || '—';
+    const noteEl = document.getElementById('admin-confirm-note-input');
+    const note = noteEl ? noteEl.value.trim() : '';
+    const submitBtn = document.getElementById('admin-confirm-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Procesando...';
+    }
+    try {
+      await db.adminUpdateReservationStatus(id, targetStatus, note || null);
+      invalidateAppAvailabilityCaches();
+      window.closeAdminStatusConfirmModal();
+      await renderAdminPanel();
+      const toastMsg = targetStatus === 'rechazada'
+        ? `Reserva ${code} rechazada. El espacio ya está disponible nuevamente.`
+        : `Reserva ${code} cancelada. El espacio ya está disponible nuevamente.`;
+      showAdminToast(toastMsg, 'success');
+    } catch (error) {
+      window.closeAdminStatusConfirmModal();
+      showAdminToast(translateAuthError(error), 'error');
+    }
+  };
+
   window.adminUpdateStatusWithNote = async function(id, status) {
+    if (status === 'rechazada' || status === 'cancelada') {
+      window.openAdminStatusConfirmModal(id, status);
+      return;
+    }
     const noteEl = document.getElementById(`admin-note-${id}`);
     const note = noteEl ? noteEl.value.trim() : '';
     window.closeAdminReservationDetail();
     try {
       await db.adminUpdateReservationStatus(id, status, note);
+      invalidateAppAvailabilityCaches();
       await renderAdminPanel();
       showAdminToast(`Reserva actualizada a estado "${reservationStatusLabel(status)}".`, 'success');
     } catch (error) {
@@ -9382,16 +11825,18 @@ document.addEventListener('DOMContentLoaded', () => {
               <div><span>Subtotal</span><strong>${isRedemption ? 'Incluido en plan' : `$${Number(r.subtotal || 0).toFixed(2)} USD`}</strong></div>
               <div><span>Total (con IVA)</span><strong>${isRedemption ? `${Number(r.hours_count || r.hours || 0)} horas` : `$${Number(r.total || 0).toFixed(2)} USD`}</strong></div>
             </div>
-            ${Number(r.included_room_hours || 0) > 0 ? `<p class="admin-detail-hours-pill">Al confirmar se abonarán automáticamente <strong>${Number(r.included_room_hours)} horas de sala</strong> a la Bolsa de Horas del cliente.</p>` : ''}
+            ${st === 'pendiente' && Number(r.included_room_hours || 0) > 0 ? `<p class="admin-detail-hours-pill">Al confirmar se abonarán automáticamente <strong>${Number(r.included_room_hours)} horas de sala</strong> a la Bolsa de Horas del cliente.</p>` : ''}
             <div class="form-group" style="margin-top:0.75rem; margin-bottom:0;">
               <label class="form-label" for="admin-note-${htmlEscape(r.id)}">Nota interna del asesor (opcional)</label>
-              <input type="text" class="form-control" id="admin-note-${htmlEscape(r.id)}" placeholder="Ej. Pago verificado por Zelle / transferencia..." value="${htmlEscape(r.admin_notes || '')}" />
+              <input type="text" class="form-control" id="admin-note-${htmlEscape(r.id)}" placeholder="Ej. Pago verificado por Zelle / transferencia..." value="${htmlEscape(r.admin_notes || '')}" ${(st === 'rechazada' || st === 'cancelada') ? 'readonly' : ''} />
             </div>
           </div>
           <div class="admin-detail-foot">
-            ${st !== 'confirmada' ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')">${confirmLabel}</button>` : ''}
-            ${st !== 'rechazada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'rechazada')">Rechazar</button>` : ''}
-            ${st !== 'cancelada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'cancelada')">Cancelar</button>` : ''}
+            ${st === 'pendiente' ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')">${confirmLabel}</button>` : ''}
+            ${st === 'pendiente' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'rechazada')">Rechazar</button>` : ''}
+            ${st === 'confirmada' ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'cancelada')">Cancelar</button>` : ''}
+            ${st === 'rechazada' ? '<span class="admin-terminal-label">Cerrada · Definitiva</span>' : ''}
+            ${st === 'cancelada' ? '<span class="admin-terminal-label">Cancelada · Definitiva</span>' : ''}
             <button type="button" class="btn btn-outline btn-sm" onclick="window.closeAdminReservationDetail()">Cerrar</button>
           </div>
         </div>
@@ -9579,8 +12024,11 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="admin-res-cell admin-col-actions" role="cell">
             <div class="admin-row-actions">
-              ${st !== 'confirmada' ? `<button type="button" class="admin-act-btn is-confirm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')" title="${Number(r.included_room_hours || 0) > 0 ? `Confirmar y abonar ${r.included_room_hours}h` : 'Confirmar reserva'}">Confirmar</button>` : ''}
-              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.adminUpdateStatusWithNote('${htmlEscape(r.id)}', 'rechazada')" title="Rechazar solicitud">Rechazar</button>` : ''}
+              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-confirm" onclick="window.adminConfirmAndCredit('${htmlEscape(r.id)}')" title="${Number(r.included_room_hours || 0) > 0 ? `Confirmar y abonar ${r.included_room_hours}h` : 'Confirmar reserva'}">Confirmar</button>` : ''}
+              ${st === 'pendiente' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'rechazada')" title="Rechazar solicitud">Rechazar</button>` : ''}
+              ${st === 'confirmada' ? `<button type="button" class="admin-act-btn is-reject" onclick="window.openAdminStatusConfirmModal('${htmlEscape(r.id)}', 'cancelada')" title="Cancelar reserva confirmada">Cancelar</button>` : ''}
+              ${st === 'rechazada' ? '<span class="admin-terminal-label">Cerrada · Definitiva</span>' : ''}
+              ${st === 'cancelada' ? '<span class="admin-terminal-label">Cancelada · Definitiva</span>' : ''}
               <button type="button" class="admin-act-btn is-detail" onclick="window.openAdminReservationDetail('${htmlEscape(r.id)}')" title="Ver detalle y nota interna">${st === 'pendiente' ? 'Nota' : 'Ver'}</button>
             </div>
           </div>
@@ -11151,8 +13599,13 @@ document.addEventListener('DOMContentLoaded', () => {
             renderSpaceDetailView();
           }
         }
+        initSlidingFilterBars(document, true);
       }, 160);
     }, { passive: true });
+  }
+
+  if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+    document.fonts.ready.then(() => initSlidingFilterBars(document, true));
   }
 
   renderBusinessHoursSummary();
@@ -11162,6 +13615,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderGalleryView();
   observeRevealElements();
   navigateFromHash();
+  initSlidingFilterBars(document, true);
 
   (async function restoreSessionAndRoute() {
     try {
