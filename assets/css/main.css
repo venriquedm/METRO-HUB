@@ -11205,3 +11205,175 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
     will-change: opacity;
   }
 }
+
+/* ==========================================================================
+   SELECTOR DE IDIOMA ADAPTATIVO (ES | EN)
+   Header transparente sobre Hero / Header sólido / Menú móvil / #admin
+   ========================================================================== */
+.mh-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-family: var(--font-family-base, 'Poppins', sans-serif);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.mh-lang-btn {
+  border: none;
+  background: transparent;
+  padding: 0.25rem 0.42rem;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, transform 120ms ease;
+}
+
+.mh-lang-btn:active {
+  transform: scale(0.95);
+}
+
+.mh-lang-sep {
+  font-size: 0.7rem;
+  line-height: 1;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* 1) Header escritorio sobre fondo claro o al hacer scroll */
+#site-header .mh-lang-switch.is-header {
+  background: rgba(28, 25, 23, 0.04);
+  border: 1px solid var(--color-subtle-border, #EAE3D9);
+}
+
+#site-header .mh-lang-switch.is-header .mh-lang-btn {
+  color: var(--color-warm-gray, #5C5650);
+}
+
+#site-header .mh-lang-switch.is-header .mh-lang-btn:hover {
+  color: var(--color-espresso, #1C1917);
+}
+
+#site-header .mh-lang-switch.is-header .mh-lang-btn.is-active {
+  color: var(--color-primary, #E8861A);
+  font-weight: 700;
+}
+
+#site-header .mh-lang-switch.is-header .mh-lang-sep {
+  color: var(--color-espresso, #1C1917);
+}
+
+/* 2) Header transparente sobre Hero fotográfico */
+body.has-hero-header #site-header.site-header:not(.is-scrolled) .mh-lang-switch.is-header {
+  background: rgba(28, 25, 23, 0.28);
+  border-color: rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+body.has-hero-header #site-header.site-header:not(.is-scrolled) .mh-lang-switch.is-header .mh-lang-btn {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+body.has-hero-header #site-header.site-header:not(.is-scrolled) .mh-lang-switch.is-header .mh-lang-btn:hover {
+  color: #FFFFFF;
+}
+
+body.has-hero-header #site-header.site-header:not(.is-scrolled) .mh-lang-switch.is-header .mh-lang-btn.is-active {
+  color: #FFFFFF;
+  background: rgba(232, 134, 26, 0.88);
+}
+
+body.has-hero-header #site-header.site-header:not(.is-scrolled) .mh-lang-switch.is-header .mh-lang-sep {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+@media (max-width: 639px) {
+  #site-header .header-actions {
+    gap: 0.5rem;
+  }
+  #site-header .mh-lang-switch.is-header {
+    padding: 2px 4px;
+  }
+  #site-header .mh-lang-switch.is-header .mh-lang-btn {
+    padding: 0.22rem 0.34rem;
+    font-size: 0.7rem;
+  }
+}
+
+/* 3) Menú hamburguesa móvil (min-height: 48px; touch-action: manipulation) */
+.mobile-drawer-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: var(--space-md, 1rem);
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--color-neutral-border-subtle, #EAE3D9);
+  min-height: 48px;
+}
+
+.mobile-drawer-lang-label {
+  font-size: var(--font-size-md, 1rem);
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-neutral-dark, #1C1917);
+}
+
+.mh-lang-switch.is-mobile {
+  background: var(--color-warm-cream, #F4EFE8);
+  border: 1px solid var(--color-subtle-border, #EAE3D9);
+  padding: 3px;
+  gap: 3px;
+}
+
+.mh-lang-switch.is-mobile .mh-lang-sep {
+  display: none;
+}
+
+.mh-lang-switch.is-mobile .mh-lang-btn {
+  min-height: 48px;
+  min-width: 52px;
+  padding: 0 0.85rem;
+  font-size: 0.85rem;
+  color: var(--color-warm-gray, #5C5650);
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mh-lang-switch.is-mobile .mh-lang-btn.is-active {
+  background: var(--color-espresso, #1C1917);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+/* 4) Barra superior oscura #1C1917 del panel #admin */
+.mh-lang-switch.is-admin {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.mh-lang-switch.is-admin .mh-lang-btn {
+  color: rgba(250, 246, 241, 0.68);
+}
+
+.mh-lang-switch.is-admin .mh-lang-btn:hover {
+  color: #FFFFFF;
+}
+
+.mh-lang-switch.is-admin .mh-lang-btn.is-active {
+  color: #1C1917;
+  background: #E8861A;
+  font-weight: 700;
+}
+
+.mh-lang-switch.is-admin .mh-lang-sep {
+  color: rgba(255, 255, 255, 0.45);
+}

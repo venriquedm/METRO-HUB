@@ -7,6 +7,15 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   const db = window.metroHubDB;
+  const i18n = window.METROHUB_I18N;
+  const t = (key, vars) => (i18n ? i18n.t(key, vars) : key);
+  const isEn = () => Boolean(i18n && i18n.isEn());
+  const trSpace = (spaceOrName, id) => (i18n ? i18n.translateSpaceName(spaceOrName, id) : String((spaceOrName && spaceOrName.nombre) || spaceOrName || ''));
+  const trPlan = (planOrName, id) => (i18n ? i18n.translatePlanName(planOrName, id) : String((planOrName && planOrName.nombre) || planOrName || ''));
+  const trAmenity = (text) => (i18n ? i18n.translateAmenity(text) : String(text == null ? '' : text));
+  const trCat = (text) => (i18n ? i18n.translateCategory(text) : String(text == null ? '' : text));
+  const trStatus = (status) => (i18n ? i18n.translateStatus(status) : String(status == null ? '' : status));
+  const trDb = (text) => (i18n ? i18n.translateDbText(text) : String(text == null ? '' : text));
 
   const state = {
     currentView: 'home',
@@ -191,14 +200,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function formatMonthLabel(monthKey) {
     const [year, month] = monthKey.split('-').map(Number);
-    const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-    return `${names[month - 1]} ${year}`;
+    const mName = i18n ? i18n.getMonthName(month - 1, false) : ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][month - 1];
+    return `${mName} ${year}`;
   }
 
   function formatDateLong(dateKey) {
+    if (!dateKey) return '';
+    if (i18n && isEn()) {
+      const [year, month, day] = dateKey.split('-').map(Number);
+      return `${i18n.getMonthName(month - 1, false)} ${day}, ${year}`;
+    }
     const [year, month, day] = dateKey.split('-').map(Number);
-    const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-    return `${day} de ${names[month - 1]} de ${year}`;
+    const mName = i18n ? i18n.getMonthName(month - 1, false) : ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][month - 1];
+    return `${day} de ${mName} de ${year}`;
   }
 
   function formatDateRange(startDate, endDate) {
@@ -207,7 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const [year, month, day] = dateKey.split('-');
       return `${day}/${month}${crossesYear || year !== getCaracasDate().slice(0, 4) ? `/${year}` : ''}`;
     };
-    return `${format(startDate)} al ${format(endDate)}`;
+    return t('booking.date_range_to', { start: format(startDate), end: format(endDate) });
   }
 
   function getMonthlyHoursCopy(plan, months, startDate, endDate) {
@@ -215,9 +229,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalHours = hoursPerMonth * months;
     if (!hoursPerMonth) return null;
     if (months === 1) {
-      return `Incluye ${hoursPerMonth} ${hoursPerMonth === 1 ? 'hora' : 'horas'} de sala abonadas a tu cuenta para usar durante el mes.`;
+      return t('booking.m.hours_copy_1m', {
+        hours: hoursPerMonth,
+        unit: hoursPerMonth === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural')
+      });
     }
-    return `Incluye ${totalHours} horas de sala acumuladas (${hoursPerMonth}h/mes × ${months} meses) para usar libremente durante todo el período contratado (${formatDateRange(startDate, endDate)}).`;
+    return t('booking.m.hours_copy_multi', {
+      total: totalHours,
+      perMonth: hoursPerMonth,
+      months,
+      range: formatDateRange(startDate, endDate)
+    });
   }
 
   function getMonthlyStartDayOptions(monthKey) {
@@ -460,7 +482,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const staff = isStaffUser();
     if (profileMenu) profileMenu.hidden = !isSignedIn;
     if (initialsEl) initialsEl.textContent = getUserInitials(fullName, email);
-    if (fullnameEl) fullnameEl.textContent = fullName || 'Mi Cuenta METRO-HUB';
+    if (fullnameEl) fullnameEl.textContent = fullName || t('nav.profile_default_name');
     if (emailEl) emailEl.textContent = email;
     if (adminBtnEl) adminBtnEl.hidden = !staff;
     if (!isSignedIn) closeProfileDropdown();
@@ -530,7 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.insertAdjacentHTML('beforeend', `
       <div class="modal-overlay active auth-stitch-overlay" id="user-auth-modal" role="dialog" aria-modal="true" aria-labelledby="user-auth-title" onclick="if(event.target===this) window.closeAuthModal()">
         <div class="modal-box auth-modal-box auth-stitch-dialog">
-          <button type="button" class="auth-stitch-close" onclick="window.closeAuthModal()" aria-label="Cerrar">×</button>
+          <button type="button" class="auth-stitch-close" onclick="window.closeAuthModal()" aria-label="${htmlEscape(t('auth.close_aria'))}">×</button>
           <div class="auth-stitch-brand">
             <span id="user-auth-title" class="auth-stitch-wordmark">METRO-HUB</span>
           </div>
@@ -554,7 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!input || !btn) return;
     const isPassword = input.type === 'password';
     input.type = isPassword ? 'text' : 'password';
-    btn.setAttribute('aria-label', isPassword ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    btn.setAttribute('aria-label', isPassword ? t('auth.hide_pw') : t('auth.show_pw'));
     btn.classList.toggle('is-visible', isPassword);
   };
 
@@ -573,7 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (phoneCounter) phoneCounter.textContent = `${phone.value.length}/13`;
         const valid = phone.value.length >= 10 && phone.value.length <= 13;
         if (phone.value && !valid) {
-          setError(phone, phoneError, 'El teléfono debe tener entre 10 y 13 caracteres (ej. +584242838757).');
+          setError(phone, phoneError, t('booking.s4.err_phone'));
         } else {
           clearError(phone, phoneError);
           phone.classList.remove('is-valid');
@@ -598,8 +620,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const valid = isValidDocumentId(docPrefix.value, digits);
         if (digits && !valid) {
           setError(docDigits, docError, (docPrefix.value === 'J' || docPrefix.value === 'G')
-            ? 'El RIF jurídico/gubernamental debe tener entre 8 y 9 dígitos.'
-            : 'V- y E- deben tener entre 6 y 9 dígitos.');
+            ? t('booking.s4.err_rif')
+            : t('booking.s4.err_cedula'));
         } else {
           clearError(docDigits, docError);
           docDigits.classList.remove('is-valid');
@@ -615,87 +637,88 @@ document.addEventListener('DOMContentLoaded', () => {
     const container = document.getElementById('user-auth-content');
     if (!container) return;
     const registering = state.authMode === 'register';
+    const draft = state._authDraft || {};
     const configNotice = !db.isSupabaseConfigured()
-      ? `<div class="auth-config-warning">Configura tus credenciales en <code>assets/js/supabase-config.js</code> para activar el inicio de sesión y registro en vivo.</div>`
+      ? `<div class="auth-config-warning">${t('auth.config_warn_html')}</div>`
       : '';
     const successHtml = state.authSuccessMsg
       ? `<div class="credit-booking-banner" style="margin-bottom:0.85rem;">${htmlEscape(state.authSuccessMsg)}</div>`
       : '';
     const eyeIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+    const docPrefVal = draft.docPrefix || 'V';
 
     container.innerHTML = `
-      <div class="auth-stitch-tabs" role="tablist" aria-label="Modo de acceso">
-        <button type="button" role="tab" aria-selected="${!registering}" class="auth-stitch-tab ${registering ? '' : 'active'}" onclick="window.setAuthMode('login')">Iniciar sesión</button>
-        <button type="button" role="tab" aria-selected="${registering}" class="auth-stitch-tab ${registering ? 'active' : ''}" onclick="window.setAuthMode('register')">Crear cuenta</button>
+      <div class="auth-stitch-tabs" role="tablist" aria-label="${htmlEscape(t('auth.tabs_aria'))}">
+        <button type="button" role="tab" aria-selected="${!registering}" class="auth-stitch-tab ${registering ? '' : 'active'}" onclick="window.setAuthMode('login')">${htmlEscape(t('auth.tab_login'))}</button>
+        <button type="button" role="tab" aria-selected="${registering}" class="auth-stitch-tab ${registering ? 'active' : ''}" onclick="window.setAuthMode('register')">${htmlEscape(t('auth.tab_register'))}</button>
       </div>
       ${configNotice}
       ${successHtml}
       <form class="auth-stitch-form" onsubmit="window.handleAuthSubmit(event)" novalidate>
         ${registering ? `
           <div class="form-group">
-            <label class="form-label" for="auth-name">Nombre completo</label>
-            <input class="form-control" id="auth-name" autocomplete="name" placeholder="Ej. María González" required minlength="2" />
+            <label class="form-label" for="auth-name">${htmlEscape(t('auth.label_name'))}</label>
+            <input class="form-control" id="auth-name" autocomplete="name" placeholder="${htmlEscape(t('auth.placeholder_name'))}" value="${htmlEscape(draft.name || '')}" required minlength="2" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="auth-email">Correo electrónico</label>
-            <input class="form-control" id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required value="${htmlEscape(state.authEmail)}" />
+            <label class="form-label" for="auth-email">${htmlEscape(t('auth.label_email'))}</label>
+            <input class="form-control" id="auth-email" type="email" autocomplete="email" placeholder="${htmlEscape(t('auth.placeholder_email'))}" required value="${htmlEscape(draft.email != null ? draft.email : state.authEmail)}" />
           </div>
           <div class="form-group">
             <div class="form-label-row">
-              <label class="form-label" for="auth-phone">Teléfono WhatsApp</label>
-              <span class="field-counter" id="auth-phone-counter">0/13</span>
+              <label class="form-label" for="auth-phone">${htmlEscape(t('auth.label_phone'))}</label>
+              <span class="field-counter" id="auth-phone-counter">${(draft.phone || '').length}/13</span>
             </div>
-            <input class="form-control" id="auth-phone" type="tel" inputmode="tel" maxlength="13" placeholder="+584242838757" required />
+            <input class="form-control" id="auth-phone" type="tel" inputmode="tel" maxlength="13" placeholder="+584242838757" value="${htmlEscape(draft.phone || '')}" required />
             <span class="field-error-msg" id="auth-err-phone"></span>
           </div>
           <div class="form-group">
-            <label class="form-label" for="auth-doc-digits">Cédula / RIF</label>
+            <label class="form-label" for="auth-doc-digits">${htmlEscape(t('auth.label_doc'))}</label>
             <div class="document-composite">
-              <select id="auth-doc-prefix" aria-label="Tipo de documento">
-                <option value="V" selected>V-</option>
-                <option value="E">E-</option>
-                <option value="J">J-</option>
-                <option value="G">G-</option>
+              <select id="auth-doc-prefix" aria-label="${htmlEscape(t('booking.s4.doc_type_aria'))}">
+                <option value="V" ${docPrefVal === 'V' ? 'selected' : ''}>V-</option>
+                <option value="E" ${docPrefVal === 'E' ? 'selected' : ''}>E-</option>
+                <option value="J" ${docPrefVal === 'J' ? 'selected' : ''}>J-</option>
+                <option value="G" ${docPrefVal === 'G' ? 'selected' : ''}>G-</option>
               </select>
-              <input id="auth-doc-digits" type="text" inputmode="numeric" maxlength="9" placeholder="12345678" required />
+              <input id="auth-doc-digits" type="text" inputmode="numeric" maxlength="9" placeholder="12345678" value="${htmlEscape(draft.docDigits || '')}" required />
             </div>
             <span class="field-error-msg" id="auth-err-doc"></span>
           </div>
           <div class="form-group">
             <div class="form-label-row">
-              <label class="form-label" for="auth-password">Contraseña</label>
-              <span class="field-counter">Mínimo 6 caracteres</span>
+              <label class="form-label" for="auth-password">${htmlEscape(t('auth.label_pw'))}</label>
+              <span class="field-counter">${htmlEscape(t('auth.min_6_chars'))}</span>
             </div>
             <div class="auth-pw-wrap">
-              <input class="form-control" id="auth-password" type="password" autocomplete="new-password" minlength="6" placeholder="••••••" required />
-              <button type="button" id="auth-pw-toggle" class="auth-pw-toggle" onclick="window.toggleAuthPasswordVisibility()" aria-label="Mostrar contraseña">${eyeIcon}</button>
+              <input class="form-control" id="auth-password" type="password" autocomplete="new-password" minlength="6" placeholder="••••••" value="${htmlEscape(draft.password || '')}" required />
+              <button type="button" id="auth-pw-toggle" class="auth-pw-toggle" onclick="window.toggleAuthPasswordVisibility()" aria-label="${htmlEscape(t('auth.show_pw'))}">${eyeIcon}</button>
             </div>
           </div>
         ` : `
           <div class="form-group">
-            <label class="form-label" for="auth-email">Correo electrónico</label>
-            <input class="form-control" id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required value="${htmlEscape(state.authEmail)}" />
+            <label class="form-label" for="auth-email">${htmlEscape(t('auth.label_email'))}</label>
+            <input class="form-control" id="auth-email" type="email" autocomplete="email" placeholder="${htmlEscape(t('auth.placeholder_email'))}" required value="${htmlEscape(draft.email != null ? draft.email : state.authEmail)}" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="auth-password">Contraseña</label>
+            <label class="form-label" for="auth-password">${htmlEscape(t('auth.label_pw'))}</label>
             <div class="auth-pw-wrap">
-              <input class="form-control" id="auth-password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••" required />
-              <button type="button" id="auth-pw-toggle" class="auth-pw-toggle" onclick="window.toggleAuthPasswordVisibility()" aria-label="Mostrar contraseña">${eyeIcon}</button>
+              <input class="form-control" id="auth-password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••" value="${htmlEscape(draft.password || '')}" required />
+              <button type="button" id="auth-pw-toggle" class="auth-pw-toggle" onclick="window.toggleAuthPasswordVisibility()" aria-label="${htmlEscape(t('auth.show_pw'))}">${eyeIcon}</button>
             </div>
           </div>
         `}
         <p class="auth-error" id="auth-error" aria-live="polite"></p>
         <button class="btn btn-primary btn-lg auth-stitch-submit" type="submit" id="auth-submit">
-          ${registering ? 'Crear cuenta y continuar' : 'Iniciar sesión'}
+          ${htmlEscape(registering ? t('auth.submit_register') : t('auth.submit_login'))}
         </button>
       </form>
       <p class="auth-stitch-switch">
-        ${registering
-          ? '¿Ya tienes cuenta? <button type="button" onclick="window.setAuthMode(\'login\')">Inicia sesión aquí</button>'
-          : '¿Aún no tienes cuenta? <button type="button" onclick="window.setAuthMode(\'register\')">Crea una cuenta aquí</button>'}
+        ${registering ? t('auth.switch_to_login_html') : t('auth.switch_to_reg_html')}
       </p>
     `;
 
+    state._authDraft = null;
     if (registering) bindAuthRegisterValidation();
   }
 
@@ -716,11 +739,11 @@ document.addEventListener('DOMContentLoaded', () => {
     errorEl.textContent = '';
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errorEl.textContent = 'Ingresa un correo electrónico válido.';
+      errorEl.textContent = t('auth.err_email');
       return;
     }
     if (password.length < 6) {
-      errorEl.textContent = 'La contraseña debe tener al menos 6 caracteres.';
+      errorEl.textContent = t('auth.err_pw');
       return;
     }
 
@@ -734,31 +757,31 @@ document.addEventListener('DOMContentLoaded', () => {
       const docDigits = (document.getElementById('auth-doc-digits').value || '').trim();
 
       if (fullName.length < 2) {
-        errorEl.textContent = 'Ingresa tu nombre completo.';
+        errorEl.textContent = t('auth.err_name');
         return;
       }
       if (phone.length < 10 || phone.length > 13) {
-        errorEl.textContent = 'El teléfono debe tener entre 10 y 13 caracteres (ej. +584242838757).';
+        errorEl.textContent = t('booking.s4.err_phone');
         return;
       }
       if (!isValidDocumentId(docPrefix, docDigits)) {
         errorEl.textContent = (docPrefix === 'J' || docPrefix === 'G')
-          ? 'El RIF jurídico/gubernamental debe tener entre 8 y 9 dígitos.'
-          : 'La cédula V-/E- debe tener entre 6 y 9 dígitos.';
+          ? t('booking.s4.err_rif')
+          : t('booking.s4.err_cedula');
         return;
       }
       documentId = `${docPrefix}-${docDigits}`;
     }
 
     button.disabled = true;
-    button.textContent = registering ? 'Creando cuenta...' : 'Iniciando sesión...';
+    button.textContent = registering ? t('auth.creating') : t('auth.signing_in');
 
     try {
       if (registering) {
         const res = await db.signUp({ email, password, full_name: fullName, phone, document_id: documentId });
         if (res.requiresEmailConfirmation) {
           state.authMode = 'login';
-          state.authSuccessMsg = 'Cuenta creada. Revisa tu correo para confirmar tu cuenta y luego inicia sesión.';
+          state.authSuccessMsg = t('auth.created_confirm_email');
           renderAuthForm();
           return;
         }
@@ -796,12 +819,12 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       errorEl.textContent = translateAuthError(error);
       button.disabled = false;
-      button.textContent = registering ? 'Crear cuenta y continuar' : 'Iniciar sesión';
+      button.textContent = registering ? t('auth.submit_register') : t('auth.submit_login');
     }
   };
 
   function translateAuthError(error) {
-    return db.translateError(error);
+    return trDb(db.translateError(error));
   }
 
   async function performSignOut() {
@@ -916,16 +939,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxCapacity = space.capacidad_max || space.cap_maxima;
     const tableCapacity = space.capacidad_mesa || space.cap_mesa;
     const chairCapacity = space.capacidad_sillas || space.cap_sillas;
-    if (maxCapacity) details.push(`Máx. ${htmlEscape(maxCapacity)} pers.`);
-    if (tableCapacity) details.push(`${htmlEscape(tableCapacity)}`);
-    if (chairCapacity) details.push(`${htmlEscape(chairCapacity)}`);
+    if (maxCapacity) details.push(htmlEscape(t('home.rooms.max_ppl', { max: maxCapacity })));
+    if (tableCapacity) details.push(`${htmlEscape(trAmenity(tableCapacity))}`);
+    if (chairCapacity) details.push(`${htmlEscape(trAmenity(chairCapacity))}`);
     return details.join(' · ');
   }
 
   function formatEquipmentLine(space) {
     const equipment = (space.equipamiento || space.incluye || [])
       .filter(item => !/^\d.*(?:mesa|sillas)/i.test(item))
-      .map(item => item.replace('Wi-Fi ilimitado', 'Wi-Fi').replace('Video beam/pantalla', 'Pantalla/Video beam'));
+      .map(item => trAmenity(item.replace('Wi-Fi ilimitado', 'Wi-Fi').replace('Video beam/pantalla', 'Pantalla/Video beam')));
     return equipment.join(' · ');
   }
 
@@ -940,18 +963,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const getDay = day => hours.find(hour => hour.day === day);
     const formatRange = hour => hour && hour.abierto
       ? `${formatBusinessHour(hour.open)} – ${formatBusinessHour(hour.close)}`
-      : 'Cerrado';
+      : t('hours.closed');
     const weekdays = [1, 2, 3, 4, 5].map(getDay);
     const sameWeekdaySchedule = weekdays.every(hour =>
       hour && weekdays[0] && hour.abierto === weekdays[0].abierto &&
       hour.open === weekdays[0].open && hour.close === weekdays[0].close
     );
     const weekdayText = sameWeekdaySchedule
-      ? `Lun–Vie: ${formatRange(weekdays[0])}`
-      : weekdays.map((hour, index) => `${['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'][index + 1]}: ${formatRange(hour)}`).join(' · ');
-    const saturdayText = `Sábados: ${formatRange(getDay(6))}`;
-    const sundayText = `Domingos: ${formatRange(getDay(0))}`;
-    return `${weekdayText} · ${saturdayText} · ${sundayText} (Feriados sujetos a confirmación)`;
+      ? `${t('hours.weekdays_short')}: ${formatRange(weekdays[0])}`
+      : weekdays.map((hour, index) => `${t(`hours.day_${index + 1}`)}: ${formatRange(hour)}`).join(' · ');
+    const saturdayText = `${t('hours.saturdays')}: ${formatRange(getDay(6))}`;
+    const sundayText = `${t('hours.sundays')}: ${formatRange(getDay(0))}`;
+    return `${weekdayText} · ${saturdayText} · ${sundayText} ${t('hours.holidays_note')}`;
   }
 
   function formatBusinessHour(hour) {
@@ -970,7 +993,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const getDay = day => hours.find(hour => hour.day === day);
     const formatRange = hour => hour && hour.abierto
       ? `${formatBusinessHour(hour.open)} – ${formatBusinessHour(hour.close)}`
-      : 'Cerrado';
+      : t('hours.closed');
 
     const mon = getDay(1);
     const sat = getDay(6);
@@ -979,43 +1002,60 @@ document.addEventListener('DOMContentLoaded', () => {
     const weekdaysHoursEl = document.getElementById('stat-weekdays-hours');
     const saturdayHoursEl = document.getElementById('stat-saturday-hours');
     const sundayStatusEl = document.getElementById('stat-sunday-status');
-    const socialCapEl = document.getElementById('stat-social-cap');
-    const salonCapEl = document.getElementById('stat-salon-cap');
 
     if (weekdaysHoursEl) weekdaysHoursEl.textContent = mon ? formatRange(mon) : '8:00 am – 9:00 pm';
-    if (saturdayHoursEl) saturdayHoursEl.textContent = `Sáb · ${sat ? formatRange(sat) : '9:00 am – 8:00 pm'}`;
-    if (sundayStatusEl) sundayStatusEl.textContent = sun && sun.abierto ? `Dom · ${formatRange(sun)}` : 'Domingos cerrado';
+    if (saturdayHoursEl) saturdayHoursEl.textContent = `${t('home.exp.sat_prefix')} · ${sat ? formatRange(sat) : '9:00 am – 8:00 pm'}`;
+    if (sundayStatusEl) sundayStatusEl.textContent = sun && sun.abierto ? `${t('home.exp.sun_prefix')} · ${formatRange(sun)}` : t('home.exp.sundays_closed');
 
     const socialSpace = db.getSpace('area-social');
     const salonSpace = db.getSpace('gran-salon');
-    if (socialCapEl && socialSpace) socialCapEl.textContent = String(socialSpace.capacidad_max || socialSpace.cap_maxima || 25);
-    if (salonCapEl && salonSpace) salonCapEl.textContent = String(salonSpace.capacidad_max || salonSpace.cap_maxima || 190);
+    const execRoomsCount = db.getSpaces(true).filter(s => s.categoria === 'salas').length || 4;
+    const socialCapVal = socialSpace ? (socialSpace.capacidad_max || socialSpace.cap_maxima || 25) : 25;
+    const salonCapVal = salonSpace ? (salonSpace.capacidad_max || salonSpace.cap_maxima || 190) : 190;
 
-    const roomsCountEl = document.getElementById('stat-rooms-count');
-    if (roomsCountEl) {
-      const execRoomsCount = db.getSpaces(true).filter(s => s.categoria === 'salas').length;
-      roomsCountEl.textContent = String(execRoomsCount || 4);
+    const metricRoomsWrap = document.getElementById('metric-rooms-wrap');
+    const metricSocialWrap = document.getElementById('metric-social-wrap');
+    const metricSalonWrap = document.getElementById('metric-salon-wrap');
+    if (metricRoomsWrap) {
+      metricRoomsWrap.innerHTML = t('home.exp.metric_rooms_html', { count: htmlEscape(execRoomsCount) });
+    } else {
+      const roomsCountEl = document.getElementById('stat-rooms-count');
+      if (roomsCountEl) roomsCountEl.textContent = String(execRoomsCount);
+    }
+    if (metricSocialWrap) {
+      metricSocialWrap.innerHTML = t('home.exp.metric_social_html', { cap: htmlEscape(socialCapVal) });
+    } else {
+      const socialCapEl = document.getElementById('stat-social-cap');
+      if (socialCapEl) socialCapEl.textContent = String(socialCapVal);
+    }
+    if (metricSalonWrap) {
+      metricSalonWrap.innerHTML = t('home.exp.metric_salon_html', { cap: htmlEscape(salonCapVal) });
+    } else {
+      const salonCapEl = document.getElementById('stat-salon-cap');
+      if (salonCapEl) salonCapEl.textContent = String(salonCapVal);
     }
 
     const openDaysEl = document.getElementById('stat-open-days');
     if (openDaysEl) {
       const isSunOpen = Boolean(sun && sun.abierto);
       const isSatOpen = Boolean(sat && sat.abierto);
-      openDaysEl.textContent = isSunOpen ? 'Lun–Dom' : (isSatOpen ? 'Lun–Sáb' : 'Lun–Vie');
+      openDaysEl.textContent = isSunOpen
+        ? t('home.exp.open_mon_sun')
+        : (isSatOpen ? t('home.exp.open_mon_sat') : t('home.exp.open_mon_fri'));
       openDaysEl.title = summary;
     }
 
     const footerHoursEl = document.getElementById('footer-live-hours');
     if (footerHoursEl) {
-      const weekdayLine = `Lun–Vie: ${mon ? formatRange(mon) : '8:00 am – 9:00 pm'}`;
-      const satLine = sat && sat.abierto ? `Sábados: ${formatRange(sat)}` : 'Sábados: Cerrado';
-      const sunLine = sun && sun.abierto ? `<br />Domingos: ${formatRange(sun)}` : '';
+      const weekdayLine = `${t('hours.weekdays_short')}: ${mon ? formatRange(mon) : '8:00 am – 9:00 pm'}`;
+      const satLine = sat && sat.abierto ? `${t('hours.saturdays')}: ${formatRange(sat)}` : `${t('hours.saturdays')}: ${t('hours.closed')}`;
+      const sunLine = sun && sun.abierto ? `<br />${htmlEscape(t('hours.sundays'))}: ${htmlEscape(formatRange(sun))}` : '';
       footerHoursEl.innerHTML = `${htmlEscape(weekdayLine)}<br />${htmlEscape(satLine)}${sunLine}`;
     }
 
     const weekdayRangeStr = mon ? formatRange(mon) : '8:00 am – 9:00 pm';
-    const satRangeStr = sat && sat.abierto ? formatRange(sat) : 'Cerrado';
-    const sunRangeStr = sun && sun.abierto ? formatRange(sun) : 'Cerrado (Feriados sujetos a confirmación)';
+    const satRangeStr = sat && sat.abierto ? formatRange(sat) : t('hours.closed');
+    const sunRangeStr = sun && sun.abierto ? formatRange(sun) : t('hours.closed_holidays');
 
     const locWeekEl = document.getElementById('loc-hours-weekdays');
     const locSatEl = document.getElementById('loc-hours-saturday');
@@ -1026,8 +1066,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const contactHoursEl = document.getElementById('contact-live-hours');
     if (contactHoursEl) {
-      const contactSun = sun && sun.abierto ? ` · Dom ${formatRange(sun)}` : '';
-      contactHoursEl.textContent = `Lun–Vie ${weekdayRangeStr} · Sáb ${satRangeStr}${contactSun}`;
+      const contactSun = sun && sun.abierto ? ` · ${t('home.exp.sun_prefix')} ${formatRange(sun)}` : '';
+      contactHoursEl.textContent = `${t('hours.weekdays_short')} ${weekdayRangeStr} · ${t('home.exp.sat_prefix')} ${satRangeStr}${contactSun}`;
     }
   }
 
@@ -1478,6 +1518,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  window.syncFilterIndicator = syncFilterIndicator;
+  window.initSlidingFilterBars = initSlidingFilterBars;
+
   function applyFilterStagger(containerOrList, selector = null, opts = {}) {
     if (!containerOrList) return;
     const stepMs = Number.isFinite(opts.stepMs) ? opts.stepMs : 42;
@@ -1773,19 +1816,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const candidates = [
       {
         src: pickHorizontalPhoto(areaSocial ? getSpacePhotos(areaSocial) : [], 'assets/img/espacios/area-social/img-4241.jpg'),
-        alt: 'Área Social de METRO-HUB Coworking en Paseo Las Mercedes, Caracas'
+        alt: t('hero.alt_social')
       },
       {
         src: pickHorizontalPhoto(metropolis ? getSpacePhotos(metropolis) : [], 'assets/img/espacios/metropolis/img-4243.jpg'),
-        alt: 'Sala Metrópolis para conferencias y eventos en METRO-HUB'
+        alt: t('hero.alt_metropolis')
       },
       {
         src: pickHorizontalPhoto(sharedZone ? getSpacePhotos(sharedZone) : [], 'assets/img/espacios/zona-escritorios-fijos-compartidos/img-4233.jpg'),
-        alt: 'Zona Compartida con Escritorios Fijos en METRO-HUB'
+        alt: t('hero.alt_shared')
       },
       {
         src: pickHorizontalPhoto(beijing ? getSpacePhotos(beijing) : [], 'assets/img/espacios/sala-beijing/sala-beijing-2.jpg'),
-        alt: 'Sala de reuniones ejecutiva en METRO-HUB Caracas'
+        alt: t('hero.alt_beijing')
       }
     ];
 
@@ -1869,7 +1912,7 @@ document.addEventListener('DOMContentLoaded', () => {
             class="hero-slide-dot ${idx === state.heroSlideIndex ? 'is-active' : ''}"
             role="tab"
             aria-selected="${idx === state.heroSlideIndex}"
-            aria-label="Ver fotografía ${idx + 1} de ${slides.length}"
+            aria-label="${htmlEscape(t('hero.slide_aria', { current: idx + 1, total: slides.length }))}"
             onclick="window.goToHeroSlide(${idx})">
           </button>
         `).join('')
@@ -1925,18 +1968,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const photos = getSpacePhotos(space);
     if (!photos.length) return;
     const isAreaSocial = space.id === 'area-social';
-    const displayName = isAreaSocial ? 'Área Social · Eventos' : space.nombre;
+    const displayName = isAreaSocial ? t('home.rooms.social_events_title') : trSpace(space);
     const maxCap = Number(space.capacidad_max || space.cap_maxima || 0);
     const capText = maxCap
-      ? (isAreaSocial || space.id === 'gran-salon' ? `Hasta ${maxCap} pers.` : `Máx. ${maxCap} pers.`)
+      ? (isAreaSocial || space.id === 'gran-salon' ? t('home.rooms.up_to_ppl', { max: maxCap }) : t('home.rooms.max_ppl', { max: maxCap }))
       : '';
     const items = photos.map((src, i) => ({
       src,
-      title: photos.length > 1 ? `${displayName} · Toma ${i + 1}` : displayName,
+      title: photos.length > 1 ? `${displayName} · ${t('gallery.shot_num', { num: i + 1 })}` : displayName,
       spaceName: displayName,
-      description: space.descripcion || '',
+      description: trDb(space.descripcion || ''),
       capacity: capText,
-      categoryLabel: isAreaSocial || space.id === 'gran-salon' ? 'Salas y Eventos' : 'Salas de Reunión',
+      categoryLabel: trCat(isAreaSocial || space.id === 'gran-salon' ? 'Salas y Eventos' : 'Salas de Reunión'),
       navType: 'space',
       navId: space.id,
       bookingSpaceId: space.id
@@ -1979,8 +2022,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const maxCap = Number(space.capacidad_max || space.cap_maxima || 0);
       const isAreaSocial = space.id === 'area-social';
       const isWideEvent = isAreaSocial || space.id === 'gran-salon' || group === 'eventos';
-      const displayTitle = isAreaSocial ? 'Área Social · Eventos' : space.nombre;
-      const badgeText = maxCap ? `${isWideEvent ? 'Hasta' : 'Máx.'} ${maxCap} pers.` : '';
+      const displayTitle = isAreaSocial ? t('home.rooms.social_events_title') : trSpace(space);
+      const badgeText = maxCap ? (isWideEvent ? t('home.rooms.up_to_ppl', { max: maxCap }) : t('home.rooms.max_ppl', { max: maxCap })) : '';
 
       return `
         <article class="editorial-room-piece"
@@ -1990,7 +2033,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="editorial-room-media"
             role="button"
             tabindex="0"
-            aria-label="Ampliar fotografías de ${htmlEscape(displayTitle)}"
+            aria-label="${htmlEscape(t('home.rooms.zoom_aria', { title: displayTitle }))}"
             onclick="window.openRoomCardLightbox('${htmlEscape(space.id)}')"
             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openRoomCardLightbox('${htmlEscape(space.id)}');}">
             <img src="${htmlEscape(photo)}" alt="${htmlEscape(displayTitle)}" class="editorial-room-img" loading="lazy" />
@@ -2002,7 +2045,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <button type="button"
               class="editorial-room-cta"
               onclick="window.startBookingRoom('${htmlEscape(space.id)}', 'home-rooms')">
-              <span>Ver disponibilidad</span>
+              <span>${htmlEscape(t('home.rooms.cta'))}</span>
               <span class="editorial-cta-arrow" aria-hidden="true">→</span>
             </button>
           </div>
@@ -2051,30 +2094,30 @@ document.addEventListener('DOMContentLoaded', () => {
       const fourAreas = [
         {
           id: 'area-social',
-          title: 'Área Social',
+          title: t('home.spaces.card_social'),
           photo: areaSocial ? getSpacePhotos(areaSocial)[0] : 'assets/img/espacios/area-social/img-4241.jpg',
-          priceLabel: `Desde $${dayPrice} / día`,
+          priceLabel: t('home.spaces.from_day', { price: dayPrice }),
           onclick: "window.openSpaceDetail('space','area-social')"
         },
         {
           id: 'oficinas-privadas',
-          title: 'Oficinas Privadas',
+          title: t('home.spaces.card_offices'),
           photo: officePhoto,
-          priceLabel: `Desde $${minOfficePrice} / mes`,
+          priceLabel: t('home.spaces.from_month', { price: minOfficePrice }),
           onclick: "window.openSpaceDetail('office-catalog')"
         },
         {
           id: 'escritorios-fijos',
-          title: 'Escritorios Fijos',
+          title: t('home.spaces.card_desks'),
           photo: sharedPhoto,
-          priceLabel: `Desde $${deskPrice} / mes`,
+          priceLabel: t('home.spaces.from_month', { price: deskPrice }),
           onclick: "window.openSpaceDetail('fixed-desks')"
         },
         {
           id: 'salas-y-eventos',
-          title: 'Salas y Eventos',
+          title: t('home.spaces.card_rooms'),
           photo: roomsPhoto,
-          priceLabel: `Desde $${minRoomRate} / hora`,
+          priceLabel: t('home.spaces.from_hour', { price: minRoomRate }),
           onclick: "window.scrollToEditorialRooms()"
         }
       ];
@@ -2086,7 +2129,7 @@ document.addEventListener('DOMContentLoaded', () => {
           role="link" tabindex="0"
           onclick="${area.onclick}"
           onkeydown="window.handleCatalogCardKeydown(event)">
-          <img src="${htmlEscape(area.photo)}" alt="${htmlEscape(area.title)} en METRO-HUB" class="home-area-img" loading="lazy" />
+          <img src="${htmlEscape(area.photo)}" alt="${htmlEscape(t('home.spaces.img_alt', { title: area.title }))}" class="home-area-img" loading="lazy" />
           <div class="home-area-gradient" aria-hidden="true"></div>
           <div class="home-area-label">
             <div class="home-area-copy">
@@ -2133,53 +2176,55 @@ document.addEventListener('DOMContentLoaded', () => {
   // lleguen las tomas definitivas, basta actualizar `image` (y `imagePosition`)
   // en el pilar correspondiente dentro de EXPERIENCE_PILLARS.
   // =========================================================================
-  const EXPERIENCE_PILLARS = [
-    {
-      id: 'internet',
-      num: '01',
-      tabLabel: '01 Internet',
-      shortTitle: 'Internet de Alta Velocidad',
-      title: 'Internet de Alta Velocidad',
-      badge: 'Fibra óptica · Todas las áreas',
-      description: 'Wi-Fi de alta velocidad pensado para videollamadas en HD, archivos pesados y equipos trabajando en simultáneo sin caídas.',
-      shortDesc: 'Fibra óptica en todas las áreas',
-      image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/8a4302cc-6de9-443c-9d18-8478e96a3829.webp',
-      imageAlt: 'Área de escritorios equipados con conexión Wi-Fi de fibra óptica en METRO-HUB',
-      imagePosition: '50% 45%',
-      galleryChapter: 'trabajo',
-      ctaLabel: 'Ver en Galería'
-    },
-    {
-      id: 'coffee',
-      num: '02',
-      tabLabel: '02 Coffee Bar',
-      shortTitle: 'Coffee Bar & Hidratación',
-      title: 'Coffee Bar & Hidratación',
-      badge: 'Café e hidratación ilimitados',
-      description: 'Nuestra estación de café y agua siempre lista durante toda tu jornada para mantener tu energía y recibir bien a tus invitados.',
-      shortDesc: 'Café y agua ilimitados toda tu jornada',
-      image: 'assets/img/espacios/lobbys-y-recepcion/img-4238.jpg',
-      imageAlt: 'Estación de Coffee Bar e hidratación ilimitada en METRO-HUB',
-      imagePosition: '50% 30%',
-      galleryChapter: 'bienvenida',
-      ctaLabel: 'Ver en Galería'
-    },
-    {
-      id: 'lounge',
-      num: '03',
-      tabLabel: '03 Lounge',
-      shortTitle: 'Área Lounge & Comedor',
-      title: 'Área Lounge & Comedor',
-      badge: 'Pausa, almuerzo & networking',
-      description: 'Un espacio cómodo fuera del escritorio para almorzar tranquilo, despejar la mente o conectar de forma natural con la comunidad.',
-      shortDesc: 'Espacio cómodo para almorzar y conectar',
-      image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp',
-      imageAlt: 'Área Lounge y comedor del Área Social de METRO-HUB',
-      imagePosition: '50% 56%',
-      galleryChapter: 'bienvenida',
-      ctaLabel: 'Ver en Galería'
-    }
-  ];
+  function getExperiencePillars() {
+    return [
+      {
+        id: 'internet',
+        num: '01',
+        tabLabel: t('home.exp.p1_tab'),
+        shortTitle: t('home.exp.p1_title'),
+        title: t('home.exp.p1_title'),
+        badge: t('home.exp.p1_badge'),
+        description: t('home.exp.p1_desc'),
+        shortDesc: t('home.exp.p1_short'),
+        image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/8a4302cc-6de9-443c-9d18-8478e96a3829.webp',
+        imageAlt: t('home.exp.p1_alt'),
+        imagePosition: '50% 45%',
+        galleryChapter: 'trabajo',
+        ctaLabel: t('home.exp.cta_gallery')
+      },
+      {
+        id: 'coffee',
+        num: '02',
+        tabLabel: t('home.exp.p2_tab'),
+        shortTitle: t('home.exp.p2_title'),
+        title: t('home.exp.p2_title'),
+        badge: t('home.exp.p2_badge'),
+        description: t('home.exp.p2_desc'),
+        shortDesc: t('home.exp.p2_short'),
+        image: 'assets/img/espacios/lobbys-y-recepcion/img-4238.jpg',
+        imageAlt: t('home.exp.p2_alt'),
+        imagePosition: '50% 30%',
+        galleryChapter: 'bienvenida',
+        ctaLabel: t('home.exp.cta_gallery')
+      },
+      {
+        id: 'lounge',
+        num: '03',
+        tabLabel: t('home.exp.p3_tab'),
+        shortTitle: t('home.exp.p3_title'),
+        title: t('home.exp.p3_title'),
+        badge: t('home.exp.p3_badge'),
+        description: t('home.exp.p3_desc'),
+        shortDesc: t('home.exp.p3_short'),
+        image: 'assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp',
+        imageAlt: t('home.exp.p3_alt'),
+        imagePosition: '50% 56%',
+        galleryChapter: 'bienvenida',
+        ctaLabel: t('home.exp.cta_gallery')
+      }
+    ];
+  }
 
   window.openGalleryFromExperience = function(chapterKey = 'all') {
     const chapterAliases = {
@@ -2203,7 +2248,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   function setActiveExperiencePillar(index) {
-    const total = EXPERIENCE_PILLARS.length;
+    const pillars = getExperiencePillars();
+    const total = pillars.length;
     if (!total) return;
     const safeIndex = ((Number(index) || 0) % total + total) % total;
     state.activeExperienceIndex = safeIndex;
@@ -2218,9 +2264,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderExperienceSection() {
     const root = document.getElementById('svc-showcase');
     if (!root) return;
-    const activeIdx = Math.max(0, Math.min(state.activeExperienceIndex || 0, EXPERIENCE_PILLARS.length - 1));
+    const pillars = getExperiencePillars();
+    const activeIdx = Math.max(0, Math.min(state.activeExperienceIndex || 0, pillars.length - 1));
 
-    root.innerHTML = EXPERIENCE_PILLARS.map((p, i) => `
+    root.innerHTML = pillars.map((p, i) => `
       <article class="svc-bento-card ${i === activeIdx ? 'is-active' : ''}"
         data-i="${i}"
         data-chapter="${htmlEscape(p.galleryChapter)}"
@@ -2307,28 +2354,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderSpaceGallery(photos, title, lightboxMeta = null) {
     const safePhotos = (photos || []).filter(Boolean);
+    const displayTitle = trSpace(title);
     state._activeDetailLightboxItems = safePhotos.map((src, i) => ({
       src,
-      title: safePhotos.length > 1 ? `${title} · Toma ${i + 1}` : title,
-      spaceName: title,
-      description: (lightboxMeta && lightboxMeta.description) || '',
-      capacity: (lightboxMeta && lightboxMeta.capacity) || '',
-      category: (lightboxMeta && lightboxMeta.category) || '',
+      title: safePhotos.length > 1 ? `${displayTitle} · ${t('gallery.shot_num', { num: i + 1 })}` : displayTitle,
+      spaceName: displayTitle,
+      description: trDb((lightboxMeta && lightboxMeta.description) || ''),
+      capacity: trDb((lightboxMeta && lightboxMeta.capacity) || ''),
+      category: trCat((lightboxMeta && lightboxMeta.category) || ''),
       navType: (lightboxMeta && lightboxMeta.navType) || null,
       navId: (lightboxMeta && lightboxMeta.navId) || null
     }));
     state._activeDetailPhotoIndex = 0;
 
     return `
-      <div class="space-detail-gallery" aria-label="Galería de ${htmlEscape(title)}">
-        <div class="space-detail-main-photo" onclick="window.openDetailLightbox()" role="button" tabindex="0" aria-label="Ampliar fotografía de ${htmlEscape(title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openDetailLightbox();}">
-          <img id="space-detail-main-image" src="${htmlEscape(safePhotos[0])}" alt="${htmlEscape(title)}" />
-          <span class="space-detail-zoom-hint">Ampliar foto</span>
+      <div class="space-detail-gallery" aria-label="${htmlEscape(t('detail.gallery_aria', { title: displayTitle }))}">
+        <div class="space-detail-main-photo" onclick="window.openDetailLightbox()" role="button" tabindex="0" aria-label="${htmlEscape(t('detail.zoom_photo_aria', { title: displayTitle }))}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openDetailLightbox();}">
+          <img id="space-detail-main-image" src="${htmlEscape(safePhotos[0])}" alt="${htmlEscape(displayTitle)}" />
+          <span class="space-detail-zoom-hint">${htmlEscape(t('detail.zoom_hint'))}</span>
         </div>
         ${safePhotos.length > 1 ? `
-          <div class="space-detail-thumbnails" role="list" aria-label="Fotos disponibles">
+          <div class="space-detail-thumbnails" role="list" aria-label="${htmlEscape(t('detail.thumbs_aria'))}">
             ${safePhotos.map((photo, index) => `
-              <button type="button" role="listitem" class="${index === 0 ? 'active' : ''}" onclick="window.selectDetailPhoto('${htmlEscape(photo)}', this, ${index})" aria-label="Ver foto ${index + 1}">
+              <button type="button" role="listitem" class="${index === 0 ? 'active' : ''}" onclick="window.selectDetailPhoto('${htmlEscape(photo)}', this, ${index})" aria-label="${htmlEscape(t('detail.thumb_aria', { index: index + 1 }))}">
                 <img src="${htmlEscape(photo)}" alt="" loading="lazy" />
               </button>
             `).join('')}
@@ -2560,17 +2608,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Sección 01: Bienvenida (Filmstrip) ---
   function gxBuildWelcomeItems() {
-    const cat = '01 · Bienvenida & Café';
+    const cat = trCat('01 · Bienvenida & Café');
+    const areaLabel = t('gallery.tab_welcome');
     const mk = (src, title, description, extra) => gxItem(Object.assign({
-      src, title, displayTitle: title, spaceName: title, description, categoryLabel: cat, area: 'Bienvenida & Café'
+      src, title, displayTitle: title, spaceName: title, description, categoryLabel: cat, area: areaLabel
     }, extra || {}));
     return gxUniqueBySrc([
-      mk(GALLERY_ENHANCED_PHOTOS.ch01LoungeComedor, 'Lounge & Comedor', 'Mesas de madera y sofás booth para pausar y conectar.', { capacity: 'Incluido en todas las modalidades', imagePosition: '50% 56%' }),
-      mk('assets/img/espacios/lobbys-y-recepcion/img-4245.jpg', 'Lobby de Bienvenida', 'Recepción cálida en el Piso 2 de Paseo Las Mercedes.', { capacity: 'Acceso biométrico L–S' }),
-      mk('assets/img/espacios/lobbys-y-recepcion/img-4238.jpg', 'Coffee Bar & Hidratación', 'Café e hidratación siempre listos durante tu jornada.', { capacity: 'Ilimitado en tu visita' }),
-      mk('assets/img/espacios/lobbys-y-recepcion/img-4226.jpg', 'Recepción Principal', 'Hospitalidad desde el primer paso.', { capacity: 'Lun–Sáb · Recepción activa' }),
-      mk('assets/img/espacios/lobbys-y-recepcion/img-4237.jpg', 'Sala de Espera', 'Acabados cálidos y atención personalizada.'),
-      mk('assets/img/espacios/area-social/img-4232.jpg', 'Luz Natural & Pausa', 'Ventanales amplios y rincones cómodos.', { capacity: 'Áreas comunes climatizadas' })
+      mk(GALLERY_ENHANCED_PHOTOS.ch01LoungeComedor, t('gx.welcome.1.title'), t('gx.welcome.1.desc'), { capacity: t('gx.welcome.1.cap'), imagePosition: '50% 56%' }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4245.jpg', t('gx.welcome.2.title'), t('gx.welcome.2.desc'), { capacity: t('gx.welcome.2.cap') }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4238.jpg', t('gx.welcome.3.title'), t('gx.welcome.3.desc'), { capacity: t('gx.welcome.3.cap') }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4226.jpg', t('gx.welcome.4.title'), t('gx.welcome.4.desc'), { capacity: t('gx.welcome.4.cap') }),
+      mk('assets/img/espacios/lobbys-y-recepcion/img-4237.jpg', t('gx.welcome.5.title'), t('gx.welcome.5.desc')),
+      mk('assets/img/espacios/area-social/img-4232.jpg', t('gx.welcome.6.title'), t('gx.welcome.6.desc'), { capacity: t('gx.welcome.6.cap') })
     ]);
   }
 
@@ -2586,20 +2635,34 @@ document.addEventListener('DOMContentLoaded', () => {
       ['assets/img/espacios/area-social/area-social.jpg']
     ).slice(0, 7);
     const fixed = (shared ? getSpacePhotos(shared) : (OFFICIAL_UNIT_PHOTOS['escritorios-fijos'] || [])).filter(Boolean).slice(0, 5);
-    const socialTitles = ['Colaboración & Cabina', 'Comunidad Viva', 'Coworking Flexible', 'Luz & Confort', 'Rincón de Trabajo', 'Perspectiva Social', 'Área Social'];
-    const fixedTitles = ['Zona Compartida', 'Estaciones Dedicadas', 'Módulos con Privacidad', 'Puesto Fijo', 'Foco Diario'];
-    const socialName = (areaSocial && areaSocial.nombre) || 'Área Social';
+    const socialTitles = [0, 1, 2, 3, 4, 5, 6].map(i => t(`gx.work.social_${i}`));
+    const fixedTitles = [0, 1, 2, 3, 4].map(i => t(`gx.work.fixed_${i}`));
+    const socialName = trSpace(areaSocial || 'Área Social', 'area-social');
+    const fixedAreaName = t('home.spaces.card_desks');
+    const catLabel = trCat('02 · Trabajo & Comunidad');
     const socialItems = social.map((src, i) => gxItem({
-      src, displayTitle: socialTitles[i] || `${socialName} · Vista ${i + 1}`, title: `${socialName} · ${socialTitles[i] || 'Vista ' + (i + 1)}`,
-      spaceName: socialName, area: socialName, categoryLabel: '02 · Trabajo & Comunidad',
-      capacity: `Hasta ${gxMaxCap(areaSocial, 25)} pers.`, navType: 'space', navId: 'area-social',
-      description: 'Coworking flexible con fibra óptica, cabina telefónica y café ilimitado.'
+      src,
+      displayTitle: socialTitles[i] || `${socialName} · ${t('gallery.view_num', { num: i + 1 })}`,
+      title: `${socialName} · ${socialTitles[i] || t('gallery.view_num', { num: i + 1 })}`,
+      spaceName: socialName,
+      area: socialName,
+      categoryLabel: catLabel,
+      capacity: t('home.rooms.up_to_ppl', { max: gxMaxCap(areaSocial, 25) }),
+      navType: 'space',
+      navId: 'area-social',
+      description: t('gx.work.social_desc')
     }));
     const fixedItems = fixed.map((src, i) => gxItem({
-      src, displayTitle: fixedTitles[i] || `Escritorios Fijos · Vista ${i + 1}`, title: `Escritorios Fijos · ${fixedTitles[i] || 'Vista ' + (i + 1)}`,
-      spaceName: 'Escritorios Fijos', area: 'Escritorios Fijos', categoryLabel: '02 · Trabajo & Comunidad',
-      capacity: `${fixedCount} puestos fijos`, navType: 'fixed-desks', navId: null,
-      description: 'Estación dedicada con división, archivador y acceso biométrico L–S.'
+      src,
+      displayTitle: fixedTitles[i] || `${fixedAreaName} · ${t('gallery.view_num', { num: i + 1 })}`,
+      title: `${fixedAreaName} · ${fixedTitles[i] || t('gallery.view_num', { num: i + 1 })}`,
+      spaceName: fixedAreaName,
+      area: fixedAreaName,
+      categoryLabel: catLabel,
+      capacity: t('gx.work.fixed_cap', { count: fixedCount }),
+      navType: 'fixed-desks',
+      navId: null,
+      description: t('gx.work.fixed_desc')
     }));
     const mixed = [];
     for (let i = 0; i < Math.max(socialItems.length, fixedItems.length); i++) {
@@ -2611,16 +2674,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Sección 03: Oficinas privadas (Paneles expansibles) ---
   function gxBuildOfficeData() {
+    const catLabel = trCat('03 · Oficinas Privadas');
     return getOfficialOfficeUnits(true).map(unit => {
       const cap = formatOfficeCapacityRange(unit);
       const photos = getOfficePhotoSet(unit).filter(Boolean);
+      const unitName = trSpace(unit);
       const items = photos.map((src, i) => gxItem({
-        src, title: i === 0 ? unit.nombre : `${unit.nombre} · Vista ${i + 1}`, displayTitle: unit.nombre,
-        spaceName: unit.nombre, area: unit.nombre, categoryLabel: '03 · Oficinas Privadas', capacity: cap,
-        navType: 'office-detail', navId: unit.id,
+        src,
+        title: i === 0 ? unitName : `${unitName} · ${t('gallery.view_num', { num: i + 1 })}`,
+        displayTitle: unitName,
+        spaceName: unitName,
+        area: unitName,
+        categoryLabel: catLabel,
+        capacity: cap,
+        navType: 'office-detail',
+        navId: unit.id,
         description: `${getOfficeDynamicDescription(unit)}`
       }));
-      return { unit, cap, items };
+      return { unit, unitName, cap, items };
     }).filter(o => o.items.length);
   }
 
@@ -2630,21 +2701,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const fallbackKey = { gran: 'gran-salon', beijing: 'beijing', berlin: 'berlin', londres: 'londres', tokio: 'tokio' };
     const photosOf = (k) => spaces[k] ? getSpacePhotos(spaces[k]) : (OFFICIAL_SPACE_PHOTOS[fallbackKey[k]] || []);
     const E = GALLERY_ENHANCED_PHOTOS;
+    const catLabel = trCat('04 · Salas & Eventos');
     const mk = (k, src, label, extra) => {
       const sp = spaces[k];
       const isMetro = k === 'gran';
       const max = gxMaxCap(sp, isMetro ? 190 : 15);
+      const spName = sp ? trSpace(sp) : label;
       return gxItem(Object.assign({
-        src, displayTitle: label, title: label, spaceName: sp ? sp.nombre : label,
-        area: sp ? sp.nombre : label, categoryLabel: '04 · Salas & Eventos',
-        capacity: isMetro ? `Hasta ${max} pers.` : `Máx. ${max} pers.`,
+        src, displayTitle: label, title: label, spaceName: spName,
+        area: spName, categoryLabel: catLabel,
+        capacity: isMetro ? t('home.rooms.up_to_ppl', { max }) : t('home.rooms.max_ppl', { max }),
         navType: 'space', navId: sp ? sp.id : fallbackKey[k],
-        description: (sp && sp.descripcion) || 'Sala equipada con pantalla, pizarrón, Wi-Fi y climatización.'
+        description: (sp && sp.descripcion) ? trDb(sp.descripcion) : t('gx.rooms.default_desc')
       }, extra || {}));
     };
     const metroList = mergeSpacePhotosWithEnhanced(photosOf('gran'), [E.ch04MetropolisFormacion, E.ch04MetropolisEvento], ['assets/img/espacios/metropolis/sala-metropolis.jpg']);
     const beijingList = mergeSpacePhotosWithEnhanced(photosOf('beijing'), [E.ch04SalaBeijing], ['assets/img/espacios/sala-beijing/sala-beijing-2.jpg']);
-    const nameOf = (k, fb) => (spaces[k] && spaces[k].nombre) || fb;
+    const nameOf = (k, fb) => spaces[k] ? trSpace(spaces[k]) : trSpace(fb, fallbackKey[k]);
     const londresList = photosOf('londres');
     const londresPick = londresList.find(s => getGalleryPhotoOrientation(s) !== 'vertical') || londresList[0];
     const berlinList = photosOf('berlin');
@@ -2654,7 +2727,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const out = [
       mk('gran', metroList[0], nameOf('gran', 'Gran Salón Metrópolis'), { imagePosition: '50% 56%' }),
       mk('beijing', beijingList[0], nameOf('beijing', 'Sala Beijing'), { imagePosition: '50% 54%' }),
-      eventSrc && mk('gran', eventSrc, `${nameOf('gran', 'Gran Salón Metrópolis')} · Eventos`),
+      eventSrc && mk('gran', eventSrc, `${nameOf('gran', 'Gran Salón Metrópolis')} · ${t('gx.rooms.events_suffix')}`),
       berlinPick && mk('berlin', berlinPick, nameOf('berlin', 'Sala Berlín')),
       tokioList[0] && mk('tokio', tokioList[0], nameOf('tokio', 'Sala Tokio'), { imagePosition: '50% 56%' }),
       londresPick && mk('londres', londresPick, nameOf('londres', 'Sala Londres'))
@@ -2700,7 +2773,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <header class="gx-bento-head">
         <div class="gx-bento-head-copy">
-          <span class="gx-bento-kicker">Capítulo ${htmlEscape(chapterNum)}</span>
+          <span class="gx-bento-kicker">${htmlEscape(t('gallery.chapter_kicker', { num: chapterNum }))}</span>
           <h2 class="editorial-section-title">${htmlEscape(title)}</h2>
         </div>
         ${actionsHtml ? `<div class="gx-bento-head-actions">${actionsHtml}</div>` : ''}
@@ -2716,12 +2789,12 @@ document.addEventListener('DOMContentLoaded', () => {
       <figure class="gx-bento-tile ${extraClass}"
         role="button"
         tabindex="0"
-        aria-label="Ampliar ${htmlEscape(item.title || pillLabel)}"
+        aria-label="${htmlEscape(t('gallery.zoom_aria', { title: item.title || pillLabel }))}"
         onclick="window.gxOpenLightbox('${htmlEscape(setKey)}', ${idx})"
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gxOpenLightbox('${htmlEscape(setKey)}', ${idx});}">
         <img src="${htmlEscape(item.src)}" alt="${htmlEscape(item.title || pillLabel)}" class="gx-bento-img" draggable="false" loading="lazy" decoding="async"${gxPosStyle(item)} />
         ${pillLabel ? `<figcaption class="gx-tile-pill ${pillPosClass}">${htmlEscape(pillLabel)}</figcaption>` : ''}
-        ${isReservable ? `<button type="button" class="gx-tile-space-btn" onclick="event.stopPropagation(); ${gxNavCall(item)}">Ver espacio →</button>` : ''}
+        ${isReservable ? `<button type="button" class="gx-tile-space-btn" onclick="event.stopPropagation(); ${gxNavCall(item)}">${htmlEscape(t('gallery.view_space_btn'))}</button>` : ''}
       </figure>`;
   }
 
@@ -2765,12 +2838,12 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         ` : ''}
         <div class="gx-span-5 gx-h-med gx-editorial-note-card">
-          <span class="gx-bento-kicker">Atmósfera METRO-HUB</span>
+          <span class="gx-bento-kicker">${htmlEscape(t('gallery.note_kicker'))}</span>
           <p class="gx-editorial-note-quote">
-            Recepción, estación de café e hidratación ilimitada y espacios pensados para recibir invitados o hacer una pausa en tu jornada.
+            ${htmlEscape(t('gallery.note_quote'))}
           </p>
           <button type="button" class="editorial-inline-link" onclick="window.navigateTo('home', 'section-spaces')">
-            <span>Explorar áreas</span>
+            <span>${htmlEscape(t('gallery.note_cta'))}</span>
             <span aria-hidden="true">→</span>
           </button>
         </div>
@@ -2794,10 +2867,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const startIdx = cursor;
       cursor += o.items.length;
       const lead = o.items[0];
+      const uName = o.unitName || trSpace(o.unit);
       return {
         item: lead,
         lightboxIdx: startIdx,
-        pillLabel: o.cap ? `${o.unit.nombre} · ${o.cap}` : o.unit.nombre
+        pillLabel: o.cap ? `${uName} · ${o.cap}` : uName
       };
     });
     return gxAsymmetricPairsHtml(entries, 'oficinas');
@@ -2901,11 +2975,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 5 pestañas limpias SIN contadores numéricos
     const tabs = [
-      { key: 'all', label: 'Todo' },
-      { key: 'bienvenida', label: 'Bienvenida & Café' },
-      { key: 'trabajo', label: 'Trabajo & Comunidad' },
-      { key: 'oficinas', label: 'Oficinas Privadas' },
-      { key: 'salas', label: 'Salas & Eventos' }
+      { key: 'all', label: t('gallery.tab_all') },
+      { key: 'bienvenida', label: t('gallery.tab_welcome') },
+      { key: 'trabajo', label: t('gallery.tab_work') },
+      { key: 'oficinas', label: t('gallery.tab_offices') },
+      { key: 'salas', label: t('gallery.tab_rooms') }
     ];
     filterBar.innerHTML = tabs.map(tab => `
       <button type="button" class="gx-tab ${state.galleryFilter === tab.key ? 'active' : ''}" data-key="${tab.key}"
@@ -2916,30 +2990,30 @@ document.addEventListener('DOMContentLoaded', () => {
     container.innerHTML = `
       <section class="gx-chapter-section" id="gx-sec-bienvenida" data-chapter="bienvenida">
         <div class="container">
-          ${gxChapterHeadHtml('01', 'Bienvenida, Café & Lounge', `<button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('space', 'area-social')"><span>Reservar Day Pass</span><span aria-hidden="true">→</span></button>`)}
+          ${gxChapterHeadHtml('01', t('gallery.ch1_title'), `<button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('space', 'area-social')"><span>${htmlEscape(t('gallery.ch1_cta'))}</span><span aria-hidden="true">→</span></button>`)}
           ${gxWelcomeBentoHtml(welcome)}
         </div>
       </section>
 
       <section class="gx-chapter-section" id="gx-sec-trabajo" data-chapter="trabajo">
         <div class="container">
-          ${gxChapterHeadHtml('02', 'Trabajo & Comunidad', `
-            <button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('space', 'area-social')"><span>Área Social</span><span aria-hidden="true">→</span></button>
-            <button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('fixed-desks')"><span>Escritorios Fijos</span><span aria-hidden="true">→</span></button>`)}
+          ${gxChapterHeadHtml('02', t('gallery.ch2_title'), `
+            <button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('space', 'area-social')"><span>${htmlEscape(t('gallery.ch2_cta_social'))}</span><span aria-hidden="true">→</span></button>
+            <button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('fixed-desks')"><span>${htmlEscape(t('gallery.ch2_cta_desks'))}</span><span aria-hidden="true">→</span></button>`)}
           ${work.length ? gxWorkBentoHtml(work) : ''}
         </div>
       </section>
 
       <section class="gx-chapter-section" id="gx-sec-oficinas" data-chapter="oficinas">
         <div class="container">
-          ${gxChapterHeadHtml('03', 'Oficinas Privadas', `<button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('office-catalog')"><span>Ver todas las oficinas</span><span aria-hidden="true">→</span></button>`)}
+          ${gxChapterHeadHtml('03', t('gallery.ch3_title'), `<button type="button" class="editorial-inline-link" onclick="window.openSpaceDetail('office-catalog')"><span>${htmlEscape(t('gallery.ch3_cta'))}</span><span aria-hidden="true">→</span></button>`)}
           ${offices.length ? gxOfficesBentoHtml(offices) : ''}
         </div>
       </section>
 
       <section class="gx-chapter-section" id="gx-sec-salas" data-chapter="salas">
         <div class="container">
-          ${gxChapterHeadHtml('04', 'Salas de Reunión & Eventos', `<button type="button" class="editorial-inline-link" onclick="window.navigateTo('home', 'section-editorial-rooms')"><span>Ver salas en Inicio</span><span aria-hidden="true">→</span></button>`)}
+          ${gxChapterHeadHtml('04', t('gallery.ch4_title'), `<button type="button" class="editorial-inline-link" onclick="window.navigateTo('home', 'section-editorial-rooms')"><span>${htmlEscape(t('gallery.ch4_cta'))}</span><span aria-hidden="true">→</span></button>`)}
           ${rooms.length ? gxRoomsBentoHtml(rooms) : ''}
         </div>
       </section>`;
@@ -2998,11 +3072,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const current = lb.items[lb.index] || lb.items[0];
     const isReservable = Boolean(current.navType);
-    const chapter = current.categoryLabel || current.category || '';
-    const ctaLabel = isReservable ? 'Ver espacio y disponibilidad →' : 'Explorar espacios disponibles →';
-    const line = current.description || current.capacity || '';
+    const chapter = trCat(current.categoryLabel || current.category || '');
+    const ctaLabel = isReservable ? t('lbx.cta_reservable') : t('lbx.cta_explore');
+    const line = trDb(current.description || current.capacity || '');
 
-    modal.setAttribute('aria-label', current.title || current.spaceName || 'Visor de imágenes');
+    modal.setAttribute('aria-label', current.title || current.spaceName || t('lbx.viewer_aria'));
 
     const countEl = modal.querySelector('.lbx-count');
     const chapterEl = modal.querySelector('.lbx-chapter');
@@ -3072,40 +3146,40 @@ document.addEventListener('DOMContentLoaded', () => {
     const current = lb.items[lb.index] || lb.items[0];
     const hasMultiple = lb.items.length > 1;
     const isReservable = Boolean(current.navType);
-    const chapter = current.categoryLabel || current.category || '';
-    const ctaLabel = isReservable ? 'Ver espacio y disponibilidad →' : 'Explorar espacios disponibles →';
-    const line = current.description || current.capacity || '';
+    const chapter = trCat(current.categoryLabel || current.category || '');
+    const ctaLabel = isReservable ? t('lbx.cta_reservable') : t('lbx.cta_explore');
+    const line = trDb(current.description || current.capacity || '');
 
     const filmstripHtml = hasMultiple ? `
-      <div class="lbx-strip" id="mh-lightbox-filmstrip" role="listbox" aria-label="Miniaturas de la galería">
+      <div class="lbx-strip" id="mh-lightbox-filmstrip" role="listbox" aria-label="${htmlEscape(t('lbx.thumbs_aria'))}">
         ${lb.items.map((item, idx) => `
           <button type="button" class="lbx-thumb ${idx === lb.index ? 'is-active' : ''}" role="option"
-            aria-selected="${idx === lb.index}" aria-label="Ver foto ${idx + 1}: ${htmlEscape(item.title || item.spaceName || '')}"
+            aria-selected="${idx === lb.index}" aria-label="${htmlEscape(t('lbx.thumb_aria', { num: idx + 1, title: item.title || item.spaceName || '' }))}"
             onclick="window.selectLightboxIndex(${idx})">
             <img src="${htmlEscape(item.src)}" alt="" loading="lazy" draggable="false" />
           </button>`).join('')}
       </div>` : '';
 
     document.body.insertAdjacentHTML('beforeend', `
-      <div class="lbx" id="mh-lightbox-modal" role="dialog" aria-modal="true" aria-label="${htmlEscape(current.title || current.spaceName || '')}" onclick="if(event.target===this) window.closeLightbox()">
+      <div class="lbx" id="mh-lightbox-modal" role="dialog" aria-modal="true" aria-label="${htmlEscape(current.title || current.spaceName || t('lbx.viewer_aria'))}" onclick="if(event.target===this) window.closeLightbox()">
         <div class="lbx-top">
           <div class="lbx-top-meta">
             <span class="lbx-count">${formatLightboxNum(lb.index + 1)} / ${formatLightboxNum(lb.items.length)}</span>
             <span class="lbx-chapter" ${chapter ? '' : 'style="display:none"'}>${htmlEscape(chapter)}</span>
           </div>
-          <button type="button" class="lbx-close" onclick="window.closeLightbox()" aria-label="Cerrar visor">×</button>
+          <button type="button" class="lbx-close" onclick="window.closeLightbox()" aria-label="${htmlEscape(t('lbx.close_aria'))}">×</button>
         </div>
         <div class="lbx-stage" id="mh-lightbox-stage" onclick="if(event.target===this) window.closeLightbox()">
-          ${hasMultiple ? `<button type="button" class="lbx-nav prev" onclick="window.stepLightbox(-1)" aria-label="Foto anterior">‹</button>` : ''}
+          ${hasMultiple ? `<button type="button" class="lbx-nav prev" onclick="window.stepLightbox(-1)" aria-label="${htmlEscape(t('lbx.prev_aria'))}">‹</button>` : ''}
           <img class="lbx-img" src="${htmlEscape(current.src)}" alt="${htmlEscape(current.title || current.spaceName || '')}" draggable="false" />
-          ${hasMultiple ? `<button type="button" class="lbx-nav next" onclick="window.stepLightbox(1)" aria-label="Foto siguiente">›</button>` : ''}
+          ${hasMultiple ? `<button type="button" class="lbx-nav next" onclick="window.stepLightbox(1)" aria-label="${htmlEscape(t('lbx.next_aria'))}">›</button>` : ''}
         </div>
         <div class="lbx-info">
           <div class="lbx-text">
             <strong>${htmlEscape(current.title || current.spaceName || '')}</strong>
             <span ${line ? '' : 'style="display:none"'}>${htmlEscape(line)}</span>
           </div>
-          <button type="button" class="lbx-cta" ${current.hideCta ? 'style="display:none"' : ''} onclick="window.lightboxGoToSpace()">${ctaLabel}</button>
+          <button type="button" class="lbx-cta" ${current.hideCta ? 'style="display:none"' : ''} onclick="window.lightboxGoToSpace()">${htmlEscape(ctaLabel)}</button>
         </div>
         ${filmstripHtml}
       </div>
@@ -3207,18 +3281,26 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderMetropolisTierSelector(context = 'detail') {
     const tiers = db.getMetropolisTiers();
     const selectedId = state.booking.metropolisTier || 'hasta_25';
+    const ivaPct = db.getSettings().iva_alicuota || 16;
     return `
-      <div class="metropolis-tier-box" role="radiogroup" aria-label="Selecciona modalidad por aforo de Sala Metrópolis">
+      <div class="metropolis-tier-box" role="radiogroup" aria-label="${htmlEscape(t('room.metro_aria'))}">
         <div class="metropolis-tier-header">
-          <strong>Modalidad por aforo (Sala Metrópolis)</strong>
-          <span>*Nuestros precios no incluyen IVA (16%)*</span>
+          <strong>${htmlEscape(t('room.metro_title'))}</strong>
+          <span>${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</span>
         </div>
         <div class="metropolis-tier-grid">
           ${tiers.map(tier => {
             const active = tier.id === selectedId;
             const rateLine = tier.requiere_asesor
-              ? 'Cotización personalizada con asesor'
-              : `<strong>L–V:</strong> $${tier.lun_vie.tarifa_1h} (1h) / $${tier.lun_vie.tarifa_desde_umbral} (desde ${tier.lun_vie.horas_umbral}h)<br><strong>Sáb:</strong> $${tier.sabado.tarifa_1h} (1h) / $${tier.sabado.tarifa_desde_umbral} (desde ${tier.sabado.horas_umbral}h) + IVA`;
+              ? htmlEscape(t('room.custom_quote'))
+              : t('room.metro_rate_html', {
+                  wd1: tier.lun_vie.tarifa_1h,
+                  wdTh: tier.lun_vie.tarifa_desde_umbral,
+                  wdH: tier.lun_vie.horas_umbral,
+                  sat1: tier.sabado.tarifa_1h,
+                  satTh: tier.sabado.tarifa_desde_umbral,
+                  satH: tier.sabado.horas_umbral
+                });
             return `
               <button type="button"
                 class="metropolis-tier-btn ${active ? 'is-selected' : ''}"
@@ -3226,7 +3308,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 aria-checked="${active}"
                 onclick="window.selectMetropolisTier('${htmlEscape(tier.id)}', '${htmlEscape(context)}')">
                 <div class="metropolis-tier-title">
-                  <span>${htmlEscape(tier.label)}</span>
+                  <span>${htmlEscape(trDb(tier.label))}</span>
                   <span class="selection-radio" aria-hidden="true"></span>
                 </div>
                 <div class="metropolis-tier-rates">${rateLine}</div>
@@ -3234,7 +3316,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
           }).join('')}
         </div>
-        <p class="wallet-restriction-note" style="margin-top:0.55rem;">ℹ️ ${htmlEscape(HOUR_WALLET_NOTE)}</p>
+        <p class="wallet-restriction-note" style="margin-top:0.55rem;">ℹ️ ${htmlEscape(t('detail.hour_wallet_note'))}</p>
       </div>
     `;
   }
@@ -3324,8 +3406,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderDepositDetailNoteHtml() {
     return `
       <p class="space-detail-deposit-note">
-        ⓘ Aplica depósito en garantía reembolsable equivalente a 1 mes del espacio al formalizar el alquiler.
-        <a href="#" onclick="window.openTermsModal(); return false;">Ver términos</a>
+        ${htmlEscape(t('detail.deposit_inline'))}
+        <a href="#" onclick="window.openTermsModal(); return false;">${htmlEscape(t('detail.view_terms'))}</a>
       </p>
     `;
   }
@@ -3334,13 +3416,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!amount || amount <= 0) return '';
     const extraClass = options.confirmation ? ' is-confirmation' : '';
     return `
-      <div class="refundable-deposit-box${extraClass}" role="note" aria-label="Depósito en garantía reembolsable">
+      <div class="refundable-deposit-box${extraClass}" role="note" aria-label="${htmlEscape(t('deposit.aria'))}">
         <div class="refundable-deposit-row">
-          <span class="refundable-deposit-label">Depósito en garantía (reembolsable)</span>
+          <span class="refundable-deposit-label">${htmlEscape(t('deposit.label'))}</span>
           <strong class="refundable-deposit-amount">$${Number(amount).toFixed(2)} USD</strong>
         </div>
         <p class="refundable-deposit-note">
-          Se entrega al formalizar el alquiler (no incluye IVA) y se reembolsa al finalizar si el espacio se devuelve en condiciones óptimas y sin deterioros.
+          ${htmlEscape(t('deposit.note'))}
         </p>
       </div>
     `;
@@ -3349,20 +3431,23 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderRoomDetail(space) {
     const ivaPct = db.getSettings().iva_alicuota;
     const isMetropolis = space.id === 'gran-salon';
+    const spaceName = trSpace(space);
     let rateSummary = '';
 
     if (isMetropolis) {
       const tier = db.getMetropolisTier(state.booking.metropolisTier || 'hasta_25');
+      const tierLabel = trDb(tier.label);
+      const tierShort = trDb(tier.shortLabel || tier.label);
       rateSummary = `
         ${renderMetropolisTierSelector('detail')}
         ${tier.requiere_asesor ? `
-          <p class="space-detail-rate-note"><strong>${htmlEscape(tier.label)}:</strong> Cotización personalizada con asesor · *Nuestros precios no incluyen IVA (${ivaPct}%)*</p>
+          <p class="space-detail-rate-note"><strong>${htmlEscape(tierLabel)}:</strong> ${htmlEscape(t('room.custom_quote'))} · ${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</p>
         ` : `
           <div class="space-detail-rate-grid">
-            <div><span>Lunes–Viernes (${htmlEscape(tier.shortLabel || tier.label)})</span><strong>$${Number(tier.lun_vie.tarifa_1h).toFixed(0)}/h (1h)</strong><small>Desde ${tier.lun_vie.horas_umbral}h: $${Number(tier.lun_vie.tarifa_desde_umbral).toFixed(0)}/h + IVA</small></div>
-            <div><span>Sábados (${htmlEscape(tier.shortLabel || tier.label)})</span><strong>$${Number(tier.sabado.tarifa_1h).toFixed(0)}/h (1h)</strong><small>Desde ${tier.sabado.horas_umbral}h: $${Number(tier.sabado.tarifa_desde_umbral).toFixed(0)}/h + IVA</small></div>
+            <div><span>${htmlEscape(t('room.weekdays'))} (${htmlEscape(tierShort)})</span><strong>$${Number(tier.lun_vie.tarifa_1h).toFixed(0)}/h (1h)</strong><small>${htmlEscape(t('room.from_hours_rate_iva', { th: tier.lun_vie.horas_umbral, price: Number(tier.lun_vie.tarifa_desde_umbral).toFixed(0) }))}</small></div>
+            <div><span>${htmlEscape(t('room.saturdays'))} (${htmlEscape(tierShort)})</span><strong>$${Number(tier.sabado.tarifa_1h).toFixed(0)}/h (1h)</strong><small>${htmlEscape(t('room.from_hours_rate_iva', { th: tier.sabado.horas_umbral, price: Number(tier.sabado.tarifa_desde_umbral).toFixed(0) }))}</small></div>
           </div>
-          <p class="space-detail-rate-note">*Nuestros precios no incluyen IVA (${ivaPct}%)*</p>
+          <p class="space-detail-rate-note">${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</p>
         `}
       `;
     } else {
@@ -3373,38 +3458,40 @@ document.addEventListener('DOMContentLoaded', () => {
       const saturdayValid = saturday && !saturday.requiere_asesor && saturday.tarifa_1h != null;
       const quoteRequired = !weekdayValid && !saturdayValid;
       rateSummary = quoteRequired
-        ? `<p class="space-detail-rate-note">Cotización personalizada con asesor · *Nuestros precios no incluyen IVA (${ivaPct}%)*</p>`
+        ? `<p class="space-detail-rate-note">${htmlEscape(t('room.custom_quote'))} · ${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</p>`
         : `
           <div class="space-detail-rate-grid">
-            <div><span>Lunes–Viernes</span><strong>${weekdayValid ? `$${Number(weekday.tarifa_1h).toFixed(0)}/h (1h)` : 'A confirmar con asesor'}</strong><small>${weekdayValid && weekday.tarifa_desde_umbral != null ? `Desde ${weekday.horas_umbral}h: $${Number(weekday.tarifa_desde_umbral).toFixed(0)}/h` : ''}${weekdayValid && weekday.tarifa_plana ? ` · Tarifa plana $${Number(weekday.tarifa_plana).toFixed(0)}` : ''}</small></div>
-            <div><span>Sábados</span><strong>${saturdayValid ? `$${Number(saturday.tarifa_1h).toFixed(0)}/h (1h)` : 'A confirmar con asesor'}</strong><small>${saturdayValid && saturday.tarifa_desde_umbral != null ? `Desde ${saturday.horas_umbral}h: $${Number(saturday.tarifa_desde_umbral).toFixed(0)}/h` : ''}${saturdayValid && saturday.tarifa_plana ? ` · Tarifa plana $${Number(saturday.tarifa_plana).toFixed(0)}` : ''}</small></div>
+            <div><span>${htmlEscape(t('room.weekdays'))}</span><strong>${weekdayValid ? `$${Number(weekday.tarifa_1h).toFixed(0)}/h (1h)` : htmlEscape(t('room.confirm_advisor'))}</strong><small>${weekdayValid && weekday.tarifa_desde_umbral != null ? htmlEscape(t('room.from_hours_rate', { th: weekday.horas_umbral, price: Number(weekday.tarifa_desde_umbral).toFixed(0) })) : ''}${weekdayValid && weekday.tarifa_plana ? ` · ${htmlEscape(t('room.flat_rate', { price: Number(weekday.tarifa_plana).toFixed(0) }))}` : ''}</small></div>
+            <div><span>${htmlEscape(t('room.saturdays'))}</span><strong>${saturdayValid ? `$${Number(saturday.tarifa_1h).toFixed(0)}/h (1h)` : htmlEscape(t('room.confirm_advisor'))}</strong><small>${saturdayValid && saturday.tarifa_desde_umbral != null ? htmlEscape(t('room.from_hours_rate', { th: saturday.horas_umbral, price: Number(saturday.tarifa_desde_umbral).toFixed(0) })) : ''}${saturdayValid && saturday.tarifa_plana ? ` · ${htmlEscape(t('room.flat_rate', { price: Number(saturday.tarifa_plana).toFixed(0) }))}` : ''}</small></div>
           </div>
-          <p class="space-detail-rate-note">*Nuestros precios no incluyen IVA (${ivaPct}%)*</p>
+          <p class="space-detail-rate-note">${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</p>
         `;
     }
 
+    const maxCap = space.capacidad_max || space.cap_maxima;
+
     return `
       <div class="space-detail-layout">
-        ${renderSpaceGallery(getSpacePhotos(space), space.nombre, { capacity: `Máx. ${space.capacidad_max || space.cap_maxima} pers.`, category: isMetropolis ? 'Sala Metrópolis' : 'Salas de Reuniones' })}
+        ${renderSpaceGallery(getSpacePhotos(space), spaceName, { capacity: t('home.rooms.max_ppl', { max: maxCap }), category: trCat(isMetropolis ? 'Sala Metrópolis' : 'Salas de Reuniones') })}
         <div class="space-detail-copy">
-          <span class="section-tag">${space.categoria === 'metropolis' || isMetropolis ? 'EVENTOS Y CONFERENCIAS' : 'SALA DE REUNIONES'}</span>
-          <h1 class="space-detail-title">${htmlEscape(space.nombre)}</h1>
-          <p class="space-detail-description">${htmlEscape(space.descripcion)}</p>
+          <span class="section-tag">${htmlEscape(space.categoria === 'metropolis' || isMetropolis ? t('room.tag_events') : t('room.tag_meeting'))}</span>
+          <h1 class="space-detail-title">${htmlEscape(spaceName)}</h1>
+          <p class="space-detail-description">${htmlEscape(trDb(space.descripcion))}</p>
           <div class="space-detail-spec-grid">
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>Capacidad máxima</span><strong>${htmlEscape(space.capacidad_max || space.cap_maxima)} personas</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>Mesas</span><strong>${htmlEscape(space.capacidad_mesa || space.cap_mesa || 'Según montaje')}</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>Sillas</span><strong>${htmlEscape(space.capacidad_sillas || space.cap_sillas || 'Según montaje')}</strong></div>
+            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>${htmlEscape(t('room.spec_max_cap'))}</span><strong>${htmlEscape(t('room.spec_people', { max: maxCap }))}</strong></div>
+            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>${htmlEscape(t('room.spec_tables'))}</span><strong>${htmlEscape(trAmenity(space.capacidad_mesa || space.cap_mesa || t('room.custom_layout')))}</strong></div>
+            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>${htmlEscape(t('room.spec_chairs'))}</span><strong>${htmlEscape(trAmenity(space.capacidad_sillas || space.cap_sillas || t('room.custom_layout')))}</strong></div>
           </div>
           <div class="space-detail-section">
-            <h2>Equipamiento incluido</h2>
-            <div class="space-detail-amenities">${(space.equipamiento || space.incluye || []).map(item => `<span>${getIcon('check', 16)} ${htmlEscape(item)}</span>`).join('')}</div>
+            <h2>${htmlEscape(t('room.equip_title'))}</h2>
+            <div class="space-detail-amenities">${(space.equipamiento || space.incluye || []).map(item => `<span>${getIcon('check', 16)} ${htmlEscape(trAmenity(item))}</span>`).join('')}</div>
           </div>
           <div class="space-detail-section">
-            <h2>${isMetropolis ? 'Tarifas y modalidades por aforo' : 'Tarifas'}</h2>
+            <h2>${htmlEscape(isMetropolis ? t('room.rates_metro_title') : t('room.rates_title'))}</h2>
             ${rateSummary}
-            ${space.elegible_bolsa_horas !== true ? `<p class="wallet-restriction-note">ℹ️ ${htmlEscape(HOUR_WALLET_NOTE)}</p>` : ''}
+            ${space.elegible_bolsa_horas !== true ? `<p class="wallet-restriction-note">ℹ️ ${htmlEscape(t('detail.hour_wallet_note'))}</p>` : ''}
           </div>
-          <button type="button" class="btn btn-primary btn-lg space-detail-cta" onclick="window.startBookingRoom('${htmlEscape(space.id)}')">Consultar disponibilidad →</button>
+          <button type="button" class="btn btn-primary btn-lg space-detail-cta" onclick="window.startBookingRoom('${htmlEscape(space.id)}')">${htmlEscape(t('office_detail.cta'))}</button>
         </div>
       </div>
     `;
@@ -3432,20 +3519,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 onkeydown="window.handleCatalogCardKeydown(event)">
                 <div class="space-plan-card-top">
                   <div class="space-plan-card-badges">
-                    <span class="space-plan-tag">${plan.tipo === 'por_dia' ? 'Por día' : 'Mensual'}</span>
-                    ${isChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                    <span class="space-plan-tag">${htmlEscape(plan.tipo === 'por_dia' ? t('social.tag_day') : t('social.tag_month'))}</span>
+                    ${isChosen ? `<span class="space-plan-chosen-pill">${htmlEscape(t('social.chosen_plan'))}</span>` : ''}
                   </div>
-                  <h3 class="space-plan-card-name">${htmlEscape(plan.nombre)}</h3>
+                  <h3 class="space-plan-card-name">${htmlEscape(trPlan(plan))}</h3>
                   <p class="space-plan-card-price">
                     <strong>$${Number(plan.precio || 0).toFixed(0)}</strong>
-                    <span>/ ${plan.tipo === 'por_dia' ? 'día' : 'mes'} + IVA</span>
+                    <span>${htmlEscape(plan.tipo === 'por_dia' ? t('social.per_day_iva') : t('social.per_month_iva'))}</span>
                   </p>
                   <ul class="space-plan-card-list">
-                    ${listItems.map(item => `<li>${getIcon('check', 15)}<span>${htmlEscape(item)}</span></li>`).join('')}
+                    ${listItems.map(item => `<li>${getIcon('check', 15)}<span>${htmlEscape(trAmenity(item))}</span></li>`).join('')}
                   </ul>
                 </div>
                 <div class="space-plan-card-footer">
-                  <span class="space-plan-card-cta">${isChosen ? 'Consultar disponibilidad' : 'Elegir modalidad'} <span aria-hidden="true">→</span></span>
+                  <span class="space-plan-card-cta">${htmlEscape(isChosen ? t('social.cta_check') : t('social.cta_choose'))} <span aria-hidden="true">→</span></span>
                 </div>
               </article>
             `;
@@ -3454,29 +3541,32 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }
 
+    const tablesText = trAmenity(safeSpace.capacidad_mesa || '~10 mesas');
+    const chairsText = trAmenity(safeSpace.capacidad_sillas || '28 sillas y 6 muebles');
+
     return `
       <div class="space-events-card">
         <div class="space-events-card-head">
-          <span class="space-showcase-eyebrow">ALQUILER COMPLETO PARA EVENTOS</span>
-          <h3>Reserva el Área Social por horas (hasta ${htmlEscape(maxCap)} personas)</h3>
-          <p>Ideal para talleres, networking, lanzamientos íntimos, conversatorios y encuentros corporativos. Incluye mobiliario completo (${htmlEscape(safeSpace.capacidad_mesa || '~10 mesas')}, ${htmlEscape(safeSpace.capacidad_sillas || '28 sillas y 6 muebles')}), Wi-Fi de alta velocidad e hidratación.</p>
+          <span class="space-showcase-eyebrow">${htmlEscape(t('social.ev_eyebrow'))}</span>
+          <h3>${htmlEscape(t('social.ev_title', { max: maxCap }))}</h3>
+          <p>${htmlEscape(t('social.ev_desc', { tables: tablesText, chairs: chairsText }))}</p>
         </div>
         <div class="space-events-rates">
           <div class="space-events-rate-box">
-            <span class="space-events-rate-day">Lunes a Viernes</span>
-            <strong class="space-events-rate-price">$${Number(evWeekday.tarifa_1h || 55).toFixed(0)} / hora (1h)</strong>
-            <small>Desde ${evWeekday.horas_umbral || 3}h: $${Number(evWeekday.tarifa_desde_umbral || 40).toFixed(0)}/h + IVA · Sin tarifa plana</small>
+            <span class="space-events-rate-day">${htmlEscape(t('social.ev_weekdays'))}</span>
+            <strong class="space-events-rate-price">${htmlEscape(t('social.ev_rate_1h', { price: Number(evWeekday.tarifa_1h || 55).toFixed(0) }))}</strong>
+            <small>${htmlEscape(t('social.ev_rate_weekday_sub', { th: evWeekday.horas_umbral || 3, price: Number(evWeekday.tarifa_desde_umbral || 40).toFixed(0) }))}</small>
           </div>
           <div class="space-events-rate-box">
-            <span class="space-events-rate-day">Sábados</span>
-            <strong class="space-events-rate-price">$${Number(evSaturday.tarifa_1h || 65).toFixed(0)} / hora (1h)</strong>
-            <small>Desde ${evSaturday.horas_umbral || 3}h: $${Number(evSaturday.tarifa_desde_umbral || 55).toFixed(0)}/h + IVA · Domingos cerrado</small>
+            <span class="space-events-rate-day">${htmlEscape(t('social.ev_saturdays'))}</span>
+            <strong class="space-events-rate-price">${htmlEscape(t('social.ev_rate_1h', { price: Number(evSaturday.tarifa_1h || 65).toFixed(0) }))}</strong>
+            <small>${htmlEscape(t('social.ev_rate_sat_sub', { th: evSaturday.horas_umbral || 3, price: Number(evSaturday.tarifa_desde_umbral || 55).toFixed(0) }))}</small>
           </div>
         </div>
-        <p class="space-events-wallet-note">${htmlEscape(HOUR_WALLET_NOTE)}</p>
+        <p class="space-events-wallet-note">${htmlEscape(t('detail.hour_wallet_note'))}</p>
         <div class="space-events-actions">
           <button type="button" class="btn-hero-pill" onclick="window.startBookingAreaSocialEvent()">
-            Reservar Área Social para evento →
+            ${htmlEscape(t('social.ev_cta'))}
           </button>
         </div>
       </div>
@@ -3531,13 +3621,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderStitchSpaceShowcaseGallery(photos, title, lightboxMeta = null) {
     const safePhotos = (photos || []).filter(Boolean);
+    const displayTitle = trSpace(title);
     state._activeDetailLightboxItems = safePhotos.map((src, i) => ({
       src,
-      title: safePhotos.length > 1 ? `${title} · Toma ${i + 1}` : title,
-      spaceName: title,
-      description: (lightboxMeta && lightboxMeta.description) || '',
-      capacity: (lightboxMeta && lightboxMeta.capacity) || '',
-      category: (lightboxMeta && lightboxMeta.category) || '',
+      title: safePhotos.length > 1 ? `${displayTitle} · ${t('gallery.shot_num', { num: i + 1 })}` : displayTitle,
+      spaceName: displayTitle,
+      description: trDb((lightboxMeta && lightboxMeta.description) || ''),
+      capacity: trDb((lightboxMeta && lightboxMeta.capacity) || ''),
+      category: trCat((lightboxMeta && lightboxMeta.category) || ''),
       hideCta: true
     }));
     state._activeDetailPhotoIndex = 0;
@@ -3549,16 +3640,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const displayCount = Math.min(total, visibleMax);
 
     return `
-      <div class="space-showcase-gallery" aria-label="Galería de ${htmlEscape(title)}">
+      <div class="space-showcase-gallery" aria-label="${htmlEscape(t('detail.gallery_aria', { title: displayTitle }))}">
         <div class="space-showcase-main-photo" onclick="window.openDetailLightbox()" role="button" tabindex="0"
-          aria-label="Ampliar fotografía de ${htmlEscape(title)}"
+          aria-label="${htmlEscape(t('detail.zoom_photo_aria', { title: displayTitle }))}"
           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openDetailLightbox();}">
-          <img id="space-detail-main-image" src="${htmlEscape(safePhotos[0] || '')}" alt="${htmlEscape(title)}" />
-          <span class="space-showcase-zoom-pill">Ampliar foto ↗</span>
+          <img id="space-detail-main-image" src="${htmlEscape(safePhotos[0] || '')}" alt="${htmlEscape(displayTitle)}" />
+          <span class="space-showcase-zoom-pill">${htmlEscape(t('detail.zoom_pill'))}</span>
         </div>
         ${showThumbs ? `
           <div class="space-showcase-thumbs-bar">
-            <div class="space-showcase-thumbs-grid" id="space-showcase-thumbs-grid" style="--thumb-cols: ${displayCount};" role="list" aria-label="Miniaturas disponibles">
+            <div class="space-showcase-thumbs-grid" id="space-showcase-thumbs-grid" style="--thumb-cols: ${displayCount};" role="list" aria-label="${htmlEscape(t('detail.thumbs_aria'))}">
               ${safePhotos.map((photo, index) => `
                 <button type="button" role="listitem"
                   class="space-showcase-thumb ${index === 0 ? 'active' : ''}"
@@ -3566,13 +3657,13 @@ document.addEventListener('DOMContentLoaded', () => {
                   data-photo-src="${htmlEscape(photo)}"
                   ${index >= visibleMax ? 'hidden' : ''}
                   onclick="window.selectDetailPhotoByIndex(${index})"
-                  aria-label="Ver foto ${index + 1} de ${total}">
+                  aria-label="${htmlEscape(t('detail.thumb_of_aria', { index: index + 1, total }))}">
                   <img src="${htmlEscape(photo)}" alt="" loading="lazy" />
                 </button>
               `).join('')}
             </div>
             <button type="button" class="space-showcase-thumb-next" id="space-showcase-thumb-next"
-              onclick="window.stepDetailPhoto(1)" aria-label="Ver siguiente foto">
+              onclick="window.stepDetailPhoto(1)" aria-label="${htmlEscape(t('detail.next_photo_aria'))}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>
           </div>
@@ -3620,58 +3711,54 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderAreaSocialDetail(space) {
     const ivaPct = db.getSettings().iva_alicuota || 16;
-    const plans = db.getPlans(true).filter(p => AREA_SOCIAL_PLAN_IDS.includes(p.id));
     const activeTab = state.booking.areaSocialTab === 'events' ? 'events' : 'coworking';
     const photos = getSpacePhotos(space);
     const maxCap = space.capacidad_max || space.cap_maxima || 25;
     const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch02ComunidadSocial || photos[0] || 'assets/img/espacios/area-social/img-4241.jpg';
-
-    const eventRules = db.getPricingRules().filter(r => r.space_id === 'area-social' && r.activo !== false);
-    const evWeekday = eventRules.find(r => r.tipo_dia === 'lun_vie') || { tarifa_1h: 55, horas_umbral: 3, tarifa_desde_umbral: 40 };
-    const evSaturday = eventRules.find(r => r.tipo_dia === 'sabado') || { tarifa_1h: 65, horas_umbral: 3, tarifa_desde_umbral: 55 };
+    const socialDisplayName = trSpace(space || 'Área Social', 'area-social');
 
     const specs = [
       {
-        label: 'Aforo eventos',
-        value: `Hasta ${maxCap} personas`,
+        label: t('social.spec_cap_label'),
+        value: t('social.spec_cap_val', { max: maxCap }),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>'
       },
       {
-        label: 'Mesas',
-        value: space.capacidad_mesa || space.cap_mesa || '~10 mesas',
+        label: t('social.spec_tables_label'),
+        value: trAmenity(space.capacidad_mesa || space.cap_mesa || '~10 mesas'),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="10" y1="10" x2="10" y2="19"></line></svg>'
       },
       {
-        label: 'Sillas y muebles',
-        value: space.capacidad_sillas || space.cap_sillas || '28 sillas y 6 muebles',
+        label: t('social.spec_chairs_label'),
+        value: trAmenity(space.capacidad_sillas || space.cap_sillas || '28 sillas y 6 muebles'),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4"></path><path d="M3 12a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4H3v-4z"></path><path d="M5 16v4"></path><path d="M19 16v4"></path></svg>'
       },
       {
-        label: 'Cabina telefónica',
-        value: 'Privada para llamadas',
+        label: t('social.spec_booth_label'),
+        value: t('social.spec_booth_val'),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>'
       }
     ];
 
     return `
-      ${renderStitchSpaceHero('ÁREA SOCIAL', heroPhoto)}
+      ${renderStitchSpaceHero(t('social.hero_title'), heroPhoto)}
 
       <section class="space-showcase-section">
         <div class="container">
           <div class="space-showcase-grid">
             <div class="space-showcase-media-col">
-              ${renderStitchSpaceShowcaseGallery(photos, space.nombre || 'Área Social', {
-                capacity: `Hasta ${maxCap} personas`,
-                category: 'Área Social'
+              ${renderStitchSpaceShowcaseGallery(photos, socialDisplayName, {
+                capacity: t('social.spec_cap_val', { max: maxCap }),
+                category: trCat('Área Social')
               })}
             </div>
             <div class="space-showcase-copy-col">
-              <span class="space-showcase-eyebrow">COWORKING FLEXIBLE Y EVENTOS PRIVADOS</span>
-              <h2 class="space-showcase-heading">Un espacio versátil para tu jornada o tu evento</h2>
+              <span class="space-showcase-eyebrow">${htmlEscape(t('social.eyebrow'))}</span>
+              <h2 class="space-showcase-heading">${htmlEscape(t('social.heading'))}</h2>
               <p class="space-showcase-lead">
-                Trabaja a tu ritmo en nuestras mesas abiertas, atiende videollamadas en privacidad desde la cabina telefónica o reserva el ambiente completo para talleres, conversatorios, networking y lanzamientos corporativos de hasta ${htmlEscape(maxCap)} personas.
+                ${htmlEscape(t('social.lead', { max: maxCap }))}
               </p>
-              <div class="space-specs-2x2" aria-label="Especificaciones del Área Social">
+              <div class="space-specs-2x2" aria-label="${htmlEscape(t('social.specs_aria'))}">
                 ${specs.map(spec => `
                   <div class="space-spec-cell">
                     <span class="space-spec-icon">${spec.icon}</span>
@@ -3690,22 +3777,22 @@ document.addEventListener('DOMContentLoaded', () => {
       <section class="space-modes-section">
         <div class="container">
           <header class="space-modes-header">
-            <span class="space-showcase-eyebrow">DOS FORMAS DE USAR EL ÁREA SOCIAL</span>
-            <h2 class="space-modes-title">¿Cómo deseas reservar el ${htmlEscape(space.nombre || 'Área Social')}?</h2>
+            <span class="space-showcase-eyebrow">${htmlEscape(t('social.modes_eyebrow'))}</span>
+            <h2 class="space-modes-title">${htmlEscape(t('social.modes_title', { name: socialDisplayName }))}</h2>
           </header>
 
-          <div class="space-segmented-toggle" role="tablist" aria-label="Concepto de uso de Área Social">
+          <div class="space-segmented-toggle" role="tablist" aria-label="${htmlEscape(t('social.toggle_aria'))}">
             <button type="button" role="tab" aria-selected="${activeTab === 'coworking'}"
               data-area-social-tab="coworking"
               class="space-segmented-btn ${activeTab === 'coworking' ? 'active' : ''}"
               onclick="window.setAreaSocialTab('coworking')">
-              Trabajo Individual (Coworking)
+              ${htmlEscape(t('social.tab_coworking'))}
             </button>
             <button type="button" role="tab" aria-selected="${activeTab === 'events'}"
               data-area-social-tab="events"
               class="space-segmented-btn ${activeTab === 'events' ? 'active' : ''}"
               onclick="window.setAreaSocialTab('events')">
-              Eventos Privados (Por horas)
+              ${htmlEscape(t('social.tab_events'))}
             </button>
           </div>
 
@@ -3713,7 +3800,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ${renderAreaSocialModePanelHtml(space, activeTab)}
           </div>
 
-          <p class="space-iva-footnote">Precios expresados en USD · No incluyen IVA (${ivaPct}%).</p>
+          <p class="space-iva-footnote">${htmlEscape(t('detail.iva_footnote', { iva: ivaPct }))}</p>
         </div>
       </section>
     `;
@@ -3746,27 +3833,30 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatOfficeCapacityRange(unit) {
     const minCap = Math.max(Number(unit && unit.capacidad_min) || 1, 1);
     const maxCap = Math.max(Number(unit && unit.capacidad_max) || minCap, minCap);
-    return minCap === maxCap ? `${maxCap} personas` : `${minCap}–${maxCap} personas`;
+    if (minCap === maxCap) {
+      return maxCap === 1 ? t('offices.cap_one') : t('offices.cap_single', { n: maxCap });
+    }
+    return t('offices.cap_range', { min: minCap, max: maxCap });
   }
 
   function getOfficeDynamicDescription(unit) {
     const minCap = Math.max(Number(unit && unit.capacidad_min) || 1, 1);
     const maxCap = Math.max(Number(unit && unit.capacidad_max) || minCap, minCap);
     const raw = String((unit && unit.descripcion) || '').trim();
-    const rangePhrase = minCap === maxCap ? `${maxCap} personas` : `${minCap} a ${maxCap} personas`;
+    const rangePhrase = formatOfficeCapacityRange(unit);
     if (!raw || /^Oficina privada cerrada para \d+(?: a \d+)? personas\.?$/i.test(raw)) {
-      return `Oficina privada cerrada para ${rangePhrase}.`;
+      return t('offices.desc_closed', { range: rangePhrase });
     }
     if (/^Oficina privada ejecutiva para equipo de \d+(?: a \d+|–\d+)? personas\.?$/i.test(raw)) {
-      return `Oficina privada ejecutiva para equipo de ${rangePhrase}.`;
+      return t('offices.desc_exec', { range: rangePhrase });
     }
-    return raw;
+    return trDb(raw);
   }
 
   function getDetailBackLabel() {
-    if (state.detailReturnView === 'gallery') return '← Volver a Galería';
-    if (state.detailReturnView === 'home-plans') return '← Volver a planes';
-    return '← Volver a espacios';
+    if (state.detailReturnView === 'gallery') return t('detail.back_gallery');
+    if (state.detailReturnView === 'home-plans') return t('detail.back_plans');
+    return t('detail.back_spaces');
   }
 
   window.setOfficeCatalogFilter = function(filter) {
@@ -3886,13 +3976,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!photos.length) return;
     const currentIdx = (state._officeCardSlides && Number(state._officeCardSlides[unitId])) || 0;
     const capLabel = formatOfficeCapacityRange(unit);
+    const unitName = trSpace(unit);
     const items = photos.map((src, i) => ({
       src,
-      title: photos.length > 1 ? `${unit.nombre} · Foto ${i + 1}` : unit.nombre,
-      spaceName: unit.nombre,
-      description: `${capLabel} · $${Number(unit.monthly_price || 550).toLocaleString('en-US')}/mes + IVA`,
+      title: photos.length > 1 ? `${unitName} · ${t('gallery.photo_num', { num: i + 1 })}` : unitName,
+      spaceName: unitName,
+      description: t('offices.lbx_desc', { cap: capLabel, price: Number(unit.monthly_price || 550).toLocaleString('en-US') }),
       capacity: capLabel,
-      category: 'Oficinas Privadas',
+      category: trCat('Oficinas Privadas'),
       hideCta: true
     }));
     state.lightbox = {
@@ -3906,6 +3997,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.closeOfficeModalityModal = function() {
     const existing = document.getElementById('mh-office-modality-modal');
     if (existing) existing.remove();
+    state._openOfficeModalityUnitId = null;
   };
 
   window.selectOfficeModalModality = function(unitId, modality) {
@@ -3917,6 +4009,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const unit = db.getPhysicalUnit(unitId);
     if (!unit) return;
     window.closeOfficeModalityModal();
+    state._openOfficeModalityUnitId = unit.id;
 
     const deskPlan = db.getPlan('escritorio-fijo-oficina-privada');
     const team4Plan = db.getPlan('equipo-metrohub-4');
@@ -3927,49 +4020,50 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalDesks = Number(unit.total_desks || 4);
     const maxCap = Math.max(Number(unit.capacidad_max || unit.capacidad_min || totalDesks), 1);
     const coverPhoto = getOfficePhotoSet(unit)[0] || '';
+    const unitName = trSpace(unit);
 
     const modalities = [
       {
         key: 'fixed_desk',
-        tag: `1 a ${totalDesks} escritorios`,
-        title: 'Escritorio Fijo',
+        tag: t('offices.mod_desk_tag', { desks: totalDesks }),
+        title: t('offices.mod_desk_title'),
         price: `$${deskPrice.toLocaleString('en-US')}`,
-        suffix: '/ escritorio / mes',
-        desc: 'Tu estación fija en oficina privada; el espacio puede compartirse.',
+        suffix: t('offices.mod_desk_suffix'),
+        desc: t('offices.mod_desk_desc'),
         bullets: [
-          'Acceso L–S · Huella biométrica',
-          '8h de sala/mes (Beijing o Londres)',
-          '30 impresiones/mes · Wi-Fi ilimitado'
+          t('offices.mod_desk_b1'),
+          t('offices.mod_desk_b2'),
+          t('offices.mod_desk_b3')
         ],
-        cta: 'Elegir escritorio →'
+        cta: t('offices.mod_desk_cta')
       },
       {
         key: 'team_4',
-        tag: `${totalDesks} personas`,
-        title: 'Plan Equipo 4p',
+        tag: t('offices.mod_team_tag', { desks: totalDesks }),
+        title: t('offices.mod_team_title'),
         price: `$${team4Price.toLocaleString('en-US')}`,
-        suffix: '/ mes',
-        desc: `Los ${totalDesks} escritorios fijos reservados juntos a tarifa preferencial.`,
+        suffix: t('offices.mod_team_suffix'),
+        desc: t('offices.mod_team_desc', { desks: totalDesks }),
         bullets: [
-          `Los ${totalDesks} escritorios fijos incluidos`,
-          '7h de sala/mes · Prioridad de reservas',
-          'Branding de marca · Acceso L–S'
+          t('offices.mod_team_b1', { desks: totalDesks }),
+          t('offices.mod_team_b2'),
+          t('offices.mod_team_b3')
         ],
-        cta: 'Elegir Plan Equipo →'
+        cta: t('offices.mod_team_cta')
       },
       {
         key: 'full',
-        tag: 'Uso exclusivo',
-        title: 'Oficina Completa',
+        tag: t('offices.mod_full_tag'),
+        title: t('offices.mod_full_title'),
         price: `$${unitPrice.toLocaleString('en-US')}`,
-        suffix: '/ mes',
-        desc: 'Privacidad total y libertad completa sobre toda la oficina.',
+        suffix: t('offices.mod_team_suffix'),
+        desc: t('offices.mod_full_desc'),
         bullets: [
-          'Uso privado exclusivo L–S',
-          '10h de sala/mes · 50 impresiones/mes',
-          'Branding corporativo · Biométrico'
+          t('offices.mod_full_b1'),
+          t('offices.mod_full_b2'),
+          t('offices.mod_full_b3')
         ],
-        cta: 'Elegir completa →'
+        cta: t('offices.mod_full_cta')
       }
     ];
 
@@ -3980,13 +4074,13 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="office-modality-dialog">
           <div class="office-modality-header">
             <div class="office-modality-title-wrap">
-              ${coverPhoto ? `<img src="${htmlEscape(coverPhoto)}" alt="${htmlEscape(unit.nombre)}" class="office-modality-thumb" />` : ''}
+              ${coverPhoto ? `<img src="${htmlEscape(coverPhoto)}" alt="${htmlEscape(unitName)}" class="office-modality-thumb" />` : ''}
               <div>
-                <span class="office-modality-eyebrow">SELECCIÓN EN 1 CLIC · HASTA ${maxCap} PERSONAS</span>
-                <h2 id="office-modality-modal-title" class="office-modality-title">${htmlEscape(unit.nombre)} · Elige tu modalidad</h2>
+                <span class="office-modality-eyebrow">${htmlEscape(t('offices.modal_eyebrow', { max: maxCap }))}</span>
+                <h2 id="office-modality-modal-title" class="office-modality-title">${htmlEscape(t('offices.modal_title', { name: unitName }))}</h2>
               </div>
             </div>
-            <button type="button" class="office-modality-close" onclick="window.closeOfficeModalityModal()" aria-label="Cerrar selector de modalidades">×</button>
+            <button type="button" class="office-modality-close" onclick="window.closeOfficeModalityModal()" aria-label="${htmlEscape(t('offices.modal_close_aria'))}">×</button>
           </div>
           <div class="office-modality-grid">
             ${modalities.map(mod => `
@@ -4007,7 +4101,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `).join('')}
           </div>
           <p class="office-modality-footnote">
-            Aplica depósito en garantía reembolsable equivalente a 1 mes · Precios expresados en USD, no incluyen IVA (${ivaPct}%).
+            ${htmlEscape(t('offices.modal_footnote', { iva: ivaPct }))}
           </p>
         </div>
       </div>
@@ -4022,23 +4116,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (isMixed) {
       return [
-        `Hasta ${maxCap} personas · ${totalDesks} escritorios fijos`,
-        `Escritorio $${deskPrice.toLocaleString('en-US')} · Equipo 4p $${team4Price.toLocaleString('en-US')} · Completa $${unitPrice.toLocaleString('en-US')}`,
-        'Hasta 10h de sala/mes · Acceso biométrico L–S'
+        t('offices.b_mixed_1', { max: maxCap, desks: totalDesks }),
+        t('offices.b_mixed_2', { desk: deskPrice.toLocaleString('en-US'), team: team4Price.toLocaleString('en-US'), full: unitPrice.toLocaleString('en-US') }),
+        t('offices.b_mixed_3')
       ];
     }
 
-    const specificLineByUnit = {
-      'oficina-privada-1': 'Formato ejecutivo compacto listo para operar',
-      'oficina-4': 'Distribución privada ideal para equipos en crecimiento',
-      'oficina-privada-2': 'Amplitud ejecutiva con luz natural y privacidad total',
-      'oficina-1': 'Oficina corporativa principal de mayor formato'
+    const specificKeyByUnit = {
+      'oficina-privada-1': 'offices.b_excl_hk',
+      'oficina-4': 'offices.b_excl_4',
+      'oficina-privada-2': 'offices.b_excl_5',
+      'oficina-1': 'offices.b_excl_1_main'
     };
 
     return [
-      `Capacidad ${capLabel} · Alquiler exclusivo`,
-      specificLineByUnit[unit.id] || 'Oficina privada equipada lista para operar L–S',
-      '10h de sala/mes · 50 impresiones · Branding incluido'
+      t('offices.b_excl_1', { cap: capLabel }),
+      t(specificKeyByUnit[unit.id] || 'offices.b_excl_default'),
+      t('offices.b_excl_3')
     ];
   }
 
@@ -4077,45 +4171,46 @@ document.addEventListener('DOMContentLoaded', () => {
       const hasCarousel = photos.length > 1;
       const capLabel = formatOfficeCapacityRange(unit);
       const totalDesks = Number(unit.total_desks || 4);
+      const unitName = trSpace(unit);
       const priceBadge = isMixed
-        ? `DESDE $${deskPrice.toLocaleString('en-US')} / MES`
-        : `$${unitPrice.toLocaleString('en-US')} / MES`;
+        ? t('offices.price_from_month', { price: deskPrice.toLocaleString('en-US') })
+        : t('offices.price_month', { price: unitPrice.toLocaleString('en-US') });
       const microLabel = isMixed
-        ? `POR ESCRITORIO O COMPLETA · ${totalDesks} ESCRITORIOS`
-        : `ALQUILER EXCLUSIVO · ${capLabel.toUpperCase()}`;
+        ? t('offices.micro_mixed', { desks: totalDesks })
+        : t('offices.micro_exclusive', { cap: capLabel.toUpperCase() });
       const bullets = getOfficeBoutiqueBullets(unit, isMixed, deskPrice, team4Price);
       const isOtherOffice = isMixedPlanFilter && !isMixed;
 
       const footerActionHtml = isMixed
         ? `<button type="button" class="office-card-action-btn" onclick="window.openOfficeModalityModal('${htmlEscape(unit.id)}')">
-             <span>ELEGIR MODALIDAD</span><span class="office-card-action-arrow" aria-hidden="true">→</span>
+             <span>${htmlEscape(t('offices.cta_choose_mod'))}</span><span class="office-card-action-arrow" aria-hidden="true">→</span>
            </button>`
         : `<button type="button" class="office-card-action-btn" onclick="window.startBookingOffice('${htmlEscape(unit.id)}', 'full', 'office-catalog')">
-             <span>RESERVAR</span><span class="office-card-action-arrow" aria-hidden="true">→</span>
+             <span>${htmlEscape(t('offices.cta_book'))}</span><span class="office-card-action-arrow" aria-hidden="true">→</span>
            </button>`;
 
       return `
         <article class="office-boutique-card ${isOtherOffice ? 'is-muted' : ''}" data-unit-id="${htmlEscape(unit.id)}">
           <div class="office-card-media" onclick="window.openOfficeCardLightbox('${htmlEscape(unit.id)}')" role="button" tabindex="0"
-            aria-label="Ampliar fotografías de ${htmlEscape(unit.nombre)}"
+            aria-label="${htmlEscape(t('home.rooms.zoom_aria', { title: unitName }))}"
             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openOfficeCardLightbox('${htmlEscape(unit.id)}');}">
-            ${currentPhoto ? `<img src="${htmlEscape(currentPhoto)}" alt="${htmlEscape(unit.nombre)}" class="office-card-img" loading="lazy" />` : ''}
+            ${currentPhoto ? `<img src="${htmlEscape(currentPhoto)}" alt="${htmlEscape(unitName)}" class="office-card-img" loading="lazy" />` : ''}
             <span class="office-card-price-badge">${htmlEscape(priceBadge)}</span>
             ${hasCarousel ? `
               <button type="button" class="office-card-arrow prev"
                 onclick="event.stopPropagation(); window.stepOfficeCardPhoto('${htmlEscape(unit.id)}', -1)"
-                aria-label="Foto anterior de ${htmlEscape(unit.nombre)}">
+                aria-label="${htmlEscape(t('offices.prev_photo_aria', { name: unitName }))}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
               </button>
               <button type="button" class="office-card-arrow next"
                 onclick="event.stopPropagation(); window.stepOfficeCardPhoto('${htmlEscape(unit.id)}', 1)"
-                aria-label="Siguiente foto de ${htmlEscape(unit.nombre)}">
+                aria-label="${htmlEscape(t('offices.next_photo_aria', { name: unitName }))}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
               </button>
-              <div class="office-card-dots" role="tablist" aria-label="Fotos de ${htmlEscape(unit.nombre)}">
+              <div class="office-card-dots" role="tablist" aria-label="${htmlEscape(t('offices.dots_aria', { name: unitName }))}">
                 ${photos.map((_, idx) => `
                   <button type="button" class="office-card-dot ${idx === safeSlide ? 'active' : ''}"
-                    aria-label="Ver foto ${idx + 1}" aria-current="${idx === safeSlide ? 'true' : 'false'}"
+                    aria-label="${htmlEscape(t('detail.thumb_aria', { index: idx + 1 }))}" aria-current="${idx === safeSlide ? 'true' : 'false'}"
                     onclick="event.stopPropagation(); window.setOfficeCardPhoto('${htmlEscape(unit.id)}', ${idx})"></button>
                 `).join('')}
               </div>
@@ -4124,7 +4219,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="office-card-body">
             <div class="office-card-head">
               <span class="office-card-micro">${htmlEscape(microLabel)}</span>
-              <h2 class="office-card-name">${htmlEscape(unit.nombre)}</h2>
+              <h2 class="office-card-name">${htmlEscape(unitName)}</h2>
             </div>
             <ul class="office-card-bullets">
               ${bullets.map(b => `<li>${htmlEscape(b)}</li>`).join('')}
@@ -4150,16 +4245,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const heroPhoto = GALLERY_ENHANCED_PHOTOS.ch03OficinaEjecutiva || 'assets/img/espacios/oficina-5/img-4228.jpg';
 
     const includedItems = [
-      { label: 'Acceso L–S', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' },
-      { label: 'Huella biométrica', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>' },
-      { label: 'Hasta 50 impresiones', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>' },
-      { label: 'Hasta 10h de sala', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
-      { label: 'Branding incluido', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 4.8 5.3.8-3.85 3.75.9 5.3L12 15.15 7.25 17.65l.9-5.3L4.3 8.6l5.3-.8L12 3z"/></svg>' }
+      { label: t('offices.inc_access'), icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' },
+      { label: t('offices.inc_bio'), icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>' },
+      { label: t('offices.inc_prints'), icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>' },
+      { label: t('offices.inc_hours'), icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
+      { label: t('offices.inc_branding'), icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 4.8 5.3.8-3.85 3.75.9 5.3L12 15.15 7.25 17.65l.9-5.3L4.3 8.6l5.3-.8L12 3z"/></svg>' }
     ];
 
     const includedStripHtml = `
-      <div class="space-hero-included-strip" aria-label="Incluido en las oficinas privadas">
-        <span class="space-hero-included-label">INCLUIDO:</span>
+      <div class="space-hero-included-strip" aria-label="${htmlEscape(t('offices.included_aria'))}">
+        <span class="space-hero-included-label">${htmlEscape(t('offices.included_label'))}</span>
         <div class="space-hero-included-list">
           ${includedItems.map(item => `
             <span class="space-hero-included-item">${item.icon}<span>${htmlEscape(item.label)}</span></span>
@@ -4168,33 +4263,33 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
 
+    const pendingPlanObj = pending && pending.planId ? db.getPlan(pending.planId) : null;
+    const pendingDisplayName = pendingPlanObj ? trPlan(pendingPlanObj) : (pending ? trPlan(pending.planName, pending.planId) : '');
     const planContextBannerHtml = pending && (isMixedPlanFilter || pending.planId === 'oficinas-privadas') ? `
       <div class="office-plan-context-note" role="status">
-        <strong>Plan seleccionado: ${htmlEscape(pending.planName)}</strong>
-        <span>${isMixedPlanFilter
-          ? 'Elige Oficina 10 u Oficina 11 para seleccionar tu modalidad y ver disponibilidad.'
-          : 'Explora las fotos reales y reserva directamente la oficina privada que prefieras.'}</span>
+        <strong>${htmlEscape(t('offices.plan_selected', { name: pendingDisplayName }))}</strong>
+        <span>${htmlEscape(isMixedPlanFilter ? t('offices.plan_hint_mixed') : t('offices.plan_hint_full'))}</span>
       </div>
     ` : '';
 
     return `
-      ${renderStitchSpaceHero('OFICINAS PRIVADAS', heroPhoto, includedStripHtml)}
+      ${renderStitchSpaceHero(t('offices.hero_title'), heroPhoto, includedStripHtml)}
 
       <div class="office-catalog-filter-bar">
         <div class="container">
-          <div class="office-catalog-tabs" role="tablist" aria-label="Filtrar oficinas por modalidad">
+          <div class="office-catalog-tabs" role="tablist" aria-label="${htmlEscape(t('offices.tabs_aria'))}">
             <button type="button" role="tab" aria-selected="${activeFilter === 'all'}"
               data-office-filter="all"
               class="office-catalog-tab ${activeFilter === 'all' ? 'active' : ''}"
-              onclick="window.setOfficeCatalogFilter('all')">Todas</button>
+              onclick="window.setOfficeCatalogFilter('all')">${htmlEscape(t('offices.tab_all'))}</button>
             <button type="button" role="tab" aria-selected="${activeFilter === 'flexible'}"
               data-office-filter="flexible"
               class="office-catalog-tab ${activeFilter === 'flexible' ? 'active' : ''}"
-              onclick="window.setOfficeCatalogFilter('flexible')">Por escritorio fijo</button>
+              onclick="window.setOfficeCatalogFilter('flexible')">${htmlEscape(t('offices.tab_flexible'))}</button>
             <button type="button" role="tab" aria-selected="${activeFilter === 'exclusive'}"
               data-office-filter="exclusive"
               class="office-catalog-tab ${activeFilter === 'exclusive' ? 'active' : ''}"
-              onclick="window.setOfficeCatalogFilter('exclusive')">Alquiler exclusivo</button>
+              onclick="window.setOfficeCatalogFilter('exclusive')">${htmlEscape(t('offices.tab_exclusive'))}</button>
           </div>
         </div>
       </div>
@@ -4206,8 +4301,8 @@ document.addEventListener('DOMContentLoaded', () => {
             ${renderOfficeCatalogCardsHtml(activeFilter)}
           </div>
           <footer id="oficinas-deposito" class="office-catalog-footnote">
-            <p>Aplica depósito en garantía reembolsable equivalente a 1 mes al formalizar · Precios expresados en USD, no incluyen IVA (${ivaPct}%).</p>
-            <a href="#" class="office-catalog-terms-cta" onclick="window.openTermsModal(); return false;">Ver términos y condiciones →</a>
+            <p>${htmlEscape(t('detail.deposit_footnote', { iva: ivaPct }))}</p>
+            <a href="#" class="office-catalog-terms-cta" onclick="window.openTermsModal(); return false;">${htmlEscape(t('detail.view_terms_full'))}</a>
           </footer>
         </div>
       </section>
@@ -4227,46 +4322,47 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   function renderOfficeDetail(unit) {
-    const plan = db.getPlan('oficinas-privadas');
     const deskPlan = db.getPlan('escritorio-fijo-oficina-privada');
     const team4Plan = db.getPlan('equipo-metrohub-4');
+    const ivaPct = db.getSettings().iva_alicuota || 16;
     const capLabel = formatOfficeCapacityRange(unit);
     const descText = getOfficeDynamicDescription(unit);
     const unitPrice = Number(unit.monthly_price || 550);
     const isMixed = Boolean(unit.supports_fixed_desk && unit.supports_team_4_plan);
     const totalDesks = Number(unit.total_desks || 4);
+    const unitName = trSpace(unit);
 
     if (!isMixed) {
       const included = [
-        'Acceso Lunes a Sábado (L–S)',
-        'Wi-Fi e hidratación ilimitados',
-        '50 impresiones al mes',
-        '10h de sala/mes (Sala Beijing y Sala Londres)',
-        'Acceso con huella biométrica',
-        'Branding de la empresa'
+        t('office_detail.inc_1'),
+        t('office_detail.inc_2'),
+        t('office_detail.inc_3'),
+        t('office_detail.inc_4'),
+        t('office_detail.inc_5'),
+        t('office_detail.inc_6')
       ];
       return `
         <div class="detail-view-header">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog', null, { preservePlanContext: true })">← Volver a oficinas</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog', null, { preservePlanContext: true })">${htmlEscape(t('detail.back_offices'))}</button>
         </div>
         <div class="space-detail-layout">
-          ${renderSpaceGallery(getOfficePhotoSet(unit), unit.nombre, { capacity: capLabel, category: 'Oficinas Privadas' })}
+          ${renderSpaceGallery(getOfficePhotoSet(unit), unitName, { capacity: capLabel, category: trCat('Oficinas Privadas') })}
           <div class="space-detail-copy">
-            <span class="section-tag">OFICINA PRIVADA · ALQUILER COMPLETO</span>
-            <h1 class="space-detail-title">${htmlEscape(unit.nombre)}</h1>
+            <span class="section-tag">${htmlEscape(t('office_detail.excl_tag'))}</span>
+            <h1 class="space-detail-title">${htmlEscape(unitName)}</h1>
             <p class="space-detail-description">${htmlEscape(descText)}</p>
             <div class="space-detail-spec-grid">
-              <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>Capacidad</span><strong>${htmlEscape(capLabel)}</strong></div>
-              <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>Modalidad</span><strong>Oficina completa</strong></div>
-              <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>Tarifa oficial</span><strong>$${unitPrice.toLocaleString('en-US')}/mes + IVA</strong></div>
+              <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>${htmlEscape(t('office_detail.spec_cap'))}</span><strong>${htmlEscape(capLabel)}</strong></div>
+              <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>${htmlEscape(t('office_detail.spec_mod'))}</span><strong>${htmlEscape(t('office_detail.spec_mod_full'))}</strong></div>
+              <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>${htmlEscape(t('office_detail.spec_rate'))}</span><strong>${htmlEscape(t('office_detail.spec_rate_val', { price: unitPrice.toLocaleString('en-US') }))}</strong></div>
             </div>
             <div class="space-detail-section">
-              <h2>Beneficios incluidos</h2>
+              <h2>${htmlEscape(t('office_detail.benefits_title'))}</h2>
               <div class="space-detail-amenities">${included.map(item => `<span>${getIcon('check', 16)} ${htmlEscape(item)}</span>`).join('')}</div>
-              <p class="space-detail-rate-note">*Nuestros precios no incluyen IVA (16%)*</p>
+              <p class="space-detail-rate-note">${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</p>
               ${renderDepositDetailNoteHtml()}
             </div>
-            <button type="button" class="btn btn-primary btn-lg space-detail-cta" onclick="window.startBookingOffice('${htmlEscape(unit.id)}', 'full')">Consultar disponibilidad →</button>
+            <button type="button" class="btn btn-primary btn-lg space-detail-cta" onclick="window.startBookingOffice('${htmlEscape(unit.id)}', 'full')">${htmlEscape(t('office_detail.cta'))}</button>
           </div>
         </div>
       `;
@@ -4278,59 +4374,79 @@ document.addEventListener('DOMContentLoaded', () => {
     const options = [
       {
         key: 'fixed_desk',
-        tag: `1 a ${totalDesks} escritorios`,
-        title: 'Escritorio Fijo en Oficina Privada',
+        tag: t('offices.mod_desk_tag', { desks: totalDesks }),
+        title: t('offices.mod_desk_title_long'),
         priceAmount: `$${deskPrice}`,
-        priceSuffix: '/ escritorio / mes + IVA',
-        note: 'Alquilas tu escritorio fijo; el espacio puede compartirse con otros miembros.',
-        benefits: ['Acceso L–S', 'Wi-Fi e hidratación ilimitados', '30 impresiones/mes', '8h de sala/mes (Beijing/Londres)', 'Huella biométrica'],
-        ctaLabel: 'Elegir escritorios'
+        priceSuffix: t('offices.mod_desk_suffix_iva'),
+        note: t('offices.mod_desk_note'),
+        benefits: [
+          t('offices.inc_access'),
+          t('office_detail.inc_2'),
+          t('office_detail.inc_prints_30'),
+          t('office_detail.inc_hours_8'),
+          t('offices.inc_bio')
+        ],
+        ctaLabel: t('offices.mod_desk_cta_short')
       },
       {
         key: 'team_4',
-        tag: '4 personas',
-        title: 'Plan Equipo Metro-Hub – 4 Personas',
+        tag: t('offices.mod_team_tag', { desks: 4 }),
+        title: t('offices.mod_team_title_long'),
         priceAmount: `$${team4Price}`,
-        priceSuffix: '/ mes + IVA',
-        note: `Reserva los ${totalDesks} escritorios fijos de la oficina a tarifa preferencial.`,
-        benefits: [`Los ${totalDesks} escritorios fijos`, 'Acceso 4 personas L–S', '7h de sala/mes (Beijing/Londres)', 'Branding de la marca', 'Prioridad de reservas', 'Wi-Fi, hidratación y biométrico'],
-        ctaLabel: 'Elegir Plan Equipo'
+        priceSuffix: t('offices.mod_team_suffix_iva'),
+        note: t('offices.mod_team_note', { desks: totalDesks }),
+        benefits: [
+          t('office_detail.inc_all_desks', { desks: totalDesks }),
+          t('office_detail.inc_4p_ls'),
+          t('office_detail.inc_hours_7'),
+          trAmenity('Branding de la marca'),
+          t('office_detail.inc_priority'),
+          t('office_detail.inc_wifi_bio')
+        ],
+        ctaLabel: t('offices.mod_team_cta_short')
       },
       {
         key: 'full',
-        tag: 'Uso exclusivo',
-        title: 'Oficina Completa',
+        tag: t('offices.mod_full_tag'),
+        title: t('offices.mod_full_title'),
         priceAmount: `$${unitPrice.toLocaleString('en-US')}`,
-        priceSuffix: '/ mes + IVA',
-        note: 'Uso exclusivo y libertad total sobre toda la oficina a tu medida.',
-        benefits: ['Uso exclusivo y libertad total', 'Acceso L–S', '50 impresiones/mes', '10h de sala/mes (Beijing/Londres)', 'Branding de la empresa', 'Wi-Fi, hidratación y biométrico'],
-        ctaLabel: 'Elegir oficina completa'
+        priceSuffix: t('offices.mod_team_suffix_iva'),
+        note: t('offices.mod_full_note'),
+        benefits: [
+          t('office_detail.inc_exclusive'),
+          t('offices.inc_access'),
+          t('office_detail.inc_3'),
+          t('office_detail.inc_hours_10'),
+          t('office_detail.inc_6'),
+          t('office_detail.inc_wifi_bio')
+        ],
+        ctaLabel: t('offices.mod_full_cta_short')
       }
     ];
 
     return `
       <div class="detail-view-header">
-        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog')">← Volver a oficinas</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('office-catalog')">${htmlEscape(t('detail.back_offices'))}</button>
       </div>
       <div class="space-detail-layout">
-        ${renderSpaceGallery(getOfficePhotoSet(unit), unit.nombre, { capacity: capLabel, category: 'Oficinas Privadas' })}
+        ${renderSpaceGallery(getOfficePhotoSet(unit), unitName, { capacity: capLabel, category: trCat('Oficinas Privadas') })}
         <div class="space-detail-copy">
-          <span class="section-tag">OFICINA PRIVADA · MODALIDAD MIXTA (${totalDesks} ESCRITORIOS)</span>
-          <h1 class="space-detail-title">${htmlEscape(unit.nombre)}</h1>
+          <span class="section-tag">${htmlEscape(t('office_detail.mixed_tag', { desks: totalDesks }))}</span>
+          <h1 class="space-detail-title">${htmlEscape(unitName)}</h1>
           <p class="space-detail-description">${htmlEscape(descText)}</p>
           <div class="space-detail-spec-grid">
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>Capacidad</span><strong>${htmlEscape(capLabel)}</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>Escritorios físicos</span><strong>${totalDesks} escritorios</strong></div>
-            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>Desde</span><strong>$${deskPrice}/escritorio + IVA</strong></div>
+            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('users', 20)}</span><span>${htmlEscape(t('office_detail.spec_cap'))}</span><strong>${htmlEscape(capLabel)}</strong></div>
+            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('table', 20)}</span><span>${htmlEscape(t('office_detail.spec_desks'))}</span><strong>${htmlEscape(t('office_detail.spec_desks_val', { desks: totalDesks }))}</strong></div>
+            <div class="space-detail-spec"><span class="space-detail-spec-icon">${getIcon('chair', 20)}</span><span>${htmlEscape(t('office_detail.spec_from'))}</span><strong>${htmlEscape(t('office_detail.spec_from_val', { price: deskPrice }))}</strong></div>
           </div>
-          <p class="space-detail-rate-note">*Nuestros precios no incluyen IVA (16%)*</p>
+          <p class="space-detail-rate-note">${htmlEscape(t('detail.iva_short_note', { iva: ivaPct }))}</p>
         </div>
       </div>
 
       <section class="office-mixed-options-section">
         <header class="section-header" style="text-align:left; margin-bottom:1.25rem;">
-          <span class="section-tag">3 MODALIDADES TRANSPARENTES EN ${htmlEscape(unit.nombre.toUpperCase())}</span>
-          <h2 class="section-title" style="font-size:1.35rem;">Elige cómo deseas alquilar ${htmlEscape(unit.nombre)}</h2>
+          <span class="section-tag">${htmlEscape(t('office_detail.mixed_sec_tag', { name: unitName.toUpperCase() }))}</span>
+          <h2 class="section-title" style="font-size:1.35rem;">${htmlEscape(t('office_detail.mixed_sec_title', { name: unitName }))}</h2>
         </header>
         <div class="area-social-plan-grid">
           ${options.map(opt => {
@@ -4342,7 +4458,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="area-social-plan-head">
                   <h3>${htmlEscape(opt.title)}</h3>
                   <div class="plan-head-badges">
-                    ${isChosenOpt ? '<span class="plan-chosen-badge">Plan elegido</span>' : ''}
+                    ${isChosenOpt ? `<span class="plan-chosen-badge">${htmlEscape(t('social.chosen_plan'))}</span>` : ''}
                     <span class="area-social-plan-tag">${htmlEscape(opt.tag)}</span>
                   </div>
                 </div>
@@ -4371,26 +4487,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const deskPrice = deskPlan && deskPlan.precio != null ? Number(deskPlan.precio) : 180;
     const team6Price = team6Plan && team6Plan.precio != null ? Number(team6Plan.precio) : 850;
     const heroPhoto = photos[0] || 'assets/img/espacios/zona-escritorios-fijos-compartidos/img-4233.jpg';
+    const invValue = totalDesks === 1 ? t('desks.spec_inv_one') : t('desks.spec_inv_many', { count: totalDesks });
 
     const specs = [
       {
-        label: 'Inventario',
-        value: `${totalDesks} ${totalDesks === 1 ? 'escritorio fijo' : 'escritorios fijos'}`,
+        label: t('desks.spec_inv_label'),
+        value: invValue,
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="10" y1="10" x2="10" y2="19"></line></svg>'
       },
       {
-        label: 'Formato',
-        value: 'Estación asignada',
+        label: t('desks.spec_fmt_label'),
+        value: t('desks.spec_fmt_val'),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16" x2="12" y2="20"></line></svg>'
       },
       {
-        label: 'Capacidad',
-        value: `De 1 hasta ${totalDesks} personas`,
+        label: t('desks.spec_cap_label'),
+        value: t('desks.spec_cap_val', { total: totalDesks }),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>'
       },
       {
-        label: 'Acceso',
-        value: 'L–S · Huella biométrica',
+        label: t('desks.spec_acc_label'),
+        value: t('desks.spec_acc_val'),
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 11a2 2 0 0 1 2 2c0 2.5-.5 5-1.5 7"/><path d="M8.5 19.5A12 12 0 0 0 10 13a2 2 0 0 1 2-2"/><path d="M6 15a6 6 0 0 1 12 0c0 1.8-.3 3.6-.8 5.2"/><path d="M4.5 11.5a8 8 0 0 1 15 0"/><path d="M7.5 6.8a10 10 0 0 1 9 0"/></svg>'
       }
     ];
@@ -4399,24 +4516,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const isTeamChosen = Boolean(state.pendingPlanContext && state.pendingPlanContext.planId === 'equipo-metrohub-6');
 
     return `
-      ${renderStitchSpaceHero('ESCRITORIOS FIJOS', heroPhoto)}
+      ${renderStitchSpaceHero(t('desks.hero_title'), heroPhoto)}
 
       <section class="space-showcase-section">
         <div class="container">
           <div class="space-showcase-grid">
             <div class="space-showcase-media-col">
-              ${renderStitchSpaceShowcaseGallery(photos, 'Escritorios Fijos', {
-                capacity: `${totalDesks} escritorios fijos`,
-                category: 'Zona Compartida'
+              ${renderStitchSpaceShowcaseGallery(photos, t('home.spaces.card_desks'), {
+                capacity: invValue,
+                category: trCat('Zona Compartida')
               })}
             </div>
             <div class="space-showcase-copy-col">
-              <span class="space-showcase-eyebrow">ZONA COMPARTIDA · ESTACIONES DEDICADAS</span>
-              <h2 class="space-showcase-heading">Tu puesto fijo diario en un entorno enfocado</h2>
+              <span class="space-showcase-eyebrow">${htmlEscape(t('desks.eyebrow'))}</span>
+              <h2 class="space-showcase-heading">${htmlEscape(t('desks.heading'))}</h2>
               <p class="space-showcase-lead">
-                Trabaja cada día desde tu propia estación asignada con división y archivador personal. Ideal para profesionales que requieren estabilidad diaria o equipos de hasta ${totalDesks} personas que quieren operar juntos en zona compartida.
+                ${htmlEscape(t('desks.lead', { total: totalDesks }))}
               </p>
-              <div class="space-specs-2x2" aria-label="Especificaciones de Escritorios Fijos">
+              <div class="space-specs-2x2" aria-label="${htmlEscape(t('desks.specs_aria'))}">
                 ${specs.map(spec => `
                   <div class="space-spec-cell">
                     <span class="space-spec-icon">${spec.icon}</span>
@@ -4435,9 +4552,9 @@ document.addEventListener('DOMContentLoaded', () => {
       <section class="space-modes-section">
         <div class="container">
           <header class="space-modes-header">
-            <span class="space-showcase-eyebrow">ELIGE TU MODALIDAD EN ZONA COMPARTIDA</span>
-            <h2 class="space-modes-title">Escritorios Individuales o Plan Equipo</h2>
-            <p class="space-modes-subtitle">Disponibilidad en tiempo real basada en los ${totalDesks} escritorios físicos de la zona.</p>
+            <span class="space-showcase-eyebrow">${htmlEscape(t('desks.modes_eyebrow'))}</span>
+            <h2 class="space-modes-title">${htmlEscape(t('desks.modes_title'))}</h2>
+            <p class="space-modes-subtitle">${htmlEscape(t('desks.modes_sub', { total: totalDesks }))}</p>
           </header>
 
           <div class="space-plan-cards-2">
@@ -4446,23 +4563,23 @@ document.addEventListener('DOMContentLoaded', () => {
               onkeydown="window.handleCatalogCardKeydown(event)">
               <div class="space-plan-card-top">
                 <div class="space-plan-card-badges">
-                  <span class="space-plan-tag">1 a ${totalDesks} escritorios</span>
-                  ${isSingleChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                  <span class="space-plan-tag">${htmlEscape(t('desks.card1_tag', { total: totalDesks }))}</span>
+                  ${isSingleChosen ? `<span class="space-plan-chosen-pill">${htmlEscape(t('social.chosen_plan'))}</span>` : ''}
                 </div>
-                <h3 class="space-plan-card-name">Escritorio Fijo</h3>
+                <h3 class="space-plan-card-name">${htmlEscape(t('desks.card1_name'))}</h3>
                 <p class="space-plan-card-price">
                   <strong>$${deskPrice.toLocaleString('en-US')}</strong>
-                  <span>/ escritorio / mes + IVA</span>
+                  <span>${htmlEscape(t('desks.card1_suffix'))}</span>
                 </p>
                 <ul class="space-plan-card-list">
-                  <li>${getIcon('check', 15)}<span>Acceso L–S con huella biométrica</span></li>
-                  <li>${getIcon('check', 15)}<span>Wi-Fi de alta velocidad e hidratación ilimitada</span></li>
-                  <li>${getIcon('check', 15)}<span>4h de sala/mes por escritorio (Beijing o Londres)</span></li>
-                  <li>${getIcon('check', 15)}<span>Elige de 1 hasta ${totalDesks} escritorios según disponibilidad</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card1_b1'))}</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card1_b2'))}</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card1_b3'))}</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card1_b4', { total: totalDesks }))}</span></li>
                 </ul>
               </div>
               <div class="space-plan-card-footer">
-                <span class="space-plan-card-cta">Elegir cantidad y fechas <span aria-hidden="true">→</span></span>
+                <span class="space-plan-card-cta">${htmlEscape(t('desks.card1_cta'))} <span aria-hidden="true">→</span></span>
               </div>
             </article>
 
@@ -4471,30 +4588,30 @@ document.addEventListener('DOMContentLoaded', () => {
               onkeydown="window.handleCatalogCardKeydown(event)">
               <div class="space-plan-card-top">
                 <div class="space-plan-card-badges">
-                  <span class="space-plan-tag">Hasta ${totalDesks} personas</span>
-                  ${isTeamChosen ? '<span class="space-plan-chosen-pill">Plan elegido</span>' : ''}
+                  <span class="space-plan-tag">${htmlEscape(t('desks.card2_tag', { total: totalDesks }))}</span>
+                  ${isTeamChosen ? `<span class="space-plan-chosen-pill">${htmlEscape(t('social.chosen_plan'))}</span>` : ''}
                 </div>
-                <h3 class="space-plan-card-name">Plan Equipo METRO-HUB</h3>
+                <h3 class="space-plan-card-name">${htmlEscape(t('desks.card2_name'))}</h3>
                 <p class="space-plan-card-price">
                   <strong>$${team6Price.toLocaleString('en-US')}</strong>
-                  <span>/ mes + IVA</span>
+                  <span>${htmlEscape(t('desks.card2_suffix'))}</span>
                 </p>
                 <ul class="space-plan-card-list">
-                  <li>${getIcon('check', 15)}<span>Hasta ${totalDesks} escritorios fijos en Zona Compartida</span></li>
-                  <li>${getIcon('check', 15)}<span>Acceso hasta ${totalDesks} personas L–S con huella biométrica</span></li>
-                  <li>${getIcon('check', 15)}<span>9h de sala/mes (Beijing o Londres) + prioridad de reservas</span></li>
-                  <li>${getIcon('check', 15)}<span>Branding de la marca, Wi-Fi e hidratación ilimitada</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card2_b1', { total: totalDesks }))}</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card2_b2', { total: totalDesks }))}</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card2_b3'))}</span></li>
+                  <li>${getIcon('check', 15)}<span>${htmlEscape(t('desks.card2_b4'))}</span></li>
                 </ul>
               </div>
               <div class="space-plan-card-footer">
-                <span class="space-plan-card-cta">Consultar cupos para tu equipo <span aria-hidden="true">→</span></span>
+                <span class="space-plan-card-cta">${htmlEscape(t('desks.card2_cta'))} <span aria-hidden="true">→</span></span>
               </div>
             </article>
           </div>
 
           <footer class="office-catalog-footnote">
-            <p>Aplica depósito en garantía reembolsable equivalente a 1 mes al formalizar · Precios expresados en USD, no incluyen IVA (${ivaPct}%).</p>
-            <a href="#" class="office-catalog-terms-cta" onclick="window.openTermsModal(); return false;">Ver términos y condiciones →</a>
+            <p>${htmlEscape(t('detail.deposit_footnote', { iva: ivaPct }))}</p>
+            <a href="#" class="office-catalog-terms-cta" onclick="window.openTermsModal(); return false;">${htmlEscape(t('detail.view_terms_full'))}</a>
           </footer>
         </div>
       </section>
@@ -4518,8 +4635,8 @@ document.addEventListener('DOMContentLoaded', () => {
         container.innerHTML = renderAreaSocialDetail(space);
       } else {
         container.innerHTML = space
-          ? `<div class="detail-view-header"><button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button></div>${renderRoomDetail(space)}`
-          : `<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail('spaces')">${getDetailBackLabel()}</button><p>Espacio no encontrado.</p></div>`;
+          ? `<div class="detail-view-header"><button type="button" class="btn btn-outline btn-sm" onclick="window.openSpaceDetail('spaces')">${htmlEscape(getDetailBackLabel())}</button></div>${renderRoomDetail(space)}`
+          : `<div class="detail-view-header"><button class="btn btn-outline" onclick="window.openSpaceDetail('spaces')">${htmlEscape(getDetailBackLabel())}</button><p>${htmlEscape(t('detail.not_found'))}</p></div>`;
       }
     }
     initSlidingFilterBars(container, true);
@@ -4663,40 +4780,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function getSpaceRateSummary(spaceId) {
     const rules = db.getPricingRules().filter(rule => rule.activo !== false);
+    const fromWord = isEn() ? 'from' : 'desde';
     const format = (rule, label) => {
-      if (!rule || rule.requiere_asesor || rule.tarifa_1h == null) return `${label}: A confirmar con asesor`;
+      if (!rule || rule.requiere_asesor || rule.tarifa_1h == null) return `${label}: ${t('room.confirm_advisor')}`;
       const standard = `$${Number(rule.tarifa_1h).toFixed(0)}/h (1h)`;
       const threshold = rule.horas_umbral && rule.tarifa_desde_umbral != null
-        ? `, $${Number(rule.tarifa_desde_umbral).toFixed(0)}/h (desde ${rule.horas_umbral}h)`
+        ? `, $${Number(rule.tarifa_desde_umbral).toFixed(0)}/h (${fromWord} ${rule.horas_umbral}h)`
         : '';
-      const flat = rule.tarifa_plana ? ` · Tarifa plana $${Number(rule.tarifa_plana).toFixed(0)}` : '';
+      const flat = rule.tarifa_plana ? ` · ${t('room.flat_rate', { price: Number(rule.tarifa_plana).toFixed(0) })}` : '';
       return `${label}: ${standard}${threshold}${flat}`;
     };
     return {
-      weekday: format(rules.find(rule => rule.space_id === spaceId && rule.tipo_dia === 'lun_vie'), 'Lun–Vie'),
-      saturday: format(rules.find(rule => rule.space_id === spaceId && rule.tipo_dia === 'sabado'), 'Sábados')
+      weekday: format(rules.find(rule => rule.space_id === spaceId && rule.tipo_dia === 'lun_vie'), t('hours.weekdays_short')),
+      saturday: format(rules.find(rule => rule.space_id === spaceId && rule.tipo_dia === 'sabado'), t('hours.saturdays'))
     };
   }
 
   function getPlanCardScope(plan) {
-    const line1 = [plan.espacio, plan.frecuencia].filter(Boolean).join(' · ') || plan.descripcion || '';
-    const line2 = [plan.horas_sala, ...(plan.beneficios || []).slice(0, 2)].filter(Boolean).join(' · ');
+    const line1 = [plan.espacio, plan.frecuencia].filter(Boolean).map(trAmenity).join(' · ') || trDb(plan.descripcion || '');
+    const line2 = [plan.horas_sala, ...(plan.beneficios || []).slice(0, 2)].filter(Boolean).map(trAmenity).join(' · ');
     return [line1, line2];
   }
 
   function getPlanShortScopeTag(plan) {
     const tags = {
-      daypass: 'Área Social',
-      'freelancer-flex': 'Área Social',
-      'freelancer-pro': 'Área Social',
-      'espacio-compartido-fijo': 'Espacio compartido',
-      'escritorio-fijo-oficina-privada': 'Oficina privada',
-      'oficinas-privadas': 'Oficina privada',
-      'equipo-metrohub-4': 'Plan Equipo · 4 pers.',
-      'equipo-metrohub-6': 'Plan Equipo · 6 pers.',
-      'equipo-metrohub-6-8': 'Plan Equipo'
+      daypass: trCat('Área Social'),
+      'freelancer-flex': trCat('Área Social'),
+      'freelancer-pro': trCat('Área Social'),
+      'espacio-compartido-fijo': trCat('Zona Compartida'),
+      'escritorio-fijo-oficina-privada': trCat('Oficinas Privadas'),
+      'oficinas-privadas': trCat('Oficinas Privadas'),
+      'equipo-metrohub-4': isEn() ? 'Team Plan · 4 ppl' : 'Plan Equipo · 4 pers.',
+      'equipo-metrohub-6': isEn() ? 'Team Plan · 6 ppl' : 'Plan Equipo · 6 pers.',
+      'equipo-metrohub-6-8': isEn() ? 'Team Plan' : 'Plan Equipo'
     };
-    return tags[plan.id] || (plan.tipo === 'por_dia' ? 'Área Social' : 'Membresía');
+    return tags[plan.id] || (plan.tipo === 'por_dia' ? trCat('Área Social') : t('booking.q.monthly_membership'));
   }
 
   window.stepPlansCarousel = function(delta) {
@@ -4718,12 +4836,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const isRecommended = plan.id === 'espacio-compartido-fijo';
       const isNew = plan.id === 'escritorio-fijo-oficina-privada';
       const hasDesdePrefix = plan.id === 'oficinas-privadas' || plan.precio_prefijo === 'Desde';
-      const periodLabel = plan.tipo === 'por_dia' ? 'día' : 'mes';
+      const periodLabel = plan.tipo === 'por_dia' ? t('home.plans.period_day') : t('home.plans.period_month');
       const priceHtml = plan.precio == null
-        ? 'Consultar con un asesor'
-        : `${hasDesdePrefix ? 'Desde ' : ''}$${Number(plan.precio).toFixed(0)} / ${periodLabel}`;
+        ? t('home.plans.consult_advisor')
+        : `${hasDesdePrefix ? t('home.plans.from_prefix') : ''}$${Number(plan.precio).toFixed(0)} / ${periodLabel}`;
       const benefits = (plan.beneficios || plan.benefits || []).slice(0, 5);
-      const badgeLabel = isRecommended ? 'Más elegido' : (isNew ? 'Nuevo' : '');
+      const badgeLabel = isRecommended ? t('home.plans.badge_popular') : (isNew ? t('home.plans.badge_new') : '');
 
       return `
         <article class="plan-card landing-plan-card"
@@ -4736,16 +4854,16 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="plan-card-main">
             <header class="plan-card-header">
               ${badgeLabel ? `<span class="plan-inline-badge">${htmlEscape(badgeLabel)}</span>` : ''}
-              <h3 class="plan-name">${htmlEscape(plan.nombre)}</h3>
+              <h3 class="plan-name">${htmlEscape(trPlan(plan))}</h3>
               <p class="plan-price-block">${htmlEscape(priceHtml)}</p>
             </header>
             <ul class="plan-benefits-list">
-              ${benefits.map(benefit => `<li>${getIcon('check', 16)}<span>${htmlEscape(benefit)}</span></li>`).join('')}
+              ${benefits.map(benefit => `<li>${getIcon('check', 16)}<span>${htmlEscape(trAmenity(benefit))}</span></li>`).join('')}
             </ul>
           </div>
           <footer class="plan-card-footer-clean">
             <button type="button" class="plan-card-pill-btn" tabindex="-1">
-              Consultar disponibilidad
+              ${htmlEscape(t('home.plans.cta'))}
             </button>
           </footer>
         </article>
@@ -4763,7 +4881,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.contactPlan = function(planId) {
     const plan = db.getPlan(planId);
     if (!plan) throw new Error(`No se encontró el plan ${planId}.`);
-    const message = `Hola METRO-HUB, me interesa reservar el plan ${plan.nombre}. ¿Podrían confirmarme disponibilidad y próximos pasos?`;
+    const message = t('home.plans.wa_inquiry', { plan: trPlan(plan) });
     window.open(`https://wa.me/584242838757?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   };
 
@@ -4925,10 +5043,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.getBackFromAvailabilityLabel = function() {
     const ret = state.returnTo || { type: 'home-spaces' };
-    if (ret.type === 'space-detail') return '← Volver al detalle del espacio';
-    if (ret.type === 'home-plans') return '← Volver a Planes y Membresías';
-    if (ret.type === 'home-rooms') return '← Volver a Salas y Eventos';
-    return '← Volver a Nuestros Espacios';
+    if (ret.type === 'space-detail') return t('booking.back_to_detail');
+    if (ret.type === 'home-plans') return t('booking.back_to_plans');
+    if (ret.type === 'home-rooms') return t('booking.back_to_rooms');
+    return t('booking.back_to_spaces');
   };
 
   window.goBackFromAvailability = function() {
@@ -5038,7 +5156,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="booking-hero-scrim" aria-hidden="true"></div>
           <div class="booking-hero-inner booking-container">
             <div class="booking-hero-head" id="booking-hero-head">
-              <h1 class="booking-hero-title">RESERVA TU ESPACIO</h1>
+              <h1 class="booking-hero-title" data-i18n="booking.hero_title">${htmlEscape(t('booking.hero_title'))}</h1>
             </div>
           </div>
         </header>
@@ -5087,20 +5205,22 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    const stepTitles = ['Disponibilidad', 'Cotización', 'Tus Datos', 'Confirmación'];
+    const stepTitles = [t('booking.step_1'), t('booking.step_2'), t('booking.step_3'), t('booking.step_4')];
+    const heroTitleEl = document.querySelector('#booking-hero-head .booking-hero-title');
+    if (heroTitleEl) heroTitleEl.textContent = t('booking.hero_title');
     const mobileStepNum = document.getElementById('stepper-mobile-step-num');
     const mobileStepTitle = document.getElementById('stepper-mobile-step-title');
     const mobileProgress = document.getElementById('stepper-mobile-progress-fill');
-    if (mobileStepNum) mobileStepNum.textContent = `Paso ${displayStep} de 4`;
+    if (mobileStepNum) mobileStepNum.textContent = t('booking.mobile_step_num', { current: displayStep });
     if (mobileStepTitle) mobileStepTitle.textContent = stepTitles[displayStep - 1];
     if (mobileProgress) mobileProgress.style.width = `${(displayStep / 4) * 100}%`;
 
     const backBtn = document.getElementById('btn-booking-header-back');
     if (backBtn) {
       if (step <= 2) backBtn.textContent = window.getBackFromAvailabilityLabel();
-      else if (step === 3) backBtn.textContent = '← Volver a Disponibilidad';
-      else if (step === 4) backBtn.textContent = '← Volver a Cotización';
-      else backBtn.textContent = '← Volver al inicio';
+      else if (step === 3) backBtn.textContent = t('booking.back_to_avail');
+      else if (step === 4) backBtn.textContent = t('booking.back_to_quote');
+      else backBtn.textContent = t('booking.back_to_home');
     }
 
     const changeSpaceBtn = document.getElementById('btn-booking-change-space');
@@ -5120,13 +5240,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const minMetro = baseTier && baseTier.lun_vie && baseTier.lun_vie.tarifa_desde_umbral != null
         ? baseTier.lun_vie.tarifa_desde_umbral
         : 34;
-      return `Desde $${Number(minMetro).toFixed(0)}/h`;
+      return t('booking.s1.from_hour', { price: Number(minMetro).toFixed(0) });
     }
     const rules = db.getPricingRules().filter(r => r.space_id === space.id);
     const weekday = rules.find(r => r.tipo_dia === 'lun_vie');
-    if (!weekday || weekday.requiere_asesor || weekday.tarifa_1h == null) return 'Cotización personalizada';
+    if (!weekday || weekday.requiere_asesor || weekday.tarifa_1h == null) return t('booking.s1.custom_quote');
     const minRate = weekday.tarifa_desde_umbral != null ? weekday.tarifa_desde_umbral : weekday.tarifa_1h;
-    return `Desde $${Number(minRate).toFixed(0)}/h`;
+    return t('booking.s1.from_hour', { price: Number(minRate).toFixed(0) });
   }
 
   // --- PASO 1: SELECCIÓN COMPACTA Y SEPARACIÓN DE MODALIDADES ---
@@ -5139,10 +5259,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const creditBanner = credit ? `
       <div class="credit-booking-banner">
         <div>
-          <strong>🎟️ Usando tu Bolsa de Horas de Sala (${creditAvailable} de ${credit.hours_total} h disponibles)</strong><br>
-          <span>Las horas cubiertas por tu membresía se descuentan a $0.00. Selecciona una sala de reuniones elegible:</span>
+          <strong>${htmlEscape(t('booking.s1.credit_title', { avail: creditAvailable, total: credit.hours_total }))}</strong><br>
+          <span>${htmlEscape(t('booking.s1.credit_sub'))}</span>
         </div>
-        <button type="button" class="btn btn-outline btn-sm" onclick="window.cancelCreditBookingMode()">Reserva regular sin bolsa</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.cancelCreditBookingMode()">${htmlEscape(t('booking.s1.credit_cancel'))}</button>
       </div>
     ` : '';
 
@@ -5154,8 +5274,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const isSelected = !state.booking.selectedPlanId && s.id === state.booking.selectedSpaceId;
       const capText = formatSpaceCapacity(s);
       const equipText = formatEquipmentLine(s);
-      const anchorPrice = credit ? '$0.00 con tu bolsa' : getSpaceAnchorPrice(s);
-      const displayTitle = s.id === 'area-social' ? `${s.nombre} (Eventos por hora)` : s.nombre;
+      const anchorPrice = credit ? t('booking.s1.with_wallet') : getSpaceAnchorPrice(s);
+      const sName = trSpace(s);
+      const displayTitle = s.id === 'area-social' ? `${sName} ${t('booking.s1.hourly_events_suffix')}` : sName;
 
       return `
         <div class="picker-card ${isSelected ? 'is-selected' : ''}" role="radio" aria-checked="${isSelected}" tabindex="0"
@@ -5165,11 +5286,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="selection-radio" aria-hidden="true"></span>
           </div>
           ${capText ? `<div class="picker-card-cap-row">${capText}</div>` : ''}
-          <p class="picker-card-desc-clamp">${htmlEscape(s.descripcion)}</p>
+          <p class="picker-card-desc-clamp">${htmlEscape(trDb(s.descripcion))}</p>
           <div class="picker-card-equip-line">${htmlEscape(equipText)}</div>
           <div class="picker-card-footer">
             <span class="picker-card-anchor-price">${htmlEscape(anchorPrice)}</span>
-            <span class="picker-card-anchor-note">+ IVA 16%</span>
+            <span class="picker-card-anchor-note">${htmlEscape(t('booking.s1.plus_vat'))}</span>
           </div>
         </div>
       `;
@@ -5181,15 +5302,15 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="picker-card ${dayPassSelected ? 'is-selected' : ''}" role="radio" aria-checked="${dayPassSelected}" tabindex="0"
         onclick="window.selectPlanStep1('${htmlEscape(dayPassPlan.id)}')" onkeydown="window.handleCatalogCardKeydown(event)">
         <div class="picker-card-header-row">
-          <h3 class="picker-card-title">${htmlEscape(dayPassPlan.nombre)}</h3>
+          <h3 class="picker-card-title">${htmlEscape(trPlan(dayPassPlan))}</h3>
           <span class="selection-radio" aria-hidden="true"></span>
         </div>
-        <div class="picker-card-cap-row">Área Social · Puestos flexibles por día</div>
-        <p class="picker-card-desc-clamp">Acceso puntual por 1 o más días sueltos en Área Social. No incluye horas de sala.</p>
-        <div class="picker-card-equip-line">Wi-Fi · Café/hidratación · Cabina telefónica</div>
+        <div class="picker-card-cap-row">${htmlEscape(t('booking.s1.daypass_cap'))}</div>
+        <p class="picker-card-desc-clamp">${htmlEscape(t('booking.s1.daypass_desc'))}</p>
+        <div class="picker-card-equip-line">${htmlEscape(t('booking.s1.daypass_equip'))}</div>
         <div class="picker-card-footer">
-          <span class="picker-card-anchor-price">$${Number(dayPassPlan.precio).toFixed(0)}/día</span>
-          <span class="picker-card-anchor-note">+ IVA 16%</span>
+          <span class="picker-card-anchor-price">${htmlEscape(t('booking.s1.per_day', { price: Number(dayPassPlan.precio).toFixed(0) }))}</span>
+          <span class="picker-card-anchor-note">${htmlEscape(t('booking.s1.plus_vat'))}</span>
         </div>
       </div>
     ` : '';
@@ -5204,16 +5325,16 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="picker-card ${isSelected ? 'is-selected' : ''}" role="radio" aria-checked="${isSelected}" tabindex="0"
           onclick="window.selectPlanStep1('${htmlEscape(plan.id)}')" onkeydown="window.handleCatalogCardKeydown(event)">
           <div class="picker-card-header-row">
-            <h3 class="picker-card-title">${htmlEscape(plan.nombre)}</h3>
-            ${isRecommended ? '<span class="plan-inline-badge">Recomendado</span>' : ''}
+            <h3 class="picker-card-title">${htmlEscape(trPlan(plan))}</h3>
+            ${isRecommended ? `<span class="plan-inline-badge">${htmlEscape(t('home.plans.badge_recommended'))}</span>` : ''}
             <span class="selection-radio" aria-hidden="true"></span>
           </div>
-          <div class="picker-card-cap-row">${htmlEscape(plan.frecuencia)}</div>
+          <div class="picker-card-cap-row">${htmlEscape(trAmenity(plan.frecuencia))}</div>
           <p class="picker-card-desc-clamp">${htmlEscape(scope[0])}</p>
-          <div class="picker-card-equip-line">${htmlEscape(plan.horas_sala)}</div>
+          <div class="picker-card-equip-line">${htmlEscape(trAmenity(plan.horas_sala))}</div>
           <div class="picker-card-footer">
-            <span class="picker-card-anchor-price">$${Number(plan.precio).toFixed(0)}/mes</span>
-            <span class="picker-card-anchor-note">+ IVA 16%</span>
+            <span class="picker-card-anchor-price">${htmlEscape(t('booking.s1.per_month', { price: Number(plan.precio).toFixed(0) }))}</span>
+            <span class="picker-card-anchor-note">${htmlEscape(t('booking.s1.plus_vat'))}</span>
           </div>
         </div>
       `;
@@ -5225,10 +5346,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="booking-main-card">
         <div class="brand-bar-left" style="margin-bottom: 1.25rem;">
           <h2 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase;">
-            Paso 1: Selecciona el espacio a reservar
+            ${htmlEscape(t('booking.s1.title'))}
           </h2>
           <p style="font-size: 0.875rem; color: var(--color-neutral-muted);">
-            Elige alquiler puntual (por día o por horas) o una membresía mensual con horas de sala abonadas.
+            ${htmlEscape(t('booking.s1.subtitle'))}
           </p>
         </div>
 
@@ -5236,10 +5357,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div class="booking-modality-section" style="margin-top: 0;">
           <div class="booking-modality-header">
-            <h3 class="booking-modality-title">${credit ? 'Salas de Reuniones Elegibles' : 'Modalidad A: Alquiler Puntual (Day Pass y Salas / Eventos por Hora)'}</h3>
-            <span class="booking-modality-sub">${credit ? 'Canjea tus horas abonadas a $0.00' : 'Tarifas completas y calendario en el Paso 2'}</span>
+            <h3 class="booking-modality-title">${htmlEscape(credit ? t('booking.s1.mod_a_credit') : t('booking.s1.mod_a_regular'))}</h3>
+            <span class="booking-modality-sub">${htmlEscape(credit ? t('booking.s1.mod_a_sub_credit') : t('booking.s1.mod_a_sub_regular'))}</span>
           </div>
-          <div class="plan-picker-grid" role="radiogroup" aria-label="Alquiler puntual">
+          <div class="plan-picker-grid" role="radiogroup" aria-label="${htmlEscape(t('booking.s1.mod_a_regular'))}">
             ${dayPassCardHtml}
             ${spaceCardsHtml}
           </div>
@@ -5248,10 +5369,10 @@ document.addEventListener('DOMContentLoaded', () => {
         ${!credit ? `
           <div class="booking-modality-section">
             <div class="booking-modality-header">
-              <h3 class="booking-modality-title">Modalidad B: Membresías Mensuales (Lunes a Sábado)</h3>
-              <span class="booking-modality-sub">Incluyen bolsa mensual de horas de sala abonadas a tu cuenta</span>
+              <h3 class="booking-modality-title">${htmlEscape(t('booking.s1.mod_b_title'))}</h3>
+              <span class="booking-modality-sub">${htmlEscape(t('booking.s1.mod_b_sub'))}</span>
             </div>
-            <div class="plan-picker-grid" role="radiogroup" aria-label="Membresías mensuales">
+            <div class="plan-picker-grid" role="radiogroup" aria-label="${htmlEscape(t('booking.s1.mod_b_title'))}">
               ${monthlyCardsHtml}
             </div>
           </div>
@@ -5259,7 +5380,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div style="margin-top: 2rem; display: flex; justify-content: flex-end;">
           <button class="btn btn-primary btn-lg" onclick="window.advanceStep()" ${hasSelection ? '' : 'disabled'}>
-            ${hasSelection ? `Continuar a disponibilidad ${getIcon('arrow-right', 18)}` : 'Selecciona un espacio o plan para continuar'}
+            ${hasSelection ? `${htmlEscape(t('booking.s1.continue'))} ${getIcon('arrow-right', 18)}` : htmlEscape(t('booking.s1.pick_prompt'))}
           </button>
         </div>
       </div>
@@ -5356,11 +5477,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (reco.tier === 'flex') {
       return `
         <div class="plan-comparison-alert daypass-reco-alert" role="status" data-reco-tier="flex">
-          <strong>¡Te conviene más el Plan Freelancer Flex en ${htmlEscape(reco.monthLabel)}!</strong>
-          <p>Llevas ${reco.days} días en ${htmlEscape(reco.monthLabel)} ($${reco.dayPassMonthTotal.toFixed(2)} USD con IVA). Con Freelancer Flex pagas solo $${reco.flexTotalWithIva.toFixed(2)} USD/mes con IVA (ahorras $${reco.savingsVsFlex.toFixed(2)} USD) e incluye 12 días de acceso al mes, 1 hora de sala (Beijing o Londres) y acceso biométrico.</p>
+          <strong>${htmlEscape(t('booking.dp.reco_flex_title', { month: reco.monthLabel }))}</strong>
+          <p>${htmlEscape(t('booking.dp.reco_flex_body', {
+            days: reco.days,
+            month: reco.monthLabel,
+            dpTotal: reco.dayPassMonthTotal.toFixed(2),
+            flexTotal: reco.flexTotalWithIva.toFixed(2),
+            savings: reco.savingsVsFlex.toFixed(2)
+          }))}</p>
           <div class="plan-comparison-actions">
-            <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-flex', '${reco.monthKey}')">Cambiar a Freelancer Flex ($${reco.flexPrice} + IVA)</button>
-            <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison('flex')">Continuar con Day Pass</button>
+            <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-flex', '${reco.monthKey}')">${htmlEscape(t('booking.dp.reco_flex_cta', { price: reco.flexPrice }))}</button>
+            <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison('flex')">${htmlEscape(t('booking.dp.reco_keep_dp'))}</button>
           </div>
         </div>
       `;
@@ -5369,27 +5496,40 @@ document.addEventListener('DOMContentLoaded', () => {
     if (reco.tier === 'pro_upgrade') {
       return `
         <div class="plan-comparison-alert daypass-reco-alert" role="status" data-reco-tier="pro_upgrade">
-          <strong>Por ${reco.days} días en ${htmlEscape(reco.monthLabel)}, te conviene pasar a Freelancer Pro</strong>
-          <p>Llevas ${reco.days} días en ${htmlEscape(reco.monthLabel)} ($${reco.dayPassMonthTotal.toFixed(2)} USD con IVA). Por solo $${reco.diffToPro.toFixed(2)} USD adicionales, Freelancer Pro ($${reco.proTotalWithIva.toFixed(2)} USD/mes con IVA) te da acceso continuo de Lunes a Sábado, 4 horas de sala (Beijing o Londres), 20 impresiones y acceso biométrico. Si ajustas a 12 días, Freelancer Flex te sale en $${reco.flexTotalWithIva.toFixed(2)} USD.</p>
+          <strong>${htmlEscape(t('booking.dp.reco_pro_up_title', { days: reco.days, month: reco.monthLabel }))}</strong>
+          <p>${htmlEscape(t('booking.dp.reco_pro_up_body', {
+            days: reco.days,
+            month: reco.monthLabel,
+            dpTotal: reco.dayPassMonthTotal.toFixed(2),
+            diff: reco.diffToPro.toFixed(2),
+            proTotal: reco.proTotalWithIva.toFixed(2),
+            flexTotal: reco.flexTotalWithIva.toFixed(2)
+          }))}</p>
           <div class="plan-comparison-actions">
-            <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-pro', '${reco.monthKey}')">Cambiar a Freelancer Pro ($${reco.proPrice} + IVA)</button>
-            <button type="button" class="btn btn-outline" onclick="window.changeDayPassToPlan('freelancer-flex', '${reco.monthKey}')">Cambiar a Freelancer Flex (12 días)</button>
-            <button type="button" class="daypass-reco-dismiss-link" onclick="window.dismissDayPassComparison('pro_upgrade')">Continuar con Day Pass</button>
+            <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-pro', '${reco.monthKey}')">${htmlEscape(t('booking.dp.reco_pro_cta', { price: reco.proPrice }))}</button>
+            <button type="button" class="btn btn-outline" onclick="window.changeDayPassToPlan('freelancer-flex', '${reco.monthKey}')">${htmlEscape(t('booking.dp.reco_flex_12_cta'))}</button>
+            <button type="button" class="daypass-reco-dismiss-link" onclick="window.dismissDayPassComparison('pro_upgrade')">${htmlEscape(t('booking.dp.reco_keep_dp'))}</button>
           </div>
         </div>
       `;
     }
 
     const savingsPhrase = reco.savingsVsPro > 0
-      ? `(ahorras $${reco.savingsVsPro.toFixed(2)} USD)`
-      : `(por el mismo monto que tus ${reco.days} días)`;
+      ? t('booking.dp.reco_pro_sav_phrase_pos', { savings: reco.savingsVsPro.toFixed(2) })
+      : t('booking.dp.reco_pro_sav_phrase_eq', { days: reco.days });
     return `
       <div class="plan-comparison-alert daypass-reco-alert" role="status" data-reco-tier="pro_savings">
-        <strong>¡Ahorras cambiando a Freelancer Pro en ${htmlEscape(reco.monthLabel)}!</strong>
-        <p>Llevas ${reco.days} días en ${htmlEscape(reco.monthLabel)} ($${reco.dayPassMonthTotal.toFixed(2)} USD con IVA). Con Freelancer Pro pagas $${reco.proTotalWithIva.toFixed(2)} USD/mes con IVA ${savingsPhrase} con acceso continuo de Lunes a Sábado, 4 horas de sala (Beijing o Londres), 20 impresiones y acceso biométrico.</p>
+        <strong>${htmlEscape(t('booking.dp.reco_pro_sav_title', { month: reco.monthLabel }))}</strong>
+        <p>${htmlEscape(t('booking.dp.reco_pro_sav_body', {
+          days: reco.days,
+          month: reco.monthLabel,
+          dpTotal: reco.dayPassMonthTotal.toFixed(2),
+          proTotal: reco.proTotalWithIva.toFixed(2),
+          phrase: savingsPhrase
+        }))}</p>
         <div class="plan-comparison-actions">
-          <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-pro', '${reco.monthKey}')">Cambiar a Freelancer Pro ($${reco.proPrice} + IVA)</button>
-          <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison('pro_savings')">Continuar con Day Pass</button>
+          <button type="button" class="btn btn-primary" onclick="window.changeDayPassToPlan('freelancer-pro', '${reco.monthKey}')">${htmlEscape(t('booking.dp.reco_pro_cta', { price: reco.proPrice }))}</button>
+          <button type="button" class="btn btn-outline" onclick="window.dismissDayPassComparison('pro_savings')">${htmlEscape(t('booking.dp.reco_keep_dp'))}</button>
         </div>
       </div>
     `;
@@ -5442,6 +5582,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
     state.booking.durationMonths = monthDistance(startMonth, endMonth) + 1;
     const firstDateInStartMonth = currentDates.find(d => d.slice(0, 7) === startMonth);
     const validStartDays = getMonthlyStartDayOptions(startMonth);
@@ -5559,7 +5700,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const credit = state.booking.activeCredit;
     const creditAvailable = credit ? Math.max((credit.hours_total || 0) - (credit.hours_used || 0), 0) : 0;
 
-    const bannerTitle = space.id === 'area-social' ? `${space.nombre} · Eventos Privados` : space.nombre;
+    const spaceDisplayName = trSpace(space);
+    const bannerTitle = space.id === 'area-social' ? t('booking.room.social_events', { name: spaceDisplayName }) : spaceDisplayName;
 
     const bannerHtml = `
       <div class="room-summary-banner booking-space-strip">
@@ -5571,12 +5713,12 @@ document.addEventListener('DOMContentLoaded', () => {
               <span class="room-summary-rate-pill">${htmlEscape(getRoomRatePillText(space.id))}</span>
             </div>
             <p class="booking-space-strip-meta">
-              Hasta ${htmlEscape(maxCapacity)} personas · ${htmlEscape(getBusinessHoursSummary())}
+              ${htmlEscape(t('booking.room.up_to_ppl', { max: maxCapacity }))} · ${htmlEscape(getBusinessHoursSummary())}
             </p>
           </div>
         </div>
         <button type="button" class="booking-change-space-link" onclick="window.openRoomSwitcherModal()">
-          Cambiar espacio
+          ${htmlEscape(t('booking.change_space'))}
         </button>
       </div>
     `;
@@ -5586,12 +5728,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const selectionPanelHtml = renderSelectionSidebar(space, selectedDate);
     const activeDayHoursCount = currentDateHours.length;
     const hasAnySelectedHours = Object.values(state.booking.daysMap || {}).some(hours => hours && hours.length);
+    const slotsCountLabel = activeDayHoursCount
+      ? (activeDayHoursCount === 1 ? t('booking.room.1_hour_selected') : t('booking.room.n_hours_selected', { count: activeDayHoursCount }))
+      : t('booking.room.1h_blocks');
 
     container.innerHTML = `
       <div class="booking-step-shell">
         ${credit ? `
           <div class="credit-booking-banner">
-            <strong>Canjeando Bolsa de Horas: ${creditAvailable} de ${credit.hours_total} h disponibles ($0.00 por hora cubierta; excedentes a tarifa regular).</strong>
+            <strong>${htmlEscape(t('booking.room.credit_banner', { avail: creditAvailable, total: credit.hours_total }))}</strong>
           </div>
         ` : ''}
 
@@ -5605,13 +5750,13 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="booking-surface-card booking-slots-card">
               <div class="booking-slots-card-head">
                 <div>
-                  <h2 class="booking-card-heading">Elige tus bloques horarios</h2>
+                  <h2 class="booking-card-heading">${htmlEscape(t('booking.room.pick_slots_title'))}</h2>
                   <p class="booking-card-sub">
-                    ${htmlEscape(formatDateLong(selectedDate))} · ${activeDayHoursCount ? `${activeDayHoursCount} ${activeDayHoursCount === 1 ? 'hora seleccionada' : 'horas seleccionadas'}` : 'Bloques de 1 hora'}
+                    ${htmlEscape(formatDateLong(selectedDate))} · ${htmlEscape(slotsCountLabel)}
                   </p>
                 </div>
                 <button type="button" class="booking-text-action" onclick="window.clearSelectedHours()" ${hasAnySelectedHours ? '' : 'disabled'}>
-                  Deseleccionar todo
+                  ${htmlEscape(t('booking.room.clear_all'))}
                 </button>
               </div>
               ${hoursGridHtml}
@@ -5664,7 +5809,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (errorContainer) {
         const message = document.createElement('p');
         message.className = 'auth-error';
-        message.textContent = `No se pudo consultar la disponibilidad: ${translateAuthError(error)}`;
+        message.textContent = t('booking.room.avail_error', { err: translateAuthError(error) });
         errorContainer.appendChild(message);
       }
     });
@@ -5688,7 +5833,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatSocialEventDateEs(dateKey) {
     if (!dateKey) return '';
     const dt = new Date(`${dateKey}T12:00:00`);
-    const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const days = i18n ? i18n.getWeekdayLabels({ mondayFirst: false, long: true }) : ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
     const [y, m, d] = dateKey.split('-');
     return `${days[dt.getDay()]} ${d}/${m}/${y}`;
   }
@@ -5818,10 +5963,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatMergedRangesEs(ranges) {
     const merged = mergeDisplayOccupiedRanges(ranges);
     if (!merged.length) return '';
-    const parts = merged.map(r => `del ${formatIsoSlash(r.start)} al ${formatIsoSlash(r.rawEnd || r.end)}`);
+    const andConj = t('booking.er.and_conj');
+    const parts = merged.map(r => t('booking.m.range_from_to', { start: formatIsoSlash(r.start), end: formatIsoSlash(r.rawEnd || r.end) }));
     if (parts.length === 1) return parts[0];
-    if (parts.length === 2) return `${parts[0]} y ${parts[1]}`;
-    return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+    if (parts.length === 2) return `${parts[0]}${andConj}${parts[1]}`;
+    return `${parts.slice(0, -1).join(', ')}${andConj}${parts[parts.length - 1]}`;
   }
 
   function ensureOfficeRangeDesksLoaded(unitId, ranges) {
@@ -5845,7 +5991,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function computeUnitAvailabilityEntry(unit, allUnitRanges, startDate, endDate, planId) {
-    if (!unit) return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps: [], deskAvail: null, hasRealDesk: false };
+    const lblFree = t('booking.m.status_available');
+    const lblBusy = t('booking.m.status_occupied');
+    const lblPartial = t('booking.m.status_partial');
+    if (!unit) return { status: 'free', label: lblFree, isBusy: false, fullOfficeAvailable: true, overlaps: [], deskAvail: null, hasRealDesk: false };
     const isFixedDesk = planId === 'escritorio-fijo-oficina-privada';
     const totalD = Math.max(Number(unit.total_desks || 1), 1);
     const overlaps = getOverlappingUnitRanges((allUnitRanges && allUnitRanges[unit.id]) || [], startDate, endDate);
@@ -5860,7 +6009,7 @@ document.addEventListener('DOMContentLoaded', () => {
           available_desks: totalD,
           full_office_available: true
         };
-        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail: freeDesk, hasRealDesk: true };
+        return { status: 'free', label: lblFree, isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail: freeDesk, hasRealDesk: true };
       }
 
       // Calcular escritorios disponibles reales sobre los rangos solapados (sin falsos positivos de borde)
@@ -5887,12 +6036,12 @@ document.addEventListener('DOMContentLoaded', () => {
           full_office_available: occD === 0
         };
         if (minAvail <= 0) {
-          return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+          return { status: 'busy', label: lblBusy, isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
         }
         if (occD > 0) {
-          return { status: 'partial', label: 'Parcial', isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+          return { status: 'partial', label: lblPartial, isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
         }
-        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
+        return { status: 'free', label: lblFree, isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
       }
 
       const hasDirectDesk = db.hasLoadedDeskAvailability('office', unit.id, startDate, endDate);
@@ -5901,12 +6050,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const availD = Number(deskAvail.available_desks || 0);
         const occD = Number(deskAvail.occupied_desks || 0);
         if (availD <= 0) {
-          return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+          return { status: 'busy', label: lblBusy, isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
         }
         if (occD > 0) {
-          return { status: 'partial', label: 'Parcial', isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+          return { status: 'partial', label: lblPartial, isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
         }
-        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
+        return { status: 'free', label: lblFree, isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
       }
 
       // Modo local sin Supabase: sumar escritorios desde reservas locales
@@ -5921,9 +6070,9 @@ document.addEventListener('DOMContentLoaded', () => {
           available_desks: availD,
           full_office_available: localOcc === 0
         };
-        if (availD <= 0) return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
-        if (localOcc > 0) return { status: 'partial', label: 'Parcial', isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
-        return { status: 'free', label: 'Disponible', isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
+        if (availD <= 0) return { status: 'busy', label: lblBusy, isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        if (localOcc > 0) return { status: 'partial', label: lblPartial, isBusy: false, fullOfficeAvailable: false, overlaps, deskAvail, hasRealDesk: true };
+        return { status: 'free', label: lblFree, isBusy: false, fullOfficeAvailable: true, overlaps, deskAvail, hasRealDesk: true };
       }
 
       // Mientras llega el RPC por rango: conservador (0 libres) para jamás sombrear fechas ocupadas
@@ -5935,7 +6084,7 @@ document.addEventListener('DOMContentLoaded', () => {
         available_desks: 0,
         full_office_available: false
       };
-      return { status: 'busy', label: 'Ocupada', isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail: conservativeDesk, hasRealDesk: false };
+      return { status: 'busy', label: lblBusy, isBusy: true, fullOfficeAvailable: false, overlaps, deskAvail: conservativeDesk, hasRealDesk: false };
     }
 
     // Oficina completa o Plan Equipo 4p: única fuente de verdad (rangos reales 12m + RPC real si ya respondió, jamás fallback optimista)
@@ -5944,7 +6093,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const isBusy = overlaps.length > 0 || (hasRealDesk && deskAvail && !deskAvail.full_office_available);
     return {
       status: isBusy ? 'busy' : 'free',
-      label: isBusy ? 'Ocupada' : 'Disponible',
+      label: isBusy ? lblBusy : lblFree,
       isBusy,
       fullOfficeAvailable: !isBusy,
       overlaps,
@@ -6281,13 +6430,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const blockedOverlaps = monthOverlaps.filter(r => findFirstBlockingDateInRange(r.start, r.end, ctx) !== null);
     const mergedTooltipText = formatMergedRangesEs(blockedOverlaps);
-    const tooltip = mergedTooltipText ? `Ocupada ${mergedTooltipText}` : '';
+    const tooltip = mergedTooltipText ? t('booking.m.occ_tooltip', { ranges: mergedTooltipText }) : '';
 
     if (freeDatesInMonth.length === 0) {
       return {
         status: 'occupied',
         monthKey,
-        label: 'Ocupada',
+        label: t('booking.m.status_occupied'),
         tooltip,
         monthOverlaps
       };
@@ -6330,20 +6479,24 @@ document.addEventListener('DOMContentLoaded', () => {
         1,
         Math.round((Date.parse(`${lastFreeDate}T00:00:00Z`) - Date.parse(`${firstFreeDate}T00:00:00Z`)) / 86400000) + 1
       );
-      const shortName = MONTHLY_CAL_SHORT_ES[month - 1] || '';
+      const shortName = i18n ? i18n.getMonthName(month - 1, true) : (MONTHLY_CAL_SHORT_ES[month - 1] || '');
       const fDay = Number(firstFreeDate.slice(8, 10));
       const lDay = Number(lastFreeDate.slice(8, 10));
+      const endShortName = i18n ? i18n.getMonthName(Number(lastFreeDate.slice(5, 7)) - 1, true) : (MONTHLY_CAL_SHORT_ES[Number(lastFreeDate.slice(5, 7)) - 1] || '');
       const gapLabel = lastFreeDate.slice(0, 7) === monthKey
-        ? (fDay === lDay ? `Libre ${fDay} ${shortName}` : `Libre ${fDay}–${lDay} ${shortName}`)
-        : `Libre ${fDay} ${shortName}–${lDay} ${MONTHLY_CAL_SHORT_ES[Number(lastFreeDate.slice(5, 7)) - 1] || ''}`;
+        ? (fDay === lDay
+          ? t('booking.m.free_single_day', { day: fDay, month: shortName })
+          : t('booking.m.free_range_same', { d1: fDay, d2: lDay, month: shortName }))
+        : t('booking.m.free_range_cross', { d1: fDay, m1: shortName, d2: lDay, m2: endShortName });
+      const daysWord = freeDaysCount === 1 ? t('booking.m.day_one') : t('booking.m.day_many', { count: freeDaysCount });
       const gapTooltip = nextBlockStart
-        ? `Disponible del ${formatIsoSlash(firstFreeDate)} al ${formatIsoSlash(lastFreeDate)} (${freeDaysCount} ${freeDaysCount === 1 ? 'día' : 'días'}) · Reservada desde el ${formatIsoSlash(nextBlockStart)}`
-        : `Disponible del ${formatIsoSlash(firstFreeDate)} al ${formatIsoSlash(lastFreeDate)} (${freeDaysCount} ${freeDaysCount === 1 ? 'día' : 'días'}) · Solo consulta`;
+        ? t('booking.m.gap_tip_booked', { start: formatIsoSlash(firstFreeDate), end: formatIsoSlash(lastFreeDate), days: daysWord, next: formatIsoSlash(nextBlockStart) })
+        : t('booking.m.gap_tip_inquiry', { start: formatIsoSlash(firstFreeDate), end: formatIsoSlash(lastFreeDate), days: daysWord });
       return {
         status: 'insufficient_gap',
         monthKey,
         label: gapLabel,
-        sublabel: 'Solo consulta',
+        sublabel: t('booking.m.inquiry_only'),
         tooltip: gapTooltip,
         firstFreeDate,
         lastFreeDate,
@@ -6356,14 +6509,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (blockedDaysCount === 0 && (firstBookableDate === mStart || !firstDayBlocked)) {
       const hasPartialDesks = Boolean((ctx.isOfficeFixedDesk || ctx.isSharedZonePlan) && minFreeDesksInMonth < ctx.totalDesks && minFreeDesksInMonth >= ctx.requestedDesks);
       const deskHint = hasPartialDesks
-        ? (minFreeDesksInMonth === 1 ? `1 de ${ctx.totalDesks} libre` : `${minFreeDesksInMonth} de ${ctx.totalDesks} libres`)
+        ? (minFreeDesksInMonth === 1
+          ? t('booking.m.desk_hint_one', { total: ctx.totalDesks })
+          : t('booking.m.desk_hint_many', { free: minFreeDesksInMonth, total: ctx.totalDesks }))
         : '';
       return {
         status: 'available',
         monthKey,
-        label: deskHint || 'Disponible',
+        label: deskHint || t('booking.m.status_available'),
         deskHint,
-        tooltip: hasPartialDesks ? `Quedan ${deskHint} en este mes` : '',
+        tooltip: hasPartialDesks ? t('booking.m.desk_hint_tip', { hint: deskHint }) : '',
         firstFreeDay: firstBookableDate,
         firstBookableDate,
         monthOverlaps: []
@@ -6373,7 +6528,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return {
       status: 'partial',
       monthKey,
-      label: firstDayBlocked ? `Libre desde ${formatIsoShort(firstBookableDate)}` : 'Ocupada parcial',
+      label: firstDayBlocked ? t('booking.m.free_from', { date: formatIsoShort(firstBookableDate) }) : t('booking.m.status_partial_occ'),
       tooltip,
       firstFreeDay: firstBookableDate,
       firstBookableDate,
@@ -6451,6 +6606,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
     state.booking.monthlyCalendarYear = Number(targetMonth.slice(0, 4));
     state.booking.monthlyCalendarYearManual = true;
     state.booking.durationMonths = desiredDur;
@@ -6469,13 +6625,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!photos.length) return;
     const cap = formatOfficeCapacityRange(unit);
     const desc = getOfficeDynamicDescription(unit);
+    const unitName = trSpace(unit);
     const items = photos.map((src, i) => ({
       src,
-      title: photos.length > 1 ? `${unit.nombre} · Foto ${i + 1}` : unit.nombre,
-      spaceName: unit.nombre,
+      title: photos.length > 1 ? `${unitName} · ${t('gallery.photo_num', { num: i + 1 })}` : unitName,
+      spaceName: unitName,
       description: desc,
       capacity: cap,
-      categoryLabel: 'Oficinas Privadas',
+      categoryLabel: trCat('Oficinas Privadas'),
       navType: null,
       navId: null
     }));
@@ -6506,14 +6663,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const lines = allEvents.slice(0, 6).map(ev => {
       const isSelectedDay = selectedDates.includes(ev.dateKey);
       return `<li class="${isSelectedDay ? 'is-selected-event-day' : ''}">
-        <strong>${htmlEscape(formatSocialEventDateEs(ev.dateKey))}</strong>: evento privado de <strong>${htmlEscape(ev.start)} a ${htmlEscape(ev.end)}</strong>${isSelectedDay ? ' <em>(día seleccionado)</em>' : ''}.
+        ${t('booking.social_ev.line_html', {
+          date: htmlEscape(formatSocialEventDateEs(ev.dateKey)),
+          start: htmlEscape(ev.start),
+          end: htmlEscape(ev.end),
+          selected: isSelectedDay ? t('booking.social_ev.selected_tag') : ''
+        })}
       </li>`;
     }).join('');
     return `
       <div class="social-event-alert-banner" role="status">
-        <div class="social-event-alert-title">⚠️ Aviso de evento en Área Social</div>
+        <div class="social-event-alert-title">${htmlEscape(t('booking.social_ev.alert_title'))}</div>
         <ul class="social-event-alert-list">${lines}</ul>
-        <p class="social-event-alert-note">Puedes continuar tu reserva teniendo en cuenta ese horario.</p>
+        <p class="social-event-alert-note">${htmlEscape(t('booking.social_ev.note'))}</p>
       </div>
     `;
   }
@@ -6542,7 +6704,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const dateChips = state.booking.dayPassDates.slice().sort().map(d => `
       <span class="daypass-day-chip">
         ${htmlEscape(d)}
-        <button type="button" onclick="window.toggleDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
+        <button type="button" onclick="window.toggleDayPassDate('${d}')" aria-label="${htmlEscape(t('booking.dp.remove_date_aria', { date: d }))}">×</button>
       </span>
     `).join('');
     const dayPassReco = evaluateDayPassRecommendation(state.booking.dayPassDates, quote.ivaAlicuota);
@@ -6554,9 +6716,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const showRecoPill = Boolean(flexComparisonHtml && dayPassReco);
     const sidebarRecoPillHtml = showRecoPill ? `
       <div class="sidebar-flex-saving-pill">
-        <span>💡 ${dayPassReco.tier === 'flex'
-          ? `Ahorras cambiando ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Flex`
-          : `Te conviene cambiar ${htmlEscape(dayPassReco.monthLabel)} a Freelancer Pro`}</span>
+        <span>💡 ${htmlEscape(dayPassReco.tier === 'flex'
+          ? t('booking.dp.pill_save_flex', { month: dayPassReco.monthLabel })
+          : t('booking.dp.pill_upgrade_pro', { month: dayPassReco.monthLabel }))}</span>
       </div>
     ` : '';
 
@@ -6576,7 +6738,7 @@ document.addEventListener('DOMContentLoaded', () => {
       : `
         <div>
           <button type="button" class="btn btn-secondary" onclick="window.toggleDayPassExtraRoom(true)">
-            + Añadir alquiler de sala aparte (+$)
+            ${htmlEscape(t('booking.dp.add_extra_room_btn'))}
           </button>
         </div>
       `;
@@ -6585,26 +6747,27 @@ document.addEventListener('DOMContentLoaded', () => {
       ? quote.extraRoomQuote.daysBreakdown
       : [];
     const hasExtraRoomHours = extra.enabled && extraHoursCount > 0;
+    const extraSpaceName = extraSpace ? trSpace(extraSpace) : t('booking.side.extra_room');
 
     const sidebarHtml = `
       <div class="selection-sidebar-header">
-        <h3 class="selection-sidebar-title">Tu Selección</h3>
+        <h3 class="selection-sidebar-title">${htmlEscape(t('booking.side.title'))}</h3>
       </div>
       <div class="selection-detail-item">
-        <span class="selection-detail-label">Modalidad:</span>
-        <span class="selection-detail-val">Day Pass · Área Social<small class="selection-capacity-summary">${hasExtraRoomHours ? 'Puestos flexibles + sala adicional' : 'Puestos flexibles (sin sala incluida)'}</small></span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.modality'))}</span>
+        <span class="selection-detail-val">${htmlEscape(t('booking.side.daypass_social'))}<small class="selection-capacity-summary">${htmlEscape(hasExtraRoomHours ? t('booking.side.daypass_with_room') : t('booking.side.daypass_no_room'))}</small></span>
       </div>
       <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
-        <span class="selection-detail-label">Días seleccionados (${quote.daysCount}):</span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.selected_days', { count: quote.daysCount }))}</span>
         <div style="font-size: 0.78rem; color: var(--color-neutral-dark); margin-top: 2px;">
-          ${state.booking.dayPassDates.slice().sort().join(', ') || 'Ninguno aún'}
+          ${htmlEscape(state.booking.dayPassDates.slice().sort().join(', ') || t('booking.side.none_yet'))}
         </div>
       </div>
       ${hasExtraRoomHours && extraSpace ? `
         <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
-          <span class="selection-detail-label">Sala adicional:</span>
+          <span class="selection-detail-label">${htmlEscape(t('booking.side.extra_room'))}</span>
           <span class="selection-detail-val" style="text-align:left;">
-            ${htmlEscape(extraSpace.nombre)} (${extraHoursCount} ${extraHoursCount === 1 ? 'hora' : 'horas'})
+            ${htmlEscape(extraSpaceName)} (${extraHoursCount} ${htmlEscape(extraHoursCount === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural'))})
             <small class="selection-capacity-summary">${extraBreakdownDays.map(d => `${formatIsoShort(d.date)} · ${d.hours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')}`).join(' · ')}</small>
           </span>
         </div>
@@ -6612,7 +6775,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div id="daypass-sidebar-reco-slot">${sidebarRecoPillHtml}</div>
       ${selectedDayEvents.length ? `
         <div class="sidebar-social-event-alert">
-          <strong>⚠️ Evento en Área Social:</strong>
+          <strong>${htmlEscape(t('booking.social_ev.sidebar_title'))}</strong>
           ${selectedDayEvents.map(ev => `<div>${htmlEscape(formatSocialEventDateEs(ev.dateKey))} (${htmlEscape(ev.start)}–${htmlEscape(ev.end)})</div>`).join('')}
         </div>
       ` : ''}
@@ -6625,28 +6788,28 @@ document.addEventListener('DOMContentLoaded', () => {
           extraBreakdownDays.length
             ? extraBreakdownDays.map(d => `
                 <div class="selection-price-line">
-                  <span>${htmlEscape(extraSpace.nombre)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? ' · T. plana' : (d.offerApplied ? ' · Desc.' : '')}):</span>
+                  <span>${htmlEscape(extraSpaceName)} (${formatIsoShort(d.date)} · ${d.hoursCount}h${d.flatRateApplied ? htmlEscape(t('booking.side.flat_short')) : (d.offerApplied ? htmlEscape(t('booking.side.disc_short')) : '')}):</span>
                   <span>$${Number(d.daySubtotal || 0).toFixed(2)}</span>
                 </div>
               `).join('')
             : `
                 <div class="selection-price-line">
-                  <span>${htmlEscape(extraSpace ? extraSpace.nombre : 'Sala adicional')} (${extraHoursCount}h):</span>
+                  <span>${htmlEscape(extraSpaceName)} (${extraHoursCount}h):</span>
                   <span>$${quote.extraRoomSubtotal.toFixed(2)}</span>
                 </div>
               `
         ) : ''}
         <div class="selection-price-line">
-          <span>IVA (${quote.ivaAlicuota}%):</span>
+          <span>${htmlEscape(t('booking.side.vat_line', { pct: quote.ivaAlicuota }))}</span>
           <span>+$${quote.ivaMonto.toFixed(2)}</span>
         </div>
         <div class="selection-price-line total-line">
-          <span>Total USD:</span>
+          <span>${htmlEscape(t('booking.side.total_usd'))}</span>
           <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
         </div>
       </div>
       <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="window.advanceStep()" ${quote.daysCount ? '' : 'disabled'}>
-        ${quote.daysCount ? 'Continuar a cotización →' : 'Selecciona al menos 1 día'}
+        ${htmlEscape(quote.daysCount ? t('booking.side.continue_quote') : t('booking.side.pick_1_day'))}
       </button>
     `;
 
@@ -6657,7 +6820,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div id="daypass-social-events-slot">${socialEventsBannerHtml}</div>
 
             <div class="daypass-strict-notice">
-              <strong>Day Pass · Área Social:</strong> Cubre puestos flexibles por día (aforo diario hasta ${db.getSocialDailyIndividualLimit()} reservas individuales; no incluye salas de reuniones). Domingos cerrado.
+              ${t('booking.dp.strict_notice_html', { limit: db.getSocialDailyIndividualLimit() })}
             </div>
 
             <div id="daypass-recommendation-slot">${flexComparisonHtml}</div>
@@ -6666,10 +6829,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             <div class="booking-surface-card booking-daypass-chips-card">
               <div class="daypass-chips-heading">
-                <strong id="daypass-chips-count">Días agregados a tu Day Pass (${state.booking.dayPassDates.length})</strong>
-                <button type="button" id="daypass-clear-btn" class="booking-text-action" onclick="window.clearDayPassDates()" ${state.booking.dayPassDates.length ? '' : 'disabled'}>Deseleccionar todo</button>
+                <strong id="daypass-chips-count">${htmlEscape(t('booking.dp.chips_title', { count: state.booking.dayPassDates.length }))}</strong>
+                <button type="button" id="daypass-clear-btn" class="booking-text-action" onclick="window.clearDayPassDates()" ${state.booking.dayPassDates.length ? '' : 'disabled'}>${htmlEscape(t('booking.room.clear_all'))}</button>
               </div>
-              <div class="daypass-days-chips" id="daypass-days-chips">${dateChips || '<span class="booking-muted-empty">Ningún día seleccionado aún.</span>'}</div>
+              <div class="daypass-days-chips" id="daypass-days-chips">${dateChips || `<span class="booking-muted-empty">${htmlEscape(t('booking.dp.no_days_empty'))}</span>`}</div>
             </div>
 
             ${extraRoomSection}
@@ -6698,7 +6861,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileVal) mobileVal.textContent = `$${quote.total.toFixed(2)}`;
     if (mobileBtn) {
       mobileBtn.disabled = !quote.daysCount;
-      mobileBtn.textContent = quote.daysCount ? 'Continuar a cotización →' : 'Selecciona 1 día';
+      mobileBtn.textContent = quote.daysCount ? t('booking.side.continue_quote') : t('booking.side.pick_1_day_short');
       mobileBtn.onclick = () => window.advanceStep();
     }
 
@@ -6730,7 +6893,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const firstDay = new Date(year, month - 1, 1);
     const daysInMonth = new Date(year, month, 0).getDate();
     const mondayOffset = (firstDay.getDay() + 6) % 7;
-    const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const weekDays = i18n ? i18n.getWeekdayLabels({ mondayFirst: true }) : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const currentMonthLabel = formatMonthLabel(monthKey);
     const isMonthCovered = monthKey >= coveredStartMonth && monthKey <= coveredEndMonth;
     const selectedExtraDates = state.booking.flexExtraDayPassDates || [];
@@ -6752,22 +6915,22 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isMonthCovered && isOpen) {
         calendarCells += `
           <button type="button" class="daypass-calendar-day is-covered-by-plan" disabled
-            aria-label="${dateKey}, cubierto por tu plan Freelancer Flex">
+            aria-label="${htmlEscape(t('booking.flex.covered_aria', { date: dateKey }))}">
             <span>${day}</span>
-            <small>Cubierto por tu plan</small>
+            <small>${htmlEscape(t('booking.flex.covered_small'))}</small>
           </button>
         `;
       } else {
         const subContent = isPastOrFuture
           ? ''
           : (isOpen
-            ? (isSelected ? '<small>Incluido</small>' : '<small>Agregar</small>')
-            : '<small>Cerrado</small>');
+            ? (isSelected ? `<small>${htmlEscape(t('booking.dp.included'))}</small>` : `<small>${htmlEscape(t('booking.dp.add'))}</small>`)
+            : `<small>${htmlEscape(t('hours.closed'))}</small>`);
         calendarCells += `
           <button type="button"
             class="daypass-calendar-day ${isPast ? 'is-past-day' : ''} ${isSelected ? 'is-selected' : ''} ${!isOpen ? 'is-closed' : ''}"
             ${isOpen ? `onclick="window.toggleFlexExtraDayPassDate('${dateKey}')"` : 'disabled'}
-            aria-label="${dateKey}${isSelected ? ', día adicional incluido' : ''}${!isOpen ? ', cerrado' : ''}">
+            aria-label="${dateKey}${isSelected ? htmlEscape(t('booking.flex.extra_inc_aria')) : ''}${!isOpen ? htmlEscape(t('booking.room.cal_closed_aria')) : ''}">
             <span>${day}</span>
             ${subContent}
           </button>
@@ -6781,14 +6944,14 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <div class="date-strip-container daypass-calendar calendar-card">
         <div class="date-strip-header">
-          <div class="date-strip-title">📅 Días adicionales Day Pass · ${currentMonthLabel}${isMonthCovered ? ' (Cubierto por tu plan)' : ''}</div>
+          <div class="date-strip-title">${htmlEscape(t('booking.flex.cal_title', { month: currentMonthLabel, covered: isMonthCovered ? t('booking.flex.cal_covered_suffix') : '' }))}</div>
           <div class="calendar-nav-controls">
-            <button type="button" class="date-strip-nav-btn" onclick="window.shiftFlexExtraMonth(-1)" title="Mes anterior" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
-            <button type="button" class="date-strip-nav-btn" onclick="window.shiftFlexExtraMonth(1)" title="Mes siguiente" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
+            <button type="button" class="date-strip-nav-btn" onclick="window.shiftFlexExtraMonth(-1)" title="${htmlEscape(t('booking.room.cal_prev'))}" ${monthKey <= minMonth ? 'disabled' : ''}>‹</button>
+            <button type="button" class="date-strip-nav-btn" onclick="window.shiftFlexExtraMonth(1)" title="${htmlEscape(t('booking.room.cal_next'))}" ${monthKey >= maxMonth ? 'disabled' : ''}>›</button>
           </div>
         </div>
         <div class="daypass-calendar-weekdays">
-          ${weekDays.map(day => `<span>${day}</span>`).join('')}
+          ${weekDays.map(day => `<span>${htmlEscape(day)}</span>`).join('')}
         </div>
         <div class="daypass-calendar-grid">
           ${calendarCells}
@@ -6865,65 +7028,71 @@ document.addEventListener('DOMContentLoaded', () => {
     const eDay = Number(covEnd.slice(8, 10));
     const daysInMonth = bounds.daysInMonth;
     const monthIdx = Number(monthKey.slice(5, 7)) - 1;
-    const shortName = MONTHLY_CAL_SHORT_ES[monthIdx] || '';
+    const shortName = i18n ? i18n.getMonthName(monthIdx, true) : (MONTHLY_CAL_SHORT_ES[monthIdx] || '');
     const effectiveEndMonth = effectiveEndDate.slice(0, 7);
 
     const covStartPct = ((sDay - 1) / daysInMonth) * 100;
     const covWidthPct = ((eDay - sDay + 1) / daysInMonth) * 100;
+    const fmtRange = (a, b) => isEn() ? `${shortName} ${a}–${b}` : `${a}–${b} ${shortName}`;
 
     if (sDay === 1 && eDay === daysInMonth) {
       const isStart = monthKey === startMonth;
       const isEnd = monthKey === effectiveEndMonth;
-      const roleTag = isStart ? 'Inicio' : (isEnd ? 'Fin' : 'Incluido');
+      const roleTag = isStart ? t('booking.m.role_start') : (isEnd ? t('booking.m.role_end') : t('booking.m.role_included'));
+      const rText = fmtRange(1, daysInMonth);
       return {
         kind: 'full',
         isStart,
         isEnd,
         isOverflow: false,
         roleTag,
-        rangeText: `1–${daysInMonth} ${shortName}`,
-        label: `${roleTag} · 1–${daysInMonth} ${shortName}`,
+        rangeText: rText,
+        label: `${roleTag} · ${rText}`,
         covStartPct: 0,
         covWidthPct: 100
       };
     }
 
     if (sDay > 1 && eDay === daysInMonth) {
+      const rText = fmtRange(sDay, daysInMonth);
+      const startTag = t('booking.m.role_start');
       return {
         kind: 'partial-start',
         isStart: true,
         isEnd: false,
         isOverflow: false,
-        roleTag: 'Inicio',
-        rangeText: `${sDay}–${daysInMonth} ${shortName}`,
-        label: `Inicio · ${sDay}–${daysInMonth} ${shortName}`,
+        roleTag: startTag,
+        rangeText: rText,
+        label: `${startTag} · ${rText}`,
         covStartPct,
         covWidthPct
       };
     }
 
     if (sDay === 1 && eDay < daysInMonth) {
+      const untilTxt = t('booking.m.until_day', { day: eDay, month: shortName });
       return {
         kind: 'partial-end',
         isStart: false,
         isEnd: true,
         isOverflow: true,
-        roleTag: 'Cierre',
-        rangeText: `Hasta ${eDay} ${shortName}`,
-        label: `Hasta ${eDay} ${shortName}`,
+        roleTag: t('booking.m.role_close'),
+        rangeText: untilTxt,
+        label: untilTxt,
         covStartPct: 0,
         covWidthPct: (eDay / daysInMonth) * 100
       };
     }
 
+    const rMid = fmtRange(sDay, eDay);
     return {
       kind: 'partial-mid',
       isStart: monthKey === startMonth,
       isEnd: monthKey === effectiveEndMonth,
       isOverflow: false,
-      roleTag: 'Parcial',
-      rangeText: `${sDay}–${eDay} ${shortName}`,
-      label: `${sDay}–${eDay} ${shortName}`,
+      roleTag: t('booking.m.role_partial'),
+      rangeText: rMid,
+      label: rMid,
       covStartPct,
       covWidthPct
     };
@@ -6946,7 +7115,8 @@ document.addEventListener('DOMContentLoaded', () => {
       isRangeAvailableForActiveContext(effectiveStartDate, effectiveEndDate, availCtx)
     );
 
-    return MONTHLY_CAL_NAMES_ES.map((monthName, idx) => {
+    return Array.from({ length: 12 }, (_, idx) => {
+      const monthName = i18n ? i18n.getMonthName(idx, false) : MONTHLY_CAL_NAMES_ES[idx];
       const monthNum = idx + 1;
       const monthKey = `${activeYear}-${String(monthNum).padStart(2, '0')}`;
       const mStatus = evaluateMonthStatus(activeYear, monthNum, availCtx);
@@ -6959,9 +7129,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rawCov && rawCov.isOverflow) {
           return `
             <button type="button" class="month-calendar-cell month-covered-partial-end month-overflow month-disabled-overflow" data-month-key="${monthKey}" disabled
-              aria-label="${monthName} ${activeYear}: ${htmlEscape(rawCov.label)}" aria-pressed="true">
+              aria-label="${htmlEscape(monthName)} ${activeYear}: ${htmlEscape(rawCov.label)}" aria-pressed="true">
               <div class="month-cell-top">
-                <span class="month-calendar-name">${monthName}</span>
+                <span class="month-calendar-name">${htmlEscape(monthName)}</span>
               </div>
               <span class="month-calendar-status">${htmlEscape(rawCov.label)}</span>
               <span class="month-cov-track" aria-hidden="true">
@@ -6972,9 +7142,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return `
           <button type="button" class="month-calendar-cell month-disabled" data-month-key="${monthKey}" disabled
-            aria-label="${monthName} ${activeYear}: no disponible" aria-pressed="false">
+            aria-label="${htmlEscape(monthName)} ${activeYear}: ${htmlEscape(t('booking.m.not_available'))}" aria-pressed="false">
             <div class="month-cell-top">
-              <span class="month-calendar-name">${monthName}</span>
+              <span class="month-calendar-name">${htmlEscape(monthName)}</span>
             </div>
           </button>
         `;
@@ -6985,12 +7155,13 @@ document.addEventListener('DOMContentLoaded', () => {
       // 2. Mes 100% OCUPADO: estilo fijo e intocable, JAMÁS se pinta en naranja
       if (mStatus.status === 'occupied') {
         const isOccActive = activeOccMonthKey === monthKey;
+        const occTxt = t('booking.m.status_occupied');
         return `
           <button type="button" class="month-calendar-cell month-occupied-full ${isOccActive ? 'is-occ-active' : ''}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
-            aria-label="${monthName} ${activeYear}: Ocupada" aria-pressed="false">
+            aria-label="${htmlEscape(monthName)} ${activeYear}: ${htmlEscape(occTxt)}" aria-pressed="false">
             <div class="month-cell-top">
-              <span class="month-calendar-name">${monthName}</span>
-              <span class="month-occ-badge">Ocupada</span>
+              <span class="month-calendar-name">${htmlEscape(monthName)}</span>
+              <span class="month-occ-badge">${htmlEscape(occTxt)}</span>
             </div>
           </button>
         `;
@@ -6999,12 +7170,13 @@ document.addEventListener('DOMContentLoaded', () => {
       // 3. Mes con días libres insuficientes ("Solo consulta"): JAMÁS se pinta en naranja ni habilita cotización
       if (mStatus.status === 'insufficient_gap') {
         const isGapActive = activeGapMonthKey === monthKey;
+        const inqTxt = t('booking.m.inquiry_only');
         return `
           <button type="button" class="month-calendar-cell month-insufficient-gap ${isGapActive ? 'is-gap-active' : ''}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
-            aria-label="${monthName} ${activeYear}: ${htmlEscape(mStatus.label)}, Solo consulta" aria-pressed="false">
+            aria-label="${htmlEscape(monthName)} ${activeYear}: ${htmlEscape(mStatus.label)}, ${htmlEscape(inqTxt)}" aria-pressed="false">
             <div class="month-cell-top">
-              <span class="month-calendar-name">${monthName}</span>
-              <span class="month-gap-badge">Solo consulta</span>
+              <span class="month-calendar-name">${htmlEscape(monthName)}</span>
+              <span class="month-gap-badge">${htmlEscape(inqTxt)}</span>
             </div>
             <span class="month-calendar-status">${htmlEscape(mStatus.label)}</span>
           </button>
@@ -7024,9 +7196,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const statusText = rawCov.kind === 'full' ? rawCov.rangeText : rawCov.label;
         return `
           <button type="button" class="month-calendar-cell ${kindClass}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
-            aria-label="${monthName} ${activeYear}: ${htmlEscape(rawCov.label)}" aria-pressed="true">
+            aria-label="${htmlEscape(monthName)} ${activeYear}: ${htmlEscape(rawCov.label)}" aria-pressed="true">
             <div class="month-cell-top">
-              <span class="month-calendar-name">${monthName}</span>
+              <span class="month-calendar-name">${htmlEscape(monthName)}</span>
               ${badgeHtml}
             </div>
             <span class="month-calendar-status">${htmlEscape(statusText)}</span>
@@ -7042,9 +7214,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const statusText = mStatus.status === 'partial' ? mStatus.label : (mStatus.deskHint || '');
       return `
         <button type="button" class="month-calendar-cell month-available ${partialClass}" data-month-key="${monthKey}" onclick="window.selectMonthlyMonth('${monthKey}')"${titleAttr}
-          aria-label="${monthName} ${activeYear}: ${htmlEscape(statusText || 'Disponible')}" aria-pressed="false">
+          aria-label="${htmlEscape(monthName)} ${activeYear}: ${htmlEscape(statusText || t('booking.m.status_available'))}" aria-pressed="false">
           <div class="month-cell-top">
-            <span class="month-calendar-name">${monthName}</span>
+            <span class="month-calendar-name">${htmlEscape(monthName)}</span>
           </div>
           ${statusText ? `<span class="month-calendar-status">${htmlEscape(statusText)}</span>` : ''}
         </button>
@@ -7236,8 +7408,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalCreditedHours = hoursPerMonth * durationMonths;
     const hoursCopy = (hasSelection && hoursPerMonth > 0)
       ? (durationMonths === 1
-        ? `Incluye ${hoursPerMonth} ${hoursPerMonth === 1 ? 'hora' : 'horas'} de sala abonadas a tu cuenta para usar en Sala Beijing o Sala Londres.`
-        : `Incluye ${totalCreditedHours} horas de sala acumuladas (${hoursPerMonth}h/mes × ${durationMonths} meses) para usar en Sala Beijing o Sala Londres durante todo el período (${formatDateRange(startDate, endDate)}).`)
+        ? t('booking.m.hours_copy_1m', {
+            hours: hoursPerMonth,
+            unit: hoursPerMonth === 1 ? t('booking.side.hour_singular') : t('booking.side.hour_plural')
+          })
+        : t('booking.m.hours_copy_multi', {
+            total: totalCreditedHours,
+            perMonth: hoursPerMonth,
+            months: durationMonths,
+            range: formatDateRange(startDate, endDate)
+          }))
       : null;
 
     const showMonthOccupancy = availCtx.enforceOccupancy;
@@ -7290,7 +7470,14 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    const extensionRejectNotice = state.booking.extensionRejectNotice || null;
+    const extMeta = state.booking.extensionRejectMeta || null;
+    const extensionRejectNotice = extMeta
+      ? (extMeta.kind === 'max12'
+        ? t('booking.m.max_12_months_notice')
+        : (extMeta.kind === 'switched'
+          ? t('booking.m.ext_blocked_switched', { month: formatMonthLabel(extMeta.monthKey), date: formatIsoSlash(extMeta.blocker) })
+          : t('booking.m.ext_blocked_kept', { month: formatMonthLabel(extMeta.monthKey), date: formatIsoSlash(extMeta.blocker) })))
+      : (state.booking.extensionRejectNotice || null);
 
     // Aviso informativo no invasivo cuando no hay selección y la oficina tiene rangos realmente bloqueados para la modalidad/escritorios activos
     const blockedDisplayRanges = availCtx.effectiveRanges.filter(r => findFirstBlockingDateInRange(r.start, r.end, availCtx) !== null);
@@ -7303,28 +7490,28 @@ document.addEventListener('DOMContentLoaded', () => {
       : null;
 
     let canProceed = true;
-    let disabledReason = 'Fechas no disponibles';
+    let disabledReason = t('booking.m.dates_unavailable');
     if (!hasSelection) {
       canProceed = false;
-      disabledReason = 'Selecciona al menos 1 mes';
+      disabledReason = t('booking.m.pick_1_month');
     } else if (!isRangeAvailableForActiveContext(startDate, endDate, availCtx)) {
       canProceed = false;
-      disabledReason = 'Fechas no disponibles';
+      disabledReason = t('booking.m.dates_unavailable');
     } else if (isSharedZonePlan) {
       if (!deskAvail || deskAvail.available_desks < activeDesksCount) {
         canProceed = false;
-        disabledReason = 'Fechas no disponibles';
+        disabledReason = t('booking.m.dates_unavailable');
       }
     } else if (isOfficePlan) {
       if (!selectedOffice || !selectedUnitAvail) {
         canProceed = false;
-        disabledReason = 'Elige una oficina';
+        disabledReason = isEn() ? 'Select an office' : 'Elige una oficina';
       } else if (isOfficeFixedDesk && (!deskAvail || deskAvail.available_desks < activeDesksCount)) {
         canProceed = false;
-        disabledReason = 'Fechas no disponibles';
+        disabledReason = t('booking.m.dates_unavailable');
       } else if ((isOfficeTeam4 || isFullOfficePlan) && !selectedUnitAvail.fullOfficeAvailable) {
         canProceed = false;
-        disabledReason = 'Fechas no disponibles';
+        disabledReason = t('booking.m.dates_unavailable');
       }
     }
 
@@ -7340,10 +7527,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const exceedsNavHorizon = Boolean(hasSelection && nextEndMonth && nextEndMonth > maxMonth);
     const canIncDuration = Boolean(hasSelection && !reachedMaxDuration && !exceedsNavHorizon && !nextPlusOneConflict);
     const incDisabledTitle = nextPlusOneConflict
-      ? `No disponible: reservada desde el ${formatIsoSlash(nextPlusOneBlocker)}`
+      ? (isEn() ? `Unavailable: booked starting ${formatIsoSlash(nextPlusOneBlocker)}` : `No disponible: reservada desde el ${formatIsoSlash(nextPlusOneBlocker)}`)
       : (reachedMaxDuration
-        ? 'Cada solicitud admite un máximo de 12 meses continuos'
-        : (exceedsNavHorizon ? `Límite del calendario (${maxYear}) alcanzado` : ''));
+        ? t('booking.m.max_12_months_notice')
+        : (exceedsNavHorizon ? (isEn() ? `Calendar limit (${maxYear}) reached` : `Límite del calendario (${maxYear}) alcanzado`) : ''));
 
     return {
       plan, availCtx, hasSelection, startDate, endDate, durationMonths, startMonth, endMonth,
@@ -7371,6 +7558,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } = m;
 
     let officeDetailCardHtml = '';
+    const selectedOfficeName = selectedOffice ? trSpace(selectedOffice) : '';
     if (isOfficePlan && selectedOffice && deskAvail) {
       const totalD = Number(deskAvail.total_desks || selectedOffice.total_desks || 1);
       const availD = Number(deskAvail.available_desks || 0);
@@ -7385,37 +7573,36 @@ document.addEventListener('DOMContentLoaded', () => {
         officeDetailCardHtml = `
           ${show4DeskComparison ? `
             <div class="plan-comparison-alert" role="status">
-              <strong>Estás reservando los 4 escritorios de ${htmlEscape(selectedOffice.nombre)} ($${activeDesksCount * deskUnitPrice}/mes + IVA)</strong>
-              <p>Compara tus dos alternativas preferenciales para esta misma oficina:</p>
-              <p>• <strong>Plan Equipo 4 Personas ($${team4Price}/mes + IVA):</strong> Ahorras $${(activeDesksCount * deskUnitPrice) - team4Price}/mes e incluye branding y prioridad de reservas.<br>
-                 • <strong>Oficina Completa ($${fullOfficePrice}/mes + IVA):</strong> Uso exclusivo y libertad total como tu propia oficina, 50 impresiones y 10h de sala/mes.</p>
+              <strong>${htmlEscape(t('booking.m.4desk_title', { office: selectedOfficeName, total: activeDesksCount * deskUnitPrice }))}</strong>
+              <p>${htmlEscape(t('booking.m.4desk_intro'))}</p>
+              <p>${t('booking.m.4desk_opts_html', { team: team4Price, save: (activeDesksCount * deskUnitPrice) - team4Price, full: fullOfficePrice })}</p>
               <div class="plan-comparison-actions">
-                <button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'team_4', 'office-catalog')">Cambiar a Plan Equipo ($${team4Price})</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'full', 'office-catalog')">Cambiar a Oficina Completa ($${fullOfficePrice})</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.dismissOfficeDeskSuggestion()">Continuar individual</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'team_4', 'office-catalog')">${htmlEscape(t('booking.m.4desk_btn_team', { price: team4Price }))}</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'full', 'office-catalog')">${htmlEscape(t('booking.m.4desk_btn_full', { price: fullOfficePrice }))}</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.dismissOfficeDeskSuggestion()">${htmlEscape(t('booking.m.4desk_btn_keep'))}</button>
               </div>
             </div>
           ` : ''}
           <div class="desk-inventory-card">
             <div class="desk-inventory-header">
               <div>
-                <strong>${htmlEscape(selectedOffice.nombre)} · Escritorios Fijos</strong>
-                <span class="desk-inventory-sub">Alquilas únicamente tu escritorio fijo; es posible compartir la oficina con otros miembros.</span>
+                <strong>${htmlEscape(t('booking.m.inv_fixed_title', { office: selectedOfficeName }))}</strong>
+                <span class="desk-inventory-sub">${htmlEscape(t('booking.m.inv_fixed_sub'))}</span>
               </div>
               <span class="desk-availability-pill ${!hasSelection && availD === 0 ? 'is-empty' : (availD > 0 ? 'is-ok' : 'is-empty')}">
-                Disponibles: ${availD} de ${totalD} escritorios
+                ${htmlEscape(t('booking.m.inv_avail_desks', { avail: availD, total: totalD }))}
               </span>
             </div>
             ${hasSelection && maxOfficeDesks > 0 ? `
               <div class="desk-stepper-row">
                 <div>
-                  <strong>Cantidad de escritorios en ${htmlEscape(selectedOffice.nombre)}</strong>
-                  <small style="display:block; color:var(--color-neutral-muted);">$${deskUnitPrice}/escritorio/mes + IVA · 30 impresiones y ${8 * activeDesksCount}h de sala/mes (Beijing/Londres).</small>
+                  <strong>${htmlEscape(t('booking.m.inv_qty_in_office', { office: selectedOfficeName }))}</strong>
+                  <small style="display:block; color:var(--color-neutral-muted);">${htmlEscape(t('booking.m.inv_qty_sub', { price: deskUnitPrice, hours: 8 * activeDesksCount }))}</small>
                 </div>
                 <div class="persons-stepper-control desk-stepper-control">
-                  <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxOfficeDesks})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="Reducir escritorios">-</button>
+                  <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxOfficeDesks})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="${htmlEscape(t('booking.m.dec_desks_aria'))}">-</button>
                   <span class="persons-count-num">${activeDesksCount}</span>
-                  <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxOfficeDesks})" ${activeDesksCount >= maxOfficeDesks ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
+                  <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxOfficeDesks})" ${activeDesksCount >= maxOfficeDesks ? 'disabled' : ''} aria-label="${htmlEscape(t('booking.m.inc_desks_aria'))}">+</button>
                 </div>
               </div>
             ` : ''}
@@ -7426,11 +7613,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="desk-inventory-card">
             <div class="desk-inventory-header">
               <div>
-                <strong>${htmlEscape(selectedOffice.nombre)} · Plan Equipo 4 Personas ($${Number(plan.precio || 780)}/mes)</strong>
-                <span class="desk-inventory-sub">Reservas los ${totalD} escritorios fijos de la oficina a un precio preferencial.</span>
+                <strong>${htmlEscape(t('booking.m.inv_team4_title', { office: selectedOfficeName, price: Number(plan.precio || 780) }))}</strong>
+                <span class="desk-inventory-sub">${htmlEscape(t('booking.m.inv_team4_sub', { total: totalD }))}</span>
               </div>
               <span class="desk-availability-pill ${!hasSelection ? 'is-neutral' : (fullAvail ? 'is-ok' : 'is-empty')}">
-                ${!hasSelection ? 'Selecciona un período' : (fullAvail ? `${totalD} de ${totalD} escritorios libres` : `Solo ${availD} de ${totalD} libres`)}
+                ${htmlEscape(!hasSelection ? t('booking.m.select_a_period') : (fullAvail ? t('booking.m.all_desks_free', { total: totalD }) : t('booking.m.only_n_free', { avail: availD, total: totalD })))}
               </span>
             </div>
           </div>
@@ -7440,11 +7627,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="desk-inventory-card">
             <div class="desk-inventory-header">
               <div>
-                <strong>${htmlEscape(selectedOffice.nombre)} · Oficina Completa ($${Number(selectedOffice.monthly_price || 550).toLocaleString('en-US')}/mes + IVA)</strong>
-                <span class="desk-inventory-sub">Uso exclusivo y libertad total sobre la oficina · 50 impresiones · 10h de sala/mes · Branding.</span>
+                <strong>${htmlEscape(t('booking.m.inv_full_title', { office: selectedOfficeName, price: Number(selectedOffice.monthly_price || 550).toLocaleString('en-US') }))}</strong>
+                <span class="desk-inventory-sub">${htmlEscape(t('booking.m.inv_full_sub'))}</span>
               </div>
               <span class="desk-availability-pill ${!hasSelection ? 'is-neutral' : (fullAvail ? 'is-ok' : 'is-empty')}">
-                ${!hasSelection ? 'Selecciona un período' : (fullAvail ? 'Disponible todo el período' : 'Ocupada en estas fechas')}
+                ${htmlEscape(!hasSelection ? t('booking.m.select_a_period') : (fullAvail ? t('booking.m.avail_whole_period') : t('booking.m.busy_these_dates')))}
               </span>
             </div>
           </div>
@@ -7458,11 +7645,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (insufficientGapNotice && selectedOffice) {
       const gap = insufficientGapNotice;
-      const daysLabel = `${gap.freeDaysCount} ${gap.freeDaysCount === 1 ? 'día' : 'días'}`;
+      const daysLabel = gap.freeDaysCount === 1 ? t('booking.m.day_one') : t('booking.m.day_many', { count: gap.freeDaysCount });
       const gapDesc = gap.nextBlockStart
-        ? `Disponible del ${formatIsoSlash(gap.firstFreeDate)} al ${formatIsoSlash(gap.lastFreeDate)} (${daysLabel}), pero no permite cotizar una membresía mensual completa porque la oficina ya está reservada desde el ${formatIsoSlash(gap.nextBlockStart)}.`
-        : `Disponible del ${formatIsoSlash(gap.firstFreeDate)} al ${formatIsoSlash(gap.lastFreeDate)} (${daysLabel}), pero no permite cotizar una membresía mensual completa.`;
-      const waMsg = `Hola administración de METRO-HUB, quiero consultar por ${selectedOffice.nombre} para el período libre del ${formatIsoSlash(gap.firstFreeDate)} al ${formatIsoSlash(gap.lastFreeDate)} (${daysLabel}). ¿Podemos evaluar este caso?`;
+        ? t('booking.m.gap_desc_booked', { start: formatIsoSlash(gap.firstFreeDate), end: formatIsoSlash(gap.lastFreeDate), days: daysLabel, next: formatIsoSlash(gap.nextBlockStart) })
+        : t('booking.m.gap_desc_plain', { start: formatIsoSlash(gap.firstFreeDate), end: formatIsoSlash(gap.lastFreeDate), days: daysLabel });
+      const waMsg = t('booking.m.gap_wa_msg', { office: selectedOfficeName, start: formatIsoSlash(gap.firstFreeDate), end: formatIsoSlash(gap.lastFreeDate), days: daysLabel });
       const waHref = `https://wa.me/584129524091?text=${encodeURIComponent(waMsg)}`;
       gapNoticeHtml = `
         <div class="monthly-gap-notice" role="status">
@@ -7475,18 +7662,18 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
             </span>
             <div class="monthly-gap-notice-copy">
-              <strong>Período disponible solo por consulta · ${htmlEscape(selectedOffice.nombre)}</strong>
+              <strong>${htmlEscape(t('booking.m.gap_title', { office: selectedOfficeName }))}</strong>
               <p>${htmlEscape(gapDesc)}</p>
             </div>
           </div>
           <div class="monthly-gap-notice-actions">
             <a class="btn-gap-whatsapp" href="${waHref}" target="_blank" rel="noopener">
               ${getIcon('whatsapp', 15)}
-              <span>Consultar este período con administración</span>
+              <span>${htmlEscape(t('booking.m.gap_wa_btn'))}</span>
             </a>
             ${gap.nextMonthlyFreeDate ? `
               <button type="button" class="btn-gap-next-date" onclick="window.applyMonthlyQuickStartDate('${gap.nextMonthlyFreeDate}')">
-                Ver próxima fecha mensual disponible
+                ${htmlEscape(t('booking.m.gap_next_btn'))}
               </button>
             ` : ''}
           </div>
@@ -7523,24 +7710,24 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
             </span>
             <div class="office-unavail-copy">
-              <strong>${htmlEscape(occupiedClickNotice.monthLabel)} no disponible en ${htmlEscape(selectedOffice.nombre)}</strong>
-              <p>${htmlEscape(selectedOffice.nombre)} ocupada ${htmlEscape(occRangesText)}.</p>
+              <strong>${htmlEscape(t('booking.m.occ_month_unavail', { month: occupiedClickNotice.monthLabel, office: selectedOfficeName }))}</strong>
+              <p>${htmlEscape(t('booking.m.occ_ranges_line', { office: selectedOfficeName, ranges: occRangesText }))}</p>
             </div>
           </div>
           ${(nextBookIso || occupiedClickNotice.altFreeOffices.length) ? `
             <div class="office-unavail-actions">
               ${nextBookIso ? `
                 <button type="button" class="btn-unavail-quick" onclick="window.applyMonthlyQuickStartDate('${nextBookIso}')">
-                  Ir al próximo mes libre (${htmlEscape(nextBookLabel)}) →
+                  ${htmlEscape(t('booking.m.go_next_free_month', { month: nextBookLabel }))}
                 </button>
               ` : ''}
               ${occupiedClickNotice.altFreeOffices.length ? `
                 <div class="unavail-alt-offices">
-                  <span>También libres en ${htmlEscape(occupiedClickNotice.monthLabel)}:</span>
+                  <span>${htmlEscape(t('booking.m.also_free_in_month', { month: occupiedClickNotice.monthLabel }))}</span>
                   <div class="unavail-alt-chips">
                     ${occupiedClickNotice.altFreeOffices.map(u => `
                       <button type="button" class="unavail-alt-chip" onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
-                        ${htmlEscape(u.nombre)}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
+                        ${htmlEscape(trSpace(u))}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
                       </button>
                     `).join('')}
                   </div>
@@ -7569,23 +7756,23 @@ document.addEventListener('DOMContentLoaded', () => {
               </svg>
             </span>
             <p class="monthly-occupied-info-text">
-              <strong>${htmlEscape(selectedOffice.nombre)} ocupada ${htmlEscape(initialOccupiedInfo.rangesText)}.</strong>
+              <strong>${htmlEscape(t('booking.m.occ_ranges_line', { office: selectedOfficeName, ranges: initialOccupiedInfo.rangesText }))}</strong>
             </p>
           </div>
           ${(nextBookIso || initialOccupiedInfo.freeOtherOffices.length) ? `
             <div class="office-unavail-actions">
               ${nextBookIso ? `
                 <button type="button" class="btn-unavail-quick" onclick="window.applyMonthlyQuickStartDate('${nextBookIso}')">
-                  Ir al próximo mes libre (${htmlEscape(nextBookLabel)}) →
+                  ${htmlEscape(t('booking.m.go_next_free_month', { month: nextBookLabel }))}
                 </button>
               ` : ''}
               ${initialOccupiedInfo.freeOtherOffices.length ? `
                 <div class="unavail-alt-offices">
-                  <span>También libres en estas fechas:</span>
+                  <span>${htmlEscape(t('booking.m.also_free_dates'))}</span>
                   <div class="unavail-alt-chips">
                     ${initialOccupiedInfo.freeOtherOffices.map(u => `
                       <button type="button" class="unavail-alt-chip" onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
-                        ${htmlEscape(u.nombre)}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
+                        ${htmlEscape(trSpace(u))}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
                       </button>
                     `).join('')}
                   </div>
@@ -7600,16 +7787,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const totalD = Number((deskAvail && deskAvail.total_desks) || selectedOffice.total_desks || 1);
       const freeOtherOffices = eligibleOffices.filter(u => u.id !== selectedOffice.id && unitAvailabilityMap[u.id] && !unitAvailabilityMap[u.id].isBusy);
       const rangeDetailText = overlappingRanges.length
-        ? `Reservada ${formatMergedRangesEs(overlappingRanges)}`
+        ? t('booking.m.booked_ranges', { ranges: formatMergedRangesEs(overlappingRanges) })
         : (isOfficeFixedDesk
-          ? `Todos los escritorios de ${selectedOffice.nombre} están ocupados en estas fechas`
-          : `Esta oficina ya tiene una reserva activa en el período seleccionado`);
+          ? t('booking.m.all_desks_busy', { office: selectedOfficeName })
+          : t('booking.m.active_booking_exists'));
       const nextFreeCopy = nextFreeDate
-        ? ` · Próxima fecha libre: ${formatDateLong(nextFreeDate)}.`
+        ? t('booking.m.next_free_date', { date: formatDateLong(nextFreeDate) })
         : '.';
       const bannerTitle = isOfficeFixedDesk
-        ? `Sin escritorios libres en ${selectedOffice.nombre}`
-        : `${selectedOffice.nombre} está ocupada en este período`;
+        ? t('booking.m.no_desks_in_office', { office: selectedOfficeName })
+        : t('booking.m.office_busy_period', { office: selectedOfficeName });
 
       officeUnavailableBannerHtml = `
         <div class="office-unavail-banner" role="alert">
@@ -7626,28 +7813,28 @@ document.addEventListener('DOMContentLoaded', () => {
             </span>
             <div class="office-unavail-copy">
               <strong>${htmlEscape(bannerTitle)}</strong>
-              <p>${htmlEscape(rangeDetailText + nextFreeCopy)}${isOfficeTeam4 && availD > 0 ? ` (Quedan ${availD} de ${totalD} escritorios individuales libres).` : ''}</p>
+              <p>${htmlEscape(rangeDetailText + nextFreeCopy)}${isOfficeTeam4 && availD > 0 ? htmlEscape(t('booking.m.remaining_ind_desks', { avail: availD, total: totalD })) : ''}</p>
             </div>
           </div>
           ${(nextFreeDate || freeOtherOffices.length || (isOfficeTeam4 && availD > 0)) ? `
             <div class="office-unavail-actions">
               ${nextFreeDate ? `
                 <button type="button" class="btn-unavail-quick" onclick="window.applyMonthlyQuickStartDate('${nextFreeDate}')">
-                  Iniciar el ${htmlEscape(formatDateLong(nextFreeDate))} →
+                  ${htmlEscape(t('booking.m.start_on_date', { date: formatDateLong(nextFreeDate) }))}
                 </button>
               ` : ''}
               ${(isOfficeTeam4 && availD > 0) ? `
                 <button type="button" class="btn-unavail-quick is-secondary" onclick="window.startBookingOffice('${htmlEscape(selectedOffice.id)}', 'fixed_desk')">
-                  Alquilar Escritorio Fijo ($200/mes)
+                  ${htmlEscape(t('booking.m.rent_fixed_desk_btn'))}
                 </button>
               ` : ''}
               ${freeOtherOffices.length ? `
                 <div class="unavail-alt-offices">
-                  <span>También libres en estas fechas:</span>
+                  <span>${htmlEscape(t('booking.m.also_free_dates'))}</span>
                   <div class="unavail-alt-chips">
                     ${freeOtherOffices.map(u => `
                       <button type="button" class="unavail-alt-chip" onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')">
-                        ${htmlEscape(u.nombre)}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
+                        ${htmlEscape(trSpace(u))}${isFullOfficePlan ? ` · $${Number(u.monthly_price || 550).toLocaleString('en-US')}` : ''}
                       </button>
                     `).join('')}
                   </div>
@@ -7663,84 +7850,87 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.booking.hasUserPickedStart && hasSelection && startMonth) {
       const startYear = Number(startMonth.slice(0, 4));
       if (startYear !== activeYear) {
-        const startShort = `${MONTHLY_CAL_SHORT_ES[Number(startMonth.slice(5, 7)) - 1] || ''} ${startYear}`;
+        const sMonthIdx = Number(startMonth.slice(5, 7)) - 1;
+        const startShort = `${i18n ? i18n.getMonthName(sMonthIdx, true) : (MONTHLY_CAL_SHORT_ES[sMonthIdx] || '')} ${startYear}`;
         const hint = activeYear > startYear
-          ? `Haz clic en un mes de ${activeYear} para extender (máx. 12 meses) o pulsa Reiniciar selección`
-          : `Haz clic en un mes de ${activeYear} para mover el inicio o pulsa Reiniciar selección`;
+          ? t('booking.m.cross_year_extend', { year: activeYear })
+          : t('booking.m.cross_year_move', { year: activeYear });
         crossYearBannerHtml = `
           <div class="monthly-cross-year-strip" role="status">
-            <span>Inicio activo: <strong>${htmlEscape(startShort)}</strong> · ${htmlEscape(hint)}</span>
-            <button type="button" class="monthly-cross-year-jump" onclick="window.setMonthlyCalendarYear(${startYear})">Ir a ${startYear}</button>
+            <span>${t('booking.m.cross_year_active_html', { start: htmlEscape(startShort), hint: htmlEscape(hint) })}</span>
+            <button type="button" class="monthly-cross-year-jump" onclick="window.setMonthlyCalendarYear(${startYear})">${htmlEscape(t('booking.m.go_to_year', { year: startYear }))}</button>
           </div>
         `;
       }
     }
 
+    const monthsUnitWord = durationMonths === 1 ? t('booking.side.month_one') : t('booking.side.month_many');
     const selectionStripHtml = hasSelection ? `
       <div class="monthly-selection-strip" role="status" aria-live="polite">
         <span class="monthly-selection-strip-text">
-          Período seleccionado: <strong>${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))}</strong> (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'})
+          ${t('booking.m.selected_period_html', { start: htmlEscape(formatIsoSlash(startDate)), end: htmlEscape(formatIsoSlash(endDate)), months: durationMonths, unit: htmlEscape(monthsUnitWord) })}
         </span>
-        <div class="monthly-duration-stepper" role="group" aria-label="Ajustar duración en meses">
-          <button type="button" class="monthly-dur-btn" onclick="window.stepMonthlyDuration(-1)" ${canDecDuration ? '' : 'disabled'} aria-label="Restar 1 mes">- 1 mes</button>
-          <button type="button" class="monthly-dur-btn" onclick="window.stepMonthlyDuration(1)" ${canIncDuration ? '' : 'disabled'}${incDisabledTitle ? ` title="${htmlEscape(incDisabledTitle)}"` : ''} aria-label="Sumar 1 mes">+ 1 mes</button>
+        <div class="monthly-duration-stepper" role="group" aria-label="${htmlEscape(t('booking.m.dur_stepper_aria'))}">
+          <button type="button" class="monthly-dur-btn" onclick="window.stepMonthlyDuration(-1)" ${canDecDuration ? '' : 'disabled'} aria-label="${htmlEscape(t('booking.m.dec_1m_aria'))}">${htmlEscape(t('booking.m.minus_1m'))}</button>
+          <button type="button" class="monthly-dur-btn" onclick="window.stepMonthlyDuration(1)" ${canIncDuration ? '' : 'disabled'}${incDisabledTitle ? ` title="${htmlEscape(incDisabledTitle)}"` : ''} aria-label="${htmlEscape(t('booking.m.inc_1m_aria'))}">${htmlEscape(t('booking.m.plus_1m'))}</button>
         </div>
       </div>
     ` : `
       <div class="monthly-selection-strip is-empty">
-        <span class="monthly-selection-strip-text">Elige un mes disponible para seleccionar tu período.</span>
+        <span class="monthly-selection-strip-text">${htmlEscape(t('booking.m.empty_strip'))}</span>
       </div>
     `;
 
     const sidebarUnavailableNote = (!canProceed && hasSelection)
       ? (overlappingRanges.length
-        ? `Esta oficina está ocupada del ${formatIsoSlash(overlappingRanges[0].start)} al ${formatIsoSlash(overlappingRanges[0].end)}.`
+        ? t('booking.m.side_occ_from_to', { start: formatIsoSlash(overlappingRanges[0].start), end: formatIsoSlash(overlappingRanges[0].end) })
         : (isOfficePlan && selectedOffice
-          ? `${selectedOffice.nombre} no está disponible en estas fechas.`
-          : 'Sin disponibilidad en las fechas seleccionadas.'))
+          ? t('booking.m.side_office_unavail', { office: selectedOfficeName })
+          : t('booking.m.side_no_avail')))
       : (!hasSelection
-        ? 'Selecciona al menos 1 mes disponible en el calendario para continuar.'
+        ? t('booking.m.side_pick_1m_hint')
         : '');
 
     const extraMonthsLabel = formatExtraDayPassMonthsLabel(extraDayPassDates);
     const depositAmountSidebar = hasSelection ? getRefundableDepositAmount(state.booking) : 0;
     const selectedOfficeThumb = selectedOffice ? (getOfficePhotoSet(selectedOffice)[0] || '') : '';
+    const desksWord = activeDesksCount === 1 ? t('booking.side.desk_one') : t('booking.side.desk_many');
 
     const sidebarHtml = `
       <div class="selection-sidebar-header">
-        <h3 class="selection-sidebar-title">Tu Selección</h3>
+        <h3 class="selection-sidebar-title">${htmlEscape(t('booking.side.title'))}</h3>
       </div>
       ${selectedOffice ? `
         <div class="selection-office-mini">
-          ${selectedOfficeThumb ? `<img src="${htmlEscape(selectedOfficeThumb)}" alt="${htmlEscape(selectedOffice.nombre)}" class="selection-office-mini-thumb" />` : ''}
+          ${selectedOfficeThumb ? `<img src="${htmlEscape(selectedOfficeThumb)}" alt="${htmlEscape(selectedOfficeName)}" class="selection-office-mini-thumb" />` : ''}
           <div class="selection-office-mini-copy">
-            <strong>${htmlEscape(selectedOffice.nombre)}${isFullOfficePlan ? ' · Uso exclusivo' : ''}</strong>
+            <strong>${htmlEscape(selectedOfficeName)}${isFullOfficePlan ? htmlEscape(t('booking.side.exclusive_use')) : ''}</strong>
             <span>${htmlEscape(formatOfficeCapacityRange(selectedOffice))}</span>
           </div>
         </div>
       ` : `
         <div class="selection-detail-item">
-          <span class="selection-detail-label">Membresía:</span>
-          <span class="selection-detail-val">${htmlEscape(plan.nombre)}</span>
+          <span class="selection-detail-label">${htmlEscape(t('booking.side.membership'))}</span>
+          <span class="selection-detail-val">${htmlEscape(trPlan(plan))}</span>
         </div>
       `}
       ${(isSharedZonePlan || isOfficeFixedDesk) ? `
         <div class="selection-detail-item">
-          <span class="selection-detail-label">Escritorios:</span>
-          <span class="selection-detail-val">${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio fijo' : 'escritorios fijos'}</span>
+          <span class="selection-detail-label">${htmlEscape(t('booking.side.desks_label'))}</span>
+          <span class="selection-detail-val">${htmlEscape(activeDesksCount === 1 ? t('booking.side.desk_fixed_one') : t('booking.side.desk_fixed_many', { count: activeDesksCount }))}</span>
         </div>
       ` : ''}
       <div class="selection-period-block">
-        <span class="selection-detail-label">Período exacto</span>
+        <span class="selection-detail-label">${htmlEscape(t('booking.side.exact_period'))}</span>
         <span class="selection-period-chip ${hasSelection ? '' : 'is-empty'}">
           ${hasSelection
-            ? `${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))} · ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}`
-            : 'Sin fechas seleccionadas'}
+            ? `${htmlEscape(formatIsoSlash(startDate))} → ${htmlEscape(formatIsoSlash(endDate))} · ${durationMonths} ${htmlEscape(monthsUnitWord)}`
+            : htmlEscape(t('booking.side.no_dates_selected'))}
         </span>
       </div>
       ${quote.extraDayPassCount > 0 ? `
         <div class="selection-detail-item" style="flex-direction: column; align-items: flex-start;">
-          <span class="selection-detail-label">Días adicionales Day Pass (${quote.extraDayPassCount}):</span>
+          <span class="selection-detail-label">${htmlEscape(t('booking.side.extra_daypass_days', { count: quote.extraDayPassCount }))}</span>
           <div style="font-size: 0.76rem; color: var(--color-neutral-dark); margin-top: 2px;">
             ${htmlEscape(extraDayPassDates.join(', '))}
           </div>
@@ -7748,48 +7938,48 @@ document.addEventListener('DOMContentLoaded', () => {
       ` : ''}
       ${hasSelection && hoursPerMonth > 0 ? `
         <div class="selection-benefit-card">
-          <strong>Bolsa de Horas:</strong> ${htmlEscape(hoursCopy)}
+          <strong>${htmlEscape(t('booking.side.hour_wallet'))}</strong> ${htmlEscape(hoursCopy)}
         </div>
       ` : ''}
       <div class="selection-price-box">
         ${hasSelection ? `
           <div class="selection-price-line">
-            <span>${isPerDesk
-              ? `${activeDesksCount} ${activeDesksCount === 1 ? 'escritorio' : 'escritorios'} × $${quote.unitMonthlyPrice.toFixed(0)} × ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}:`
-              : `Subtotal (${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'}):`}</span>
+            <span>${htmlEscape(isPerDesk
+              ? `${activeDesksCount} ${desksWord} × $${quote.unitMonthlyPrice.toFixed(0)} × ${durationMonths} ${monthsUnitWord}:`
+              : t('booking.side.subtotal_months', { count: durationMonths, unit: monthsUnitWord }))}</span>
             <span>$${quote.monthlySubtotal.toFixed(2)}</span>
           </div>
           ${quote.extraDayPassCount > 0 ? `
             <div class="selection-price-line">
-              <span>Días adicionales Day Pass (${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${htmlEscape(extraMonthsLabel)}):</span>
+              <span>${htmlEscape(t('booking.side.extra_daypass_days', { count: `${quote.extraDayPassCount} × $${quote.extraDayPassUnitPrice} · ${extraMonthsLabel}` }))}</span>
               <span>$${quote.extraDayPassSubtotal.toFixed(2)}</span>
             </div>
             <div class="selection-price-line" style="font-weight: 600; border-top: 1px dashed var(--color-neutral-border); padding-top: 6px; margin-top: 4px;">
-              <span>Subtotal:</span>
+              <span>${htmlEscape(t('booking.side.subtotal'))}</span>
               <span>$${quote.subtotal.toFixed(2)}</span>
             </div>
           ` : ''}
           <div class="selection-price-line">
-            <span>IVA (${quote.ivaAlicuota}%):</span>
+            <span>${htmlEscape(t('booking.side.vat_line', { pct: quote.ivaAlicuota }))}</span>
             <span>+$${quote.ivaMonto.toFixed(2)}</span>
           </div>
           <div class="selection-price-line total-line">
-            <span>Total USD:</span>
+            <span>${htmlEscape(t('booking.side.total_usd'))}</span>
             <span class="selection-price-amount">$${quote.total.toFixed(2)}</span>
           </div>
         ` : `
           <div class="selection-price-line total-line" style="border-top: none; margin-top: 0; padding-top: 0;">
-            <span>Total USD:</span>
+            <span>${htmlEscape(t('booking.side.total_usd'))}</span>
             <span class="selection-price-amount">$0.00</span>
           </div>
         `}
       </div>
       ${depositAmountSidebar > 0 ? `
-        <p class="selection-deposit-note">Depósito reembolsable: 1 mes ($${depositAmountSidebar.toFixed(2)} USD) al confirmar la reserva.</p>
+        <p class="selection-deposit-note">${htmlEscape(t('booking.side.deposit_note', { amount: depositAmountSidebar.toFixed(2) }))}</p>
       ` : ''}
       ${sidebarUnavailableNote ? `<p class="selection-unavailable-note">${htmlEscape(sidebarUnavailableNote)}</p>` : ''}
       <button type="button" class="btn btn-primary selection-cta-btn ${canProceed ? '' : 'is-blocked'}" style="width: 100%; margin-top: 0.25rem;" onclick="window.advanceStep()" ${canProceed ? '' : 'disabled'}>
-        ${canProceed ? 'Continuar a cotización →' : htmlEscape(disabledReason)}
+        ${canProceed ? htmlEscape(t('booking.side.continue_quote')) : htmlEscape(disabledReason)}
       </button>
     `;
 
@@ -7806,27 +7996,32 @@ document.addEventListener('DOMContentLoaded', () => {
       const showTeam6Suggestion = isSharedDeskIndividual && activeDesksCount >= 5 && (activeDesksCount * indUnitPrice) > team6Price && !state.booking.sharedZoneSuggestionDismissed;
       const suggestionHtml = showTeam6Suggestion ? `
         <div class="plan-comparison-alert" role="status">
-          <strong>💡 ¡Ahorra cambiando al Plan Equipo Metro-Hub!</strong>
-          <p><strong>${activeDesksCount} escritorios individuales = $${(activeDesksCount * indUnitPrice).toLocaleString('en-US')}/mes + IVA</strong> vs. <strong>Plan Equipo Metro-Hub (hasta 6 escritorios) = $${team6Price}/mes + IVA</strong> (Ahorras <strong>$${((activeDesksCount * indUnitPrice) - team6Price).toLocaleString('en-US')}/mes</strong>).</p>
-          <p>Además incluye <strong>9h de sala/mes</strong> (Beijing/Londres), <strong>branding de la marca</strong> y <strong>prioridad de reservas</strong>.</p>
+          <strong>${htmlEscape(t('booking.m.team6_save_title'))}</strong>
+          <p>${t('booking.m.team6_save_p1_html', {
+            count: activeDesksCount,
+            indTotal: (activeDesksCount * indUnitPrice).toLocaleString('en-US'),
+            teamPrice: team6Price,
+            save: ((activeDesksCount * indUnitPrice) - team6Price).toLocaleString('en-US')
+          })}</p>
+          <p>${t('booking.m.team6_save_p2_html')}</p>
           <div class="plan-comparison-actions">
-            <button type="button" class="btn btn-primary" onclick="window.switchSharedZoneToTeam6()">Cambiar a Plan Equipo ($${team6Price}/mes)</button>
-            <button type="button" class="btn btn-outline" onclick="window.dismissSharedZoneSuggestion()">Continuar con escritorios individuales</button>
+            <button type="button" class="btn btn-primary" onclick="window.switchSharedZoneToTeam6()">${htmlEscape(t('booking.m.team6_btn_switch', { price: team6Price }))}</button>
+            <button type="button" class="btn btn-outline" onclick="window.dismissSharedZoneSuggestion()">${htmlEscape(t('booking.m.team6_btn_keep'))}</button>
           </div>
         </div>
       ` : '';
 
       const team6ShortageHtml = (isSharedTeam6 && availD > 0 && availD < 6) ? `
         <div class="social-event-alert-banner" role="status">
-          <div class="social-event-alert-title">⚠️ Disponibilidad parcial en Zona Compartida</div>
-          <p class="social-event-alert-note" style="margin:0;">Actualmente hay <strong>${occD} escritorio(s) ocupado(s)</strong> en la zona compartida para estas fechas. Solo quedan <strong>${availD} escritorios disponibles</strong> para el Plan Equipo.</p>
+          <div class="social-event-alert-title">${htmlEscape(t('booking.m.shared_partial_title'))}</div>
+          <p class="social-event-alert-note" style="margin:0;">${t('booking.m.shared_partial_body_html', { occ: occD, avail: availD })}</p>
         </div>
       ` : '';
 
       const maxSelectable = isSharedTeam6 ? Math.min(6, totalD, availD) : Math.min(totalD, availD);
       const periodSubText = hasSelection && startDate && endDate
         ? formatDateRange(startDate, endDate)
-        : 'Selecciona un mes para ver la disponibilidad exacta';
+        : t('booking.m.pick_month_exact_avail');
 
       sharedZoneBlockHtml = `
         ${suggestionHtml}
@@ -7834,32 +8029,32 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="desk-inventory-card">
           <div class="desk-inventory-header">
             <div>
-              <strong>Zona Compartida – Escritorios Fijos</strong>
+              <strong>${htmlEscape(t('booking.m.shared_inv_title'))}</strong>
               <span class="desk-inventory-sub">${htmlEscape(periodSubText)}</span>
             </div>
             <span class="desk-availability-pill ${availD > 0 ? 'is-ok' : 'is-empty'}">
-              Disponibles: ${availD} de ${totalD} escritorios fijos
+              ${htmlEscape(t('booking.m.shared_avail_pill', { avail: availD, total: totalD }))}
             </span>
           </div>
           ${availD === 0 ? `
             <div class="auth-denied-box" style="margin-top:0.75rem;">
-              <strong>Sin escritorios disponibles</strong>
-              <p style="margin:0.25rem 0 0;">No hay escritorios disponibles en la Zona Compartida para el período seleccionado. Prueba con otra fecha de inicio.</p>
+              <strong>${htmlEscape(t('booking.m.shared_none_title'))}</strong>
+              <p style="margin:0.25rem 0 0;">${htmlEscape(t('booking.m.shared_none_body'))}</p>
             </div>
           ` : `
             <div class="desk-stepper-row">
               <div>
-                <strong>${isSharedTeam6 ? '¿Cuántos escritorios necesita tu equipo?' : 'Cantidad de escritorios a reservar'}</strong>
+                <strong>${htmlEscape(isSharedTeam6 ? t('booking.m.shared_how_many_team') : t('booking.m.shared_how_many_ind'))}</strong>
                 <small style="display:block; color:var(--color-neutral-muted);">
-                  ${isSharedTeam6
-                    ? `Plan Equipo cubre hasta 6 escritorios (máximo disponible ahora: ${maxSelectable}).`
-                    : `$${indUnitPrice}/escritorio/mes + IVA · Incluye ${4 * activeDesksCount}h de sala/mes (Beijing/Londres).`}
+                  ${htmlEscape(isSharedTeam6
+                    ? t('booking.m.shared_sub_team', { max: maxSelectable })
+                    : t('booking.m.shared_sub_ind', { price: indUnitPrice, hours: 4 * activeDesksCount }))}
                 </small>
               </div>
               <div class="persons-stepper-control desk-stepper-control">
-                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxSelectable})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="Reducir escritorios">-</button>
+                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(-1, ${maxSelectable})" ${activeDesksCount <= 1 ? 'disabled' : ''} aria-label="${htmlEscape(t('booking.m.dec_desks_aria'))}">-</button>
                 <span class="persons-count-num">${activeDesksCount}</span>
-                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxSelectable})" ${activeDesksCount >= maxSelectable ? 'disabled' : ''} aria-label="Aumentar escritorios">+</button>
+                <button type="button" class="btn-person-step" onclick="window.stepBookingDesks(1, ${maxSelectable})" ${activeDesksCount >= maxSelectable ? 'disabled' : ''} aria-label="${htmlEscape(t('booking.m.inc_desks_aria'))}">+</button>
               </div>
             </div>
           `}
@@ -7868,7 +8063,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const hoursNoticeHtml = (!isOfficePlan && hasSelection && hoursPerMonth > 0)
-      ? `<div class="daypass-strict-notice"><strong>Bolsa de Horas de Sala:</strong> ${htmlEscape(hoursCopy)}</div>`
+      ? `<div class="daypass-strict-notice"><strong>${htmlEscape(t('booking.m.hours_wallet_title'))}</strong> ${htmlEscape(hoursCopy)}</div>`
       : '';
 
     return {
@@ -7939,7 +8134,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const startDayControl = document.getElementById('monthly-start-day-control');
     const daySelect = document.getElementById('monthly-start-day');
     const rangeSpan = document.getElementById('monthly-start-day-range');
-    const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => h.name.toLowerCase() + 's');
+    const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => {
+      const dName = t(`hours.day_${h.day}`);
+      return isEn() ? `${dName}s` : `${dName.toLowerCase()}s`;
+    });
     if (startDayControl) {
       startDayControl.hidden = !m.hasSelection;
     }
@@ -7969,7 +8167,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (rangeSpan) {
       rangeSpan.textContent = m.hasSelection
-        ? `${formatDateRange(m.startDate, m.endDate)}${closedNames.length ? ` · ${closedNames.join(', ')} cerrados` : ''}`
+        ? `${formatDateRange(m.startDate, m.endDate)}${closedNames.length ? t('booking.m.closed_days_suffix', { days: closedNames.join(', ') }) : ''}`
         : '';
     }
 
@@ -8030,7 +8228,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileBtn) {
       mobileBtn.disabled = !m.canProceed;
       mobileBtn.classList.toggle('is-blocked', !m.canProceed);
-      mobileBtn.textContent = m.canProceed ? 'Continuar a cotización →' : m.disabledReason;
+      mobileBtn.textContent = m.canProceed ? t('booking.side.continue_quote') : m.disabledReason;
       mobileBtn.onclick = () => window.advanceStep();
     }
 
@@ -8092,26 +8290,29 @@ document.addEventListener('DOMContentLoaded', () => {
       startDayOptions.sort((a, b) => a - b);
     }
     const daySelectOptKey = hasSelection && startMonth ? `${startMonth}:${startDayOptions.join(',')}` : '';
-    const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => h.name.toLowerCase() + 's');
+    const closedNames = db.getBusinessHours().filter(h => !h.abierto).map(h => {
+      const dName = t(`hours.day_${h.day}`);
+      return isEn() ? `${dName}s` : `${dName.toLowerCase()}s`;
+    });
     const monthlyCalendarHtml = `
       <div class="monthly-calendar">
         <div class="monthly-calendar-header">
           <div>
-            <strong>Selecciona el rango mensual</strong>
-            <span>Elige el mes de inicio y extiende hasta 12 meses continuos.</span>
+            <strong>${htmlEscape(t('booking.m.cal_title'))}</strong>
+            <span>${htmlEscape(t('booking.m.cal_sub'))}</span>
           </div>
           <div class="monthly-calendar-header-actions">
-            <div class="monthly-year-nav" role="group" aria-label="Navegar por año">
-              <button type="button" id="monthly-year-nav-prev" class="monthly-year-nav-btn" aria-label="Año anterior" onclick="window.stepMonthlyCalendarYear(-1)" ${activeYear <= minYear ? 'disabled' : ''}>‹</button>
+            <div class="monthly-year-nav" role="group" aria-label="${htmlEscape(t('booking.m.year_nav_aria'))}">
+              <button type="button" id="monthly-year-nav-prev" class="monthly-year-nav-btn" aria-label="${htmlEscape(t('booking.m.prev_year_aria'))}" onclick="window.stepMonthlyCalendarYear(-1)" ${activeYear <= minYear ? 'disabled' : ''}>‹</button>
               <span id="monthly-year-nav-label" class="monthly-year-nav-label" aria-live="polite">${activeYear}</span>
-              <button type="button" id="monthly-year-nav-next" class="monthly-year-nav-btn" aria-label="Año siguiente" onclick="window.stepMonthlyCalendarYear(1)" ${activeYear >= maxYear ? 'disabled' : ''}>›</button>
+              <button type="button" id="monthly-year-nav-next" class="monthly-year-nav-btn" aria-label="${htmlEscape(t('booking.m.next_year_aria'))}" onclick="window.stepMonthlyCalendarYear(1)" ${activeYear >= maxYear ? 'disabled' : ''}>›</button>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.resetMonthlyRange()">Reiniciar selección</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.resetMonthlyRange()">${htmlEscape(t('booking.m.reset_btn'))}</button>
           </div>
         </div>
         <div id="monthly-cross-year-slot">${crossYearBannerHtml}</div>
         <div id="monthly-selection-strip-slot">${selectionStripHtml}</div>
-        <div class="monthly-calendar-grid" id="monthly-calendar-grid" role="group" aria-label="Calendario de meses Enero a Diciembre">
+        <div class="monthly-calendar-grid" id="monthly-calendar-grid" role="group" aria-label="${htmlEscape(t('booking.m.grid_aria'))}">
           ${buildMonthlyCalendarCellsHtml(
             activeYear,
             availCtx,
@@ -8123,22 +8324,22 @@ document.addEventListener('DOMContentLoaded', () => {
             occupiedClickNotice ? occupiedClickNotice.monthKey : null
           )}
         </div>
-        <div class="monthly-calendar-legend" aria-label="Leyenda de disponibilidad mensual">
-          <span><i class="leg-dot is-full-cov"></i>Mes completo</span>
-          <span><i class="leg-dot is-partial-cov"></i>Parcial (tu reserva)</span>
-          <span><i class="leg-dot is-occupied"></i>Ocupada</span>
-          <span><i class="leg-dot is-gap"></i>Solo consulta</span>
+        <div class="monthly-calendar-legend" aria-label="${htmlEscape(t('booking.m.legend_aria'))}">
+          <span><i class="leg-dot is-full-cov"></i>${htmlEscape(t('booking.m.leg_full'))}</span>
+          <span><i class="leg-dot is-partial-cov"></i>${htmlEscape(t('booking.m.leg_partial'))}</span>
+          <span><i class="leg-dot is-occupied"></i>${htmlEscape(t('booking.m.leg_occupied'))}</span>
+          <span><i class="leg-dot is-gap"></i>${htmlEscape(t('booking.m.leg_gap'))}</span>
         </div>
         <div class="monthly-start-day-control" id="monthly-start-day-control" ${hasSelection ? '' : 'hidden'}>
-          <label for="monthly-start-day">Día exacto de inicio</label>
+          <label for="monthly-start-day">${htmlEscape(t('booking.m.start_day_label'))}</label>
           <select id="monthly-start-day" class="form-control" data-start-month="${htmlEscape(daySelectOptKey)}" onchange="window.setMonthlyStartDay(this.value)" ${hasSelection ? '' : 'disabled'}>
             ${hasSelection
               ? startDayOptions.map(day => `<option value="${day}" ${day === activeStartDay ? 'selected' : ''}>${day}</option>`).join('')
               : '<option value="">—</option>'}
           </select>
-          <span id="monthly-start-day-range">${hasSelection
-            ? `${formatDateRange(startDate, endDate)}${closedNames.length ? ` · ${closedNames.join(', ')} cerrados` : ''}`
-            : ''}</span>
+          <span id="monthly-start-day-range">${htmlEscape(hasSelection
+            ? `${formatDateRange(startDate, endDate)}${closedNames.length ? t('booking.m.closed_days_suffix', { days: closedNames.join(', ') }) : ''}`
+            : '')}</span>
         </div>
       </div>
     `;
@@ -8146,25 +8347,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const extraChipsHtml = extraDayPassDates.map(d => `
       <span class="daypass-day-chip">
         ${htmlEscape(d)}
-        <button type="button" onclick="window.toggleFlexExtraDayPassDate('${d}')" aria-label="Quitar ${d}">×</button>
+        <button type="button" onclick="window.toggleFlexExtraDayPassDate('${d}')" aria-label="${htmlEscape(t('booking.dp.remove_date_aria', { date: d }))}">×</button>
       </span>
     `).join('');
+
+    const flexExtraPillText = state.booking.flexExtraDayPassEnabled
+      ? (extraDayPassDates.length
+        ? (extraDayPassDates.length === 1 ? t('booking.m.day_one') : t('booking.m.day_many', { count: extraDayPassDates.length }))
+        : t('booking.flex.pill_active'))
+      : t('booking.flex.pill_optional');
 
     const flexExtraSectionHtml = isFreelancerFlex ? `
       <div class="flex-extra-days-box">
         <button type="button" class="flex-extra-days-toggle" aria-expanded="${Boolean(state.booking.flexExtraDayPassEnabled)}" onclick="window.toggleFlexExtraDayPassPanel()">
-          <span>+ ¿Necesitas días adicionales en Área Social fuera de los meses de tu plan? (Day Pass · $10/día + IVA)</span>
-          <span class="flex-extra-days-toggle-pill">${state.booking.flexExtraDayPassEnabled ? (extraDayPassDates.length ? `${extraDayPassDates.length} ${extraDayPassDates.length === 1 ? 'día' : 'días'}` : 'Activo') : 'Opcional'}</span>
+          <span>${htmlEscape(t('booking.flex.toggle_label'))}</span>
+          <span class="flex-extra-days-toggle-pill">${htmlEscape(flexExtraPillText)}</span>
         </button>
         ${state.booking.flexExtraDayPassEnabled ? `
           <div class="flex-extra-days-body">
             ${renderFlexExtraDayPassCalendar(startMonth || currentMonth, endMonth || currentMonth)}
             <div>
               <div class="daypass-chips-heading">
-                <strong>Días adicionales seleccionados (${extraDayPassDates.length}):</strong>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.clearFlexExtraDayPassDates()" ${extraDayPassDates.length ? '' : 'disabled'}>Deseleccionar días adicionales</button>
+                <strong>${htmlEscape(t('booking.flex.selected_heading', { count: extraDayPassDates.length }))}</strong>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.clearFlexExtraDayPassDates()" ${extraDayPassDates.length ? '' : 'disabled'}>${htmlEscape(t('booking.flex.clear_btn'))}</button>
               </div>
-              <div class="daypass-days-chips">${extraChipsHtml || '<span style="font-size:0.78rem; color:var(--color-neutral-muted);">Ningún día adicional seleccionado. Cambia de mes en el calendario para agregar días fuera de tu plan.</span>'}</div>
+              <div class="daypass-days-chips">${extraChipsHtml || `<span style="font-size:0.78rem; color:var(--color-neutral-muted);">${htmlEscape(t('booking.flex.empty_hint'))}</span>`}</div>
             </div>
           </div>
         ` : ''}
@@ -8174,37 +8381,40 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- BLOQUE OFICINAS PRIVADAS (ÚNICA FUENTE DE VERDAD: unitAvailabilityMap) ---
     let officeSelectorCardHtml = '';
     if (isOfficePlan) {
+      const rateSuffix = isEn() ? '/mo + VAT' : '/mes + IVA';
       officeSelectorCardHtml = `
         <div class="booking-surface-card office-selector-block">
           <div class="booking-office-selector-head">
-            <h2 class="booking-card-heading">${isFullOfficePlan ? 'Selecciona tu Oficina Privada' : 'Elige tu oficina (Oficina 10 u Oficina 11)'}</h2>
-            <span class="booking-card-count">${eligibleOffices.length} ${eligibleOffices.length === 1 ? 'oficina' : 'oficinas'}</span>
+            <h2 class="booking-card-heading">${htmlEscape(isFullOfficePlan ? t('booking.m.select_private_office') : t('booking.m.select_mixed_office'))}</h2>
+            <span class="booking-card-count">${eligibleOffices.length} ${htmlEscape(eligibleOffices.length === 1 ? t('booking.m.office_one') : t('booking.m.office_many'))}</span>
           </div>
           <div class="physical-units-grid">
             ${eligibleOffices.map(u => {
               const isSelected = selectedOffice && u.id === selectedOffice.id;
               const uPrice = Number(u.monthly_price || 550);
               const uThumb = getOfficePhotoSet(u)[0];
-              const entry = unitAvailabilityMap[u.id] || { status: 'free', label: 'Disponible', isBusy: false };
+              const uName = trSpace(u);
+              const entry = unitAvailabilityMap[u.id] || { status: 'free', label: t('booking.m.status_available'), isBusy: false };
               const pillCls = entry.status === 'busy' ? 'is-busy' : (entry.status === 'partial' ? 'is-partial' : 'is-free');
+              const desksNum = Number(u.total_desks || 4);
               return `
                 <div role="button" tabindex="0"
                   data-unit-id="${htmlEscape(u.id)}"
                   class="unit-slot-card unit-visual-card ${entry.isBusy ? 'is-busy-card' : 'is-available'} ${isSelected ? 'is-selected' : ''}"
                   onclick="window.selectMonthlyUnit('${htmlEscape(u.id)}')"
                   onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.selectMonthlyUnit('${htmlEscape(u.id)}');}">
-                  <img class="unit-card-thumb" src="${htmlEscape(uThumb)}" alt="${htmlEscape(u.nombre)}" loading="lazy" />
+                  <img class="unit-card-thumb" src="${htmlEscape(uThumb)}" alt="${htmlEscape(uName)}" loading="lazy" />
                   <div class="unit-card-content">
                     <div class="unit-card-top-row">
-                      <span class="unit-slot-name">${htmlEscape(u.nombre)}</span>
+                      <span class="unit-slot-name">${htmlEscape(uName)}</span>
                       <span class="unit-avail-pill ${pillCls}">${htmlEscape(entry.label)}</span>
                     </div>
                     <span class="unit-card-price">
-                      ${isFullOfficePlan ? `${htmlEscape(formatOfficeCapacityRange(u))} · $${uPrice.toLocaleString('en-US')}/mes + IVA` : `${Number(u.total_desks || 4)} escritorios fijos`}
+                      ${isFullOfficePlan ? `${htmlEscape(formatOfficeCapacityRange(u))} · $${uPrice.toLocaleString('en-US')}${htmlEscape(rateSuffix)}` : htmlEscape(t('booking.side.desk_fixed_many', { count: desksNum }))}
                     </span>
                     <div class="unit-card-bottom-row">
-                      <span class="unit-slot-meta">${isFullOfficePlan ? 'Uso exclusivo' : htmlEscape(formatOfficeCapacityRange(u))}</span>
-                      <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openOfficePhotosLightbox('${htmlEscape(u.id)}')">Ver fotos</button>
+                      <span class="unit-slot-meta">${isFullOfficePlan ? htmlEscape(t('booking.m.exclusive_use')) : htmlEscape(formatOfficeCapacityRange(u))}</span>
+                      <button type="button" class="unit-card-photos-link" onclick="event.stopPropagation(); window.openOfficePhotosLightbox('${htmlEscape(u.id)}')">${htmlEscape(t('booking.er.view_photos'))}</button>
                     </div>
                   </div>
                 </div>
@@ -8272,7 +8482,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileBtn) {
       mobileBtn.disabled = !canProceed;
       mobileBtn.classList.toggle('is-blocked', !canProceed);
-      mobileBtn.textContent = canProceed ? 'Continuar a cotización →' : disabledReason;
+      mobileBtn.textContent = canProceed ? t('booking.side.continue_quote') : disabledReason;
       mobileBtn.onclick = () => window.advanceStep();
     }
 
@@ -8442,6 +8652,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
 
     const applyFreshStart = targetMonth => {
       const validDays = getValidMonthlyStartDays(targetMonth, ctx);
@@ -8490,21 +8701,24 @@ document.addEventListener('DOMContentLoaded', () => {
       // Clic para EXTENDER a un mes posterior: validar tope de 12 meses y rango exacto completo (incluyendo desborde)
       const candDur = monthDistance(startMonth, monthKey) + 1;
       if (candDur > MONTHLY_MAX_DURATION_MONTHS) {
-        state.booking.extensionRejectNotice = 'Cada solicitud admite un máximo de 12 meses continuos';
+        state.booking.extensionRejectMeta = { kind: 'max12' };
+        state.booking.extensionRejectNotice = t('booking.m.max_12_months_notice');
       } else {
         const effStart = state.booking.lockedStartDate || state.booking.selectedDate;
         const candEnd = computeMonthlyEffectiveEndDate(effStart, candDur);
         const blocker = findFirstBlockingDateInRange(effStart, candEnd, ctx);
 
         if (blocker) {
-          const monthLabelEs = formatMonthLabel(monthKey);
+          const monthLabelLoc = formatMonthLabel(monthKey);
           if (blocker.slice(0, 7) < monthKey) {
             // El mes clickeado está libre después de un bloqueo intermedio → tratar como nuevo Inicio limpio
             applyFreshStart(monthKey);
-            state.booking.extensionRejectNotice = `No es posible extender hasta ${monthLabelEs} porque la oficina está reservada desde el ${formatIsoSlash(blocker)}. Se seleccionó ${monthLabelEs} como nuevo inicio.`;
+            state.booking.extensionRejectMeta = { kind: 'switched', monthKey, blocker };
+            state.booking.extensionRejectNotice = t('booking.m.ext_blocked_switched', { month: monthLabelLoc, date: formatIsoSlash(blocker) });
           } else {
             // Mantener intacta la selección válida anterior sin pintar meses ocupados
-            state.booking.extensionRejectNotice = `No es posible extender hasta ${monthLabelEs} porque la oficina está reservada desde el ${formatIsoSlash(blocker)}.`;
+            state.booking.extensionRejectMeta = { kind: 'kept', monthKey, blocker };
+            state.booking.extensionRejectNotice = t('booking.m.ext_blocked_kept', { month: monthLabelLoc, date: formatIsoSlash(blocker) });
           }
         } else {
           if (!state.booking.lockedStartDate && effStart) {
@@ -8546,6 +8760,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
     state.booking.hasUserPickedStart = true;
     if (!state.booking.lockedStartDate && effStart) {
       state.booking.lockedStartDate = effStart;
@@ -8571,6 +8786,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
     state.booking.lastMonthlyFetchKey = '';
     state.booking.lastDeskFetchKey = '';
     state.booking.lastSocialFetchKey = '';
@@ -8609,6 +8825,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
     updateMonthlySelectedDate();
     state.booking.lastMonthlyFetchKey = '';
     state.booking.lastSocialFetchKey = '';
@@ -8627,6 +8844,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.booking.insufficientGapMonthKey = null;
     state.booking.occupiedClickMonthKey = null;
     state.booking.extensionRejectNotice = null;
+    state.booking.extensionRejectMeta = null;
     state.booking.monthlyCalendarYearManual = false;
     state.booking.lastDeskFetchKey = '';
     const bounds = db.getPlanPeopleBounds(state.booking.selectedPlanId, unitId, state.booking.desksCount);

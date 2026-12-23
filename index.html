@@ -25,26 +25,31 @@
   <header class="site-header" id="site-header">
     <div class="container header-container">
       <!-- Logotipo oficial METRO-HUB (blanco sobre fotografía, color al hacer scroll) -->
-      <a href="#inicio" class="header-logo-link" data-nav="home" aria-label="METRO-HUB Inicio">
+      <a href="#inicio" class="header-logo-link" data-nav="home" aria-label="METRO-HUB Inicio" data-i18n-aria-label="header.logo_aria">
         <img src="assets/img/logo-metrohub-white.svg" alt="METRO-HUB" class="site-logo-img site-logo-white" />
         <img src="assets/img/logo-metrohub-orange.svg" alt="" aria-hidden="true" class="site-logo-img site-logo-color" />
       </a>
 
       <!-- Navegación desktop limpia -->
-      <nav class="nav-desktop" aria-label="Navegación principal">
-        <a href="#inicio" class="nav-link active" data-nav="home">Inicio</a>
-        <a href="#galeria" class="nav-link" data-nav="gallery">Galería</a>
-        <a href="#ubicacion" class="nav-link" data-nav="location">Ubicación</a>
-        <a href="#contacto" class="nav-link" data-nav="contact">Contacto</a>
+      <nav class="nav-desktop" aria-label="Navegación principal" data-i18n-aria-label="nav.main_aria">
+        <a href="#inicio" class="nav-link active" data-nav="home" data-i18n="nav.home">Inicio</a>
+        <a href="#galeria" class="nav-link" data-nav="gallery" data-i18n="nav.gallery">Galería</a>
+        <a href="#ubicacion" class="nav-link" data-nav="location" data-i18n="nav.location">Ubicación</a>
+        <a href="#contacto" class="nav-link" data-nav="contact" data-i18n="nav.contact">Contacto</a>
       </nav>
 
       <!-- Acciones de cabecera -->
       <div class="header-actions">
-        <button class="btn-my-reservations" data-nav="reservations" title="Ver mis reservas registradas">
-          <span>Mis Reservas</span>
+        <div class="mh-lang-switch is-header" role="group" data-lang-group aria-label="Selector de idioma" data-i18n-aria-label="lang.group_aria">
+          <button type="button" class="mh-lang-btn is-active" data-lang-btn="es" aria-pressed="true" aria-label="Cambiar idioma a Español" onclick="window.setLang('es')">ES</button>
+          <span class="mh-lang-sep" aria-hidden="true">|</span>
+          <button type="button" class="mh-lang-btn" data-lang-btn="en" aria-pressed="false" aria-label="Switch language to English" onclick="window.setLang('en')">EN</button>
+        </div>
+        <button class="btn-my-reservations" data-nav="reservations" title="Ver mis reservas registradas" data-i18n-title="nav.my_reservations_title">
+          <span data-i18n="nav.my_reservations">Mis Reservas</span>
         </button>
         <div class="header-profile-menu" id="header-profile-menu" hidden>
-          <button type="button" class="header-profile-trigger" id="header-profile-trigger" aria-haspopup="true" aria-expanded="false" aria-label="Menú de perfil">
+          <button type="button" class="header-profile-trigger" id="header-profile-trigger" aria-haspopup="true" aria-expanded="false" aria-label="Menú de perfil" data-i18n-aria-label="nav.profile_aria">
             <span class="header-profile-avatar" id="header-profile-initials">VM</span>
           </button>
           <div class="header-profile-dropdown" id="header-profile-dropdown" role="menu" hidden>
@@ -55,23 +60,23 @@
             <div class="header-profile-divider"></div>
             <button type="button" class="header-profile-item" id="header-profile-reservations" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-              <span>Mis Reservas y Bolsa de Horas</span>
+              <span data-i18n="nav.profile_reservations">Mis Reservas y Bolsa de Horas</span>
             </button>
             <button type="button" class="header-profile-item" id="header-profile-admin" role="menuitem" hidden>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-              <span>Panel de Administración</span>
+              <span data-i18n="nav.profile_admin">Panel de Administración</span>
             </button>
             <button type="button" class="header-profile-item is-danger" id="header-logout" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-              <span>Cerrar sesión</span>
+              <span data-i18n="nav.logout">Cerrar sesión</span>
             </button>
           </div>
         </div>
-        <button class="btn btn-primary-darktext btn-header-cta" data-nav="booking">
+        <button class="btn btn-primary-darktext btn-header-cta" data-nav="booking" data-i18n="nav.book_cta">
           Reserva tu espacio
         </button>
         <!-- Botón menú hamburguesa en móvil -->
-        <button class="btn-hamburger" id="btn-hamburger" aria-label="Abrir menú de navegación" aria-expanded="false">
+        <button class="btn-hamburger" id="btn-hamburger" aria-label="Abrir menú de navegación" data-i18n-aria-label="nav.hamburger_aria" aria-expanded="false">
           <span></span>
           <span></span>
           <span></span>
@@ -82,51 +87,59 @@
 
   <!-- MENÚ GAVETA MÓVIL (DRAWER) -->
   <div class="mobile-drawer-overlay" id="mobile-drawer-overlay"></div>
-  <aside class="mobile-drawer" id="mobile-drawer" aria-label="Menú móvil">
+  <aside class="mobile-drawer" id="mobile-drawer" aria-label="Menú móvil" data-i18n-aria-label="drawer.aria">
     <div>
       <div class="mobile-drawer-header">
         <img src="assets/img/logo-metrohub-orange.svg" alt="METRO-HUB" style="height: 36px;" />
-        <button class="btn-outline btn-sm" id="btn-drawer-close" aria-label="Cerrar menú">✕</button>
+        <button class="btn-outline btn-sm" id="btn-drawer-close" aria-label="Cerrar menú" data-i18n-aria-label="drawer.close_aria">✕</button>
       </div>
       <nav class="mobile-drawer-nav">
         <a href="#inicio" class="mobile-drawer-link" data-nav="home">
-          <span>Inicio</span>
+          <span data-i18n="nav.home">Inicio</span>
           <span>→</span>
         </a>
         <a href="#galeria" class="mobile-drawer-link" data-nav="gallery">
-          <span>Galería</span>
+          <span data-i18n="nav.gallery">Galería</span>
           <span>→</span>
         </a>
         <a href="#ubicacion" class="mobile-drawer-link" data-nav="location">
-          <span>Ubicación</span>
+          <span data-i18n="nav.location">Ubicación</span>
           <span>→</span>
         </a>
         <a href="#contacto" class="mobile-drawer-link" data-nav="contact">
-          <span>Contacto</span>
+          <span data-i18n="nav.contact">Contacto</span>
           <span>→</span>
         </a>
         <a href="#" class="mobile-drawer-link" data-nav="reservations">
-          <span>Mis Reservas</span>
+          <span data-i18n="nav.my_reservations">Mis Reservas</span>
           <span>→</span>
         </a>
         <a href="#admin" class="mobile-drawer-link" id="mobile-drawer-admin" data-nav="admin" hidden>
-          <span>Panel de Administración</span>
+          <span data-i18n="nav.profile_admin">Panel de Administración</span>
           <span>→</span>
         </a>
       </nav>
+      <div class="mobile-drawer-lang-row">
+        <span class="mobile-drawer-lang-label" data-i18n="lang.mobile_label">Idioma</span>
+        <div class="mh-lang-switch is-mobile" role="group" data-lang-group aria-label="Selector de idioma" data-i18n-aria-label="lang.group_aria">
+          <button type="button" class="mh-lang-btn is-active" data-lang-btn="es" aria-pressed="true" aria-label="Cambiar idioma a Español" onclick="window.setLang('es')">ES</button>
+          <span class="mh-lang-sep" aria-hidden="true">|</span>
+          <button type="button" class="mh-lang-btn" data-lang-btn="en" aria-pressed="false" aria-label="Switch language to English" onclick="window.setLang('en')">EN</button>
+        </div>
+      </div>
     </div>
     <div class="mobile-drawer-footer">
       <div class="mobile-drawer-user" id="mobile-drawer-user" hidden style="padding: 0.65rem 0.85rem; margin-bottom: 0.5rem; border-radius: var(--radius-md); background: var(--color-neutral-bg); border: 1px solid var(--color-neutral-border); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
         <span id="mobile-drawer-user-name" style="font-size: 0.85rem; font-weight: 600; color: var(--color-neutral-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
-        <button type="button" class="btn btn-outline btn-sm" id="mobile-drawer-logout" style="flex-shrink: 0;">Cerrar sesión</button>
+        <button type="button" class="btn btn-outline btn-sm" id="mobile-drawer-logout" style="flex-shrink: 0;" data-i18n="nav.logout">Cerrar sesión</button>
       </div>
-      <button class="btn btn-primary btn-lg" style="width: 100%;" data-nav="booking">
+      <button class="btn btn-primary btn-lg" style="width: 100%;" data-nav="booking" data-i18n="nav.book_cta">
         Reserva tu espacio
       </button>
-      <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="width: 100%;">
+      <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="width: 100%;" data-i18n="drawer.whatsapp_cta">
         Hablar con un asesor por WhatsApp
       </a>
-      <p style="font-size: 0.72rem; color: var(--color-neutral-muted); text-align: center; margin-top: 0.5rem;">
+      <p style="font-size: 0.72rem; color: var(--color-neutral-muted); text-align: center; margin-top: 0.5rem;" data-i18n="drawer.address_short">
         CC Paseo Las Mercedes, Piso 2, Local 154 · Caracas
       </p>
     </div>
@@ -140,39 +153,39 @@
     <section class="hero-photo-section" id="hero">
       <div class="hero-photo-media" id="hero-slideshow-layers" aria-hidden="true">
         <div class="hero-slide-layer is-active">
-          <img id="hero-panoramic-img" src="assets/img/espacios/area-social/img-4241.jpg" alt="Espacios reales de METRO-HUB Coworking en Paseo Las Mercedes, Caracas" class="hero-photo-img" />
+          <img id="hero-panoramic-img" src="assets/img/espacios/area-social/img-4241.jpg" alt="Espacios reales de METRO-HUB Coworking en Paseo Las Mercedes, Caracas" data-i18n-alt="hero.photo_alt" class="hero-photo-img" />
         </div>
       </div>
       <div class="hero-photo-scrim" aria-hidden="true"></div>
       <div class="container hero-photo-inner">
         <div class="hero-photo-content">
-          <span class="hero-location-eyebrow">PASEO LAS MERCEDES · CARACAS</span>
-          <h1 class="hero-photo-title">TU CENTRO DE OPERACIONES</h1>
-          <p class="hero-photo-subtitle">
+          <span class="hero-location-eyebrow" data-i18n="hero.eyebrow">PASEO LAS MERCEDES · CARACAS</span>
+          <h1 class="hero-photo-title" data-i18n="hero.title">TU CENTRO DE OPERACIONES</h1>
+          <p class="hero-photo-subtitle" data-i18n="hero.subtitle">
             Tú traes las ideas. Nosotros creamos el espacio.
           </p>
           <div class="hero-photo-actions">
-            <button type="button" class="btn-hero-pill" data-nav="home" data-section="section-spaces">
+            <button type="button" class="btn-hero-pill" data-nav="home" data-section="section-spaces" data-i18n="hero.cta_primary">
               Reserva tu espacio
             </button>
             <button type="button" class="hero-secondary-link" data-nav="home" data-section="section-spaces">
-              <span>Explorar espacios</span>
+              <span data-i18n="hero.cta_secondary">Explorar espacios</span>
               <span aria-hidden="true">↓</span>
             </button>
           </div>
         </div>
       </div>
-      <div class="hero-slide-indicators" id="hero-slide-indicators" role="tablist" aria-label="Galería de portada METRO-HUB"></div>
+      <div class="hero-slide-indicators" id="hero-slide-indicators" role="tablist" aria-label="Galería de portada METRO-HUB" data-i18n-aria-label="hero.indicators_aria"></div>
     </section>
 
     <!-- 2. SECCIÓN: NUESTROS ESPACIOS (Sobre #FAF6F1) -->
     <section class="section-home-areas" id="section-spaces">
       <div class="container">
         <header class="editorial-section-head reveal-on-scroll">
-          <h2 class="editorial-section-title">Nuestros espacios</h2>
+          <h2 class="editorial-section-title" data-i18n="home.spaces.title">Nuestros espacios</h2>
         </header>
 
-        <div class="home-areas-grid" id="spaces-cards-grid" aria-label="Nuestros espacios">
+        <div class="home-areas-grid" id="spaces-cards-grid" aria-label="Nuestros espacios" data-i18n-aria-label="home.spaces.grid_aria">
           <!-- 4 tarjetas fotográficas verticales renderizadas dinámicamente desde Supabase -->
         </div>
       </div>
@@ -182,18 +195,18 @@
     <section class="svc-section" id="section-experience" aria-labelledby="experience-heading">
       <div class="container">
         <header class="editorial-section-head editorial-section-head-row reveal-on-scroll">
-          <h2 class="editorial-section-title" id="experience-heading">Tu jornada en METRO-HUB</h2>
+          <h2 class="editorial-section-title" id="experience-heading" data-i18n="home.exp.title">Tu jornada en METRO-HUB</h2>
           <button type="button" class="editorial-inline-link" onclick="window.openGalleryFromExperience('all')">
-            <span>Ver recorrido en Galería</span>
+            <span data-i18n="home.exp.gallery_link">Ver recorrido en Galería</span>
             <span aria-hidden="true">→</span>
           </button>
         </header>
 
         <!-- Tira minimalista con los 4 datos clave en vivo desde Supabase -->
-        <div class="journey-metrics-strip" aria-label="Cifras y horarios del espacio">
-          <span class="journey-metric-item"><span id="stat-rooms-count">4</span> Salas Ejecutivas</span>
-          <span class="journey-metric-item">Área Social · <span id="stat-social-cap">25</span> personas</span>
-          <span class="journey-metric-item">Gran Salón · <span id="stat-salon-cap">190</span> personas</span>
+        <div class="journey-metrics-strip" id="journey-metrics-strip" aria-label="Cifras y horarios del espacio" data-i18n-aria-label="home.exp.metrics_aria">
+          <span class="journey-metric-item" id="metric-rooms-wrap"><span id="stat-rooms-count">4</span> Salas Ejecutivas</span>
+          <span class="journey-metric-item" id="metric-social-wrap">Área Social · <span id="stat-social-cap">25</span> personas</span>
+          <span class="journey-metric-item" id="metric-salon-wrap">Gran Salón · <span id="stat-salon-cap">190</span> personas</span>
           <span class="journey-metric-item" id="stat-open-days">Lun–Sáb</span>
         </div>
 
@@ -206,16 +219,16 @@
     <section class="section-editorial-rooms" id="section-editorial-rooms">
       <div class="container">
         <header class="editorial-section-head editorial-section-head-row reveal-on-scroll">
-          <h2 class="editorial-section-title">Salas de reunión y Gran Salón</h2>
+          <h2 class="editorial-section-title" data-i18n="home.rooms.title">Salas de reunión y Gran Salón</h2>
 
-          <div class="editorial-underline-tabs" id="editorial-rooms-filter" role="tablist" aria-label="Filtrar salas y eventos">
-            <button type="button" class="editorial-tab-btn active" role="tab" aria-selected="true" data-editorial-filter="all">Todas</button>
-            <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="salas">Salas de Reunión</button>
-            <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="eventos">Eventos</button>
+          <div class="editorial-underline-tabs" id="editorial-rooms-filter" role="tablist" aria-label="Filtrar salas y eventos" data-i18n-aria-label="home.rooms.filter_aria">
+            <button type="button" class="editorial-tab-btn active" role="tab" aria-selected="true" data-editorial-filter="all" data-i18n="home.rooms.tab_all">Todas</button>
+            <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="salas" data-i18n="home.rooms.tab_rooms">Salas de Reunión</button>
+            <button type="button" class="editorial-tab-btn" role="tab" aria-selected="false" data-editorial-filter="eventos" data-i18n="home.rooms.tab_events">Eventos</button>
           </div>
         </header>
 
-        <div class="editorial-rooms-grid" id="editorial-rooms-grid" aria-label="Salas de reunión y espacios para eventos">
+        <div class="editorial-rooms-grid" id="editorial-rooms-grid" aria-label="Salas de reunión y espacios para eventos" data-i18n-aria-label="home.rooms.grid_aria">
           <!-- Cuadrícula amplia de 2 columnas renderizada dinámicamente desde Supabase -->
         </div>
       </div>
@@ -225,23 +238,23 @@
     <section class="section-plans" id="section-plans">
       <div class="container">
         <header class="editorial-section-head editorial-section-head-row reveal-on-scroll">
-          <h2 class="editorial-section-title">Planes y membresías</h2>
+          <h2 class="editorial-section-title" data-i18n="home.plans.title">Planes y membresías</h2>
 
           <!-- Pestañas limpias de filtro -->
-          <div class="editorial-underline-tabs plan-profile-tabs" role="tablist" aria-label="Filtrar planes por perfil">
-            <button type="button" class="segmented-btn editorial-tab-btn active" data-plan-type="all" aria-pressed="true">Todos</button>
-            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="day" aria-pressed="false">Por Día</button>
-            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="freelancers" aria-pressed="false">Freelancers</button>
-            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="offices" aria-pressed="false">Puesto Fijo y Oficinas</button>
+          <div class="editorial-underline-tabs plan-profile-tabs" role="tablist" aria-label="Filtrar planes por perfil" data-i18n-aria-label="home.plans.filter_aria">
+            <button type="button" class="segmented-btn editorial-tab-btn active" data-plan-type="all" aria-pressed="true" data-i18n="home.plans.tab_all">Todos</button>
+            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="day" aria-pressed="false" data-i18n="home.plans.tab_day">Por Día</button>
+            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="freelancers" aria-pressed="false" data-i18n="home.plans.tab_freelancers">Freelancers</button>
+            <button type="button" class="segmented-btn editorial-tab-btn" data-plan-type="offices" aria-pressed="false" data-i18n="home.plans.tab_offices">Puesto Fijo y Oficinas</button>
           </div>
         </header>
 
         <!-- Cuadrícula comparativa limpia de planes desde Supabase -->
-        <div class="plans-comparative-grid" id="plans-cards-grid" aria-label="Planes disponibles">
+        <div class="plans-comparative-grid" id="plans-cards-grid" aria-label="Planes disponibles" data-i18n-aria-label="home.plans.grid_aria">
           <!-- Tarjetas comparativas renderizadas dinámicamente desde Supabase -->
         </div>
 
-        <p class="plans-vat-footnote">Precios no incluyen IVA (16%).</p>
+        <p class="plans-vat-footnote" data-i18n="home.plans.vat_footnote">Precios no incluyen IVA (16%).</p>
       </div>
     </section>
 
@@ -348,12 +361,12 @@
       <!-- 1. Cabecera fotográfica compacta full-bleed (~260px) -->
       <div class="gx-stage-host" id="gx-stage-host">
         <header class="page-hero-compact" id="galeria-top">
-          <img src="assets/img/oficinas%20Metro-Hub/fotos-mejoradas/2f775883-cb66-4940-8c01-9f8071504fb9.webp" alt="Vista panorámica luminosa de METRO-HUB en Paseo Las Mercedes, Caracas" class="page-hero-compact-img" />
+          <img src="assets/img/oficinas%20Metro-Hub/fotos-mejoradas/2f775883-cb66-4940-8c01-9f8071504fb9.webp" alt="Vista panorámica luminosa de METRO-HUB en Paseo Las Mercedes, Caracas" data-i18n-alt="gallery.hero_alt" class="page-hero-compact-img" />
           <div class="page-hero-compact-scrim" aria-hidden="true"></div>
           <div class="container page-hero-compact-inner">
-            <span class="page-hero-compact-eyebrow">RECORRIDO VISUAL · PASEO LAS MERCEDES</span>
-            <h1 class="page-hero-compact-title">CADA ESPACIO, PENSADO PARA TU MEJOR JORNADA</h1>
-            <p class="page-hero-compact-sub">Luz natural, arquitectura contemporánea y rincones diseñados para enfocarte.</p>
+            <span class="page-hero-compact-eyebrow" data-i18n="gallery.hero_eyebrow">RECORRIDO VISUAL · PASEO LAS MERCEDES</span>
+            <h1 class="page-hero-compact-title" data-i18n="gallery.hero_title">CADA ESPACIO, PENSADO PARA TU MEJOR JORNADA</h1>
+            <p class="page-hero-compact-sub" data-i18n="gallery.hero_sub">Luz natural, arquitectura contemporánea y rincones diseñados para enfocarte.</p>
           </div>
         </header>
       </div>
@@ -361,21 +374,21 @@
       <!-- 2. Barra sticky clara de filtros subrayados (SIN contadores numéricos) -->
       <div class="gx-sticky" id="gallery-sticky-nav">
         <div class="container gx-sticky-inner">
-          <div class="gx-tabs" id="gallery-filter-bar" role="tablist" aria-label="Categorías de la galería"></div>
+          <div class="gx-tabs" id="gallery-filter-bar" role="tablist" aria-label="Categorías de la galería" data-i18n-aria-label="gallery.tabs_aria"></div>
         </div>
       </div>
 
       <!-- 3. Capítulos asimétricos Bento editoriales sobre #FAF6F1 -->
-      <div class="gx-body" id="gallery-showcase-grid" aria-label="Showroom fotográfico de METRO-HUB"></div>
+      <div class="gx-body" id="gallery-showcase-grid" aria-label="Showroom fotográfico de METRO-HUB" data-i18n-aria-label="gallery.grid_aria"></div>
 
       <!-- 4. Cierre suave en #F4EFE8 -->
       <div class="gx-closing-band">
         <div class="container gx-closing-inner">
           <div class="gx-closing-copy">
-            <h2 class="editorial-section-title">¿Listo para elegir tu espacio?</h2>
-            <p class="gx-closing-sub">Agenda una visita o reserva tu jornada hoy mismo en Paseo Las Mercedes.</p>
+            <h2 class="editorial-section-title" data-i18n="gallery.closing_title">¿Listo para elegir tu espacio?</h2>
+            <p class="gx-closing-sub" data-i18n="gallery.closing_sub">Agenda una visita o reserva tu jornada hoy mismo en Paseo Las Mercedes.</p>
           </div>
-          <button type="button" class="btn-hero-pill" data-nav="booking">
+          <button type="button" class="btn-hero-pill" data-nav="booking" data-i18n="gallery.closing_cta">
             Reserva tu espacio
           </button>
         </div>
@@ -388,11 +401,11 @@
     <section class="section-visit tab-view" id="view-location">
       <!-- 1. Cabecera fotográfica compacta full-bleed (~260px) -->
       <header class="page-hero-compact" id="ubicacion-top">
-        <img src="assets/img/espacios/lobbys-y-recepcion/img-4226.jpg" alt="Recepción de METRO-HUB en el C.C. Paseo Las Mercedes, Piso 2" class="page-hero-compact-img" />
+        <img src="assets/img/espacios/lobbys-y-recepcion/img-4226.jpg" alt="Recepción de METRO-HUB en el C.C. Paseo Las Mercedes, Piso 2" data-i18n-alt="loc.hero_alt" class="page-hero-compact-img" />
         <div class="page-hero-compact-scrim" aria-hidden="true"></div>
         <div class="container page-hero-compact-inner">
-          <span class="page-hero-compact-eyebrow">LAS MERCEDES · CARACAS</span>
-          <h1 class="page-hero-compact-title">PASEO LAS MERCEDES · PISO 2</h1>
+          <span class="page-hero-compact-eyebrow" data-i18n="loc.hero_eyebrow">LAS MERCEDES · CARACAS</span>
+          <h1 class="page-hero-compact-title" data-i18n="loc.hero_title">PASEO LAS MERCEDES · PISO 2</h1>
         </div>
       </header>
 
@@ -404,13 +417,14 @@
             <iframe
               class="location-map-embed"
               title="Mapa de C.C. Paseo Las Mercedes, Caracas"
+              data-i18n-title="loc.map_title"
               src="https://maps.google.com/maps?q=CC%20Paseo%20Las%20Mercedes%2C%20Caracas&t=&z=16&ie=UTF8&iwloc=&output=embed"
               loading="lazy"
               referrerpolicy="no-referrer-when-downgrade">
             </iframe>
             <div class="location-map-badge" aria-hidden="true">
               <span class="location-map-badge-dot"></span>
-              <span>METRO-HUB · Piso 2, Local 154</span>
+              <span data-i18n="loc.map_badge">METRO-HUB · Piso 2, Local 154</span>
             </div>
           </div>
 
@@ -418,26 +432,26 @@
           <aside class="location-info-card">
             <div class="location-info-top">
               <div class="location-info-block">
-                <span class="location-kicker">DIRECCIÓN</span>
-                <h2 class="location-address-title">C.C. Paseo Las Mercedes, Piso 2, Local 154</h2>
-                <p class="location-address-text">
+                <span class="location-kicker" data-i18n="loc.kicker_address">DIRECCIÓN</span>
+                <h2 class="location-address-title" data-i18n="loc.address_title">C.C. Paseo Las Mercedes, Piso 2, Local 154</h2>
+                <p class="location-address-text" data-i18n="loc.address_text">
                   Av. Pedro Eraso, Las Mercedes, Caracas, Venezuela.
                 </p>
               </div>
 
               <div class="location-info-block">
-                <span class="location-kicker">HORARIO OPERATIVO</span>
+                <span class="location-kicker" data-i18n="loc.kicker_hours">HORARIO OPERATIVO</span>
                 <dl class="location-hours-dl">
                   <div class="location-hours-row">
-                    <dt>Lunes a Viernes</dt>
+                    <dt data-i18n="loc.weekdays">Lunes a Viernes</dt>
                     <dd id="loc-hours-weekdays">8:00 am – 9:00 pm</dd>
                   </div>
                   <div class="location-hours-row">
-                    <dt>Sábados</dt>
+                    <dt data-i18n="loc.saturdays">Sábados</dt>
                     <dd id="loc-hours-saturday">9:00 am – 8:00 pm</dd>
                   </div>
                   <div class="location-hours-row is-last">
-                    <dt>Domingos</dt>
+                    <dt data-i18n="loc.sundays">Domingos</dt>
                     <dd id="loc-hours-sunday">Cerrado (Feriados sujetos a confirmación)</dd>
                   </div>
                 </dl>
@@ -446,22 +460,22 @@
               <ul class="location-attrs-list">
                 <li>
                   <svg class="location-attr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M9 17V7h4a3 3 0 0 1 0 6H9"></path></svg>
-                  <span>Estacionamiento vigilado</span>
+                  <span data-i18n="loc.attr_parking">Estacionamiento vigilado</span>
                 </li>
                 <li>
                   <svg class="location-attr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>
-                  <span>Seguridad 24 horas</span>
+                  <span data-i18n="loc.attr_security">Seguridad 24 horas</span>
                 </li>
                 <li>
                   <svg class="location-attr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path><path d="M7 2v20"></path><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"></path></svg>
-                  <span>Zona gastronómica y comercial</span>
+                  <span data-i18n="loc.attr_dining">Zona gastronómica y comercial</span>
                 </li>
               </ul>
             </div>
 
             <div class="location-info-footer">
               <a href="https://maps.google.com/?q=Centro+Comercial+Paseo+Las+Mercedes+Caracas" target="_blank" rel="noopener noreferrer" class="btn-location-maps">
-                <span>Abrir en Google Maps ↗</span>
+                <span data-i18n="loc.maps_cta">Abrir en Google Maps ↗</span>
               </a>
             </div>
           </aside>
@@ -469,19 +483,19 @@
       </div>
 
       <!-- 3. Franja inferior compacta de 3 referencias de acceso -->
-      <div class="location-access-band" aria-label="Referencias de acceso">
+      <div class="location-access-band" aria-label="Referencias de acceso" data-i18n-aria-label="loc.access_aria">
         <div class="container location-access-grid">
           <div class="location-access-item">
             <svg class="location-attr-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2"></path><circle cx="6.5" cy="16.5" r="2.5"></circle><circle cx="16.5" cy="16.5" r="2.5"></circle></svg>
-            <p>Acceso vehicular directo al estacionamiento del C.C.</p>
+            <p data-i18n="loc.access_1">Acceso vehicular directo al estacionamiento del C.C.</p>
           </div>
           <div class="location-access-item">
             <svg class="location-attr-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M9 12l3-3 3 3"></path><path d="M9 16l3 3 3-3"></path></svg>
-            <p>Subida rápida al Piso 2 (Local 154)</p>
+            <p data-i18n="loc.access_2">Subida rápida al Piso 2 (Local 154)</p>
           </div>
           <div class="location-access-item">
             <svg class="location-attr-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
-            <p>A minutos de El Rosal, Chacaíto y autopista Prados del Este</p>
+            <p data-i18n="loc.access_3">A minutos de El Rosal, Chacaíto y autopista Prados del Este</p>
           </div>
         </div>
       </div>
@@ -503,10 +517,11 @@
           <img
             src="assets/img/oficinas%20Metro-Hub/fotos-mejoradas/70fd1892-0b2e-4e10-a2a6-5445361f83eb.webp"
             alt="Interior arquitectónico cálido de METRO-HUB en Paseo Las Mercedes, Caracas"
+            data-i18n-alt="contact.photo_alt"
             class="contact-photo-img" />
           <div class="contact-photo-scrim" aria-hidden="true"></div>
           <div class="contact-photo-caption">
-            <p>Visítanos en Paseo Las Mercedes o escríbenos directo para coordinar tu jornada.</p>
+            <p data-i18n="contact.photo_caption">Visítanos en Paseo Las Mercedes o escríbenos directo para coordinar tu jornada.</p>
           </div>
         </div>
 
@@ -514,9 +529,9 @@
         <div class="contact-direct-panel">
           <div class="contact-direct-top">
             <header class="contact-direct-head">
-              <span class="contact-eyebrow">ATENCIÓN DIRECTA</span>
-              <h1 class="contact-headline">CONECTA CON METRO-HUB</h1>
-              <p class="contact-lead">
+              <span class="contact-eyebrow" data-i18n="contact.eyebrow">ATENCIÓN DIRECTA</span>
+              <h1 class="contact-headline" data-i18n="contact.headline">CONECTA CON METRO-HUB</h1>
+              <p class="contact-lead" data-i18n="contact.lead">
                 Nuestro equipo responde al instante para consultas de espacios, eventos o membresías.
               </p>
             </header>
@@ -529,8 +544,8 @@
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
                   </span>
                   <div class="contact-channel-copy">
-                    <strong class="contact-channel-title">WhatsApp &amp; Teléfono: +58 424 283 8757 · +58 212 994 4327</strong>
-                    <span class="contact-channel-sub">Respuesta inmediata en horario operativo</span>
+                    <strong class="contact-channel-title" data-i18n="contact.ch_wa_title">WhatsApp &amp; Teléfono: +58 424 283 8757 · +58 212 994 4327</strong>
+                    <span class="contact-channel-sub" data-i18n="contact.ch_wa_sub">Respuesta inmediata en horario operativo</span>
                   </div>
                 </div>
                 <span class="contact-channel-arrow" aria-hidden="true">↗</span>
@@ -543,8 +558,8 @@
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
                   </span>
                   <div class="contact-channel-copy">
-                    <strong class="contact-channel-title">Correo electrónico: info@metrohubs.net</strong>
-                    <span class="contact-channel-sub">Cotizaciones corporativas y eventos</span>
+                    <strong class="contact-channel-title" data-i18n="contact.ch_email_title">Correo electrónico: info@metrohubs.net</strong>
+                    <span class="contact-channel-sub" data-i18n="contact.ch_email_sub">Cotizaciones corporativas y eventos</span>
                   </div>
                 </div>
                 <span class="contact-channel-arrow" aria-hidden="true">↗</span>
@@ -557,8 +572,8 @@
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
                   </span>
                   <div class="contact-channel-copy">
-                    <strong class="contact-channel-title">Instagram: @metrohub.ccs</strong>
-                    <span class="contact-channel-sub">Novedades y comunidad</span>
+                    <strong class="contact-channel-title" data-i18n="contact.ch_ig_title">Instagram: @metrohub.ccs</strong>
+                    <span class="contact-channel-sub" data-i18n="contact.ch_ig_sub">Novedades y comunidad</span>
                   </div>
                 </div>
                 <span class="contact-channel-arrow" aria-hidden="true">↗</span>
@@ -571,10 +586,10 @@
               Lun–Vie 8:00 am – 9:00 pm · Sáb 9:00 am – 8:00 pm
             </p>
             <div class="contact-cta-row">
-              <button type="button" class="btn-hero-pill" data-nav="booking">
+              <button type="button" class="btn-hero-pill" data-nav="booking" data-i18n="contact.cta_book">
                 Reserva tu espacio
               </button>
-              <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="btn-contact-secondary">
+              <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="btn-contact-secondary" data-i18n="contact.cta_wa">
                 Escribir por WhatsApp
               </a>
             </div>
@@ -591,32 +606,32 @@
     <div class="booking-container">
       <!-- Barra superior de encabezado del flujo -->
       <div class="booking-header-bar">
-        <button type="button" class="btn btn-outline btn-sm" id="btn-booking-header-back" style="width: fit-content;" onclick="window.handleBookingHeaderBack()">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-booking-header-back" style="width: fit-content;" onclick="window.handleBookingHeaderBack()" data-i18n="booking.back_short">
           ← Volver
         </button>
-        <button type="button" class="btn btn-outline btn-sm" id="btn-booking-change-space" style="width: fit-content;" onclick="navigateTo('home', 'section-spaces')">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-booking-change-space" style="width: fit-content;" onclick="navigateTo('home', 'section-spaces')" data-i18n="booking.change_space">
           Cambiar espacio
         </button>
       </div>
 
       <!-- STEPPER VISIBLE DE 4 PASOS (DESKTOP) -->
-      <div class="stepper-container" aria-label="Progreso de reserva">
+      <div class="stepper-container" aria-label="Progreso de reserva" data-i18n-aria-label="booking.stepper_aria">
         <div class="stepper-list">
           <div class="stepper-item active" onclick="goToStep(2)">
             <div class="stepper-circle">1</div>
-            <div class="stepper-label">Disponibilidad</div>
+            <div class="stepper-label" data-i18n="booking.step_1">Disponibilidad</div>
           </div>
           <div class="stepper-item" onclick="goToStep(3)">
             <div class="stepper-circle">2</div>
-            <div class="stepper-label">Cotización</div>
+            <div class="stepper-label" data-i18n="booking.step_2">Cotización</div>
           </div>
           <div class="stepper-item" onclick="goToStep(4)">
             <div class="stepper-circle">3</div>
-            <div class="stepper-label">Tus Datos</div>
+            <div class="stepper-label" data-i18n="booking.step_3">Tus Datos</div>
           </div>
           <div class="stepper-item" onclick="goToStep(5)">
             <div class="stepper-circle">4</div>
-            <div class="stepper-label">Confirmación</div>
+            <div class="stepper-label" data-i18n="booking.step_4">Confirmación</div>
           </div>
         </div>
       </div>
@@ -625,7 +640,7 @@
       <div class="stepper-mobile-indicator">
         <div class="stepper-mobile-top">
           <span class="stepper-mobile-step-num" id="stepper-mobile-step-num">Paso 1 de 4</span>
-          <span class="stepper-mobile-step-title" id="stepper-mobile-step-title">Disponibilidad</span>
+          <span class="stepper-mobile-step-title" id="stepper-mobile-step-title" data-i18n="booking.step_1">Disponibilidad</span>
         </div>
         <div class="stepper-mobile-progress-bar">
           <div class="stepper-mobile-progress-fill" id="stepper-mobile-progress-fill" style="width: 25%;"></div>
@@ -641,10 +656,10 @@
     <!-- Barra inferior fija en móvil -->
     <div class="booking-mobile-bottom-bar" id="booking-mobile-bottom-bar">
       <div class="mobile-bar-info">
-        <span class="mobile-bar-label">Total est. (con IVA)</span>
+        <span class="mobile-bar-label" data-i18n="booking.mobile_total_label">Total est. (con IVA)</span>
         <span class="mobile-bar-val" id="mobile-bottom-total-val">$0.00</span>
       </div>
-      <button class="btn btn-primary btn-sm" id="mobile-bottom-action-btn">
+      <button class="btn btn-primary btn-sm" id="mobile-bottom-action-btn" data-i18n="booking.mobile_continue">
         Continuar
       </button>
     </div>
@@ -670,10 +685,10 @@
       <div class="footer-grid">
         <!-- Columna 1: Marca -->
         <div class="footer-col">
-          <a href="#inicio" class="footer-logo-wrap" data-nav="home" aria-label="METRO-HUB Inicio">
+          <a href="#inicio" class="footer-logo-wrap" data-nav="home" aria-label="METRO-HUB Inicio" data-i18n-aria-label="header.logo_aria">
             <img src="assets/img/logo-metrohub-white.svg" alt="METRO-HUB" class="footer-logo-img" />
           </a>
-          <p class="footer-brand-desc">
+          <p class="footer-brand-desc" data-i18n="footer.brand_desc">
             Coworking arquitectónico en Caracas.
           </p>
           <div class="footer-social-links">
@@ -684,21 +699,21 @@
         </div>
 
         <!-- Columna 2: Navegación -->
-        <nav class="footer-col" aria-label="Navegación del pie de página">
-          <span class="footer-heading">Navegación</span>
+        <nav class="footer-col" aria-label="Navegación del pie de página" data-i18n-aria-label="footer.nav_aria">
+          <span class="footer-heading" data-i18n="footer.heading_nav">Navegación</span>
           <ul class="footer-links-list">
-            <li><a href="#inicio" class="footer-link" data-nav="home">Inicio</a></li>
-            <li><a href="#galeria" class="footer-link" data-nav="gallery">Galería</a></li>
-            <li><a href="#ubicacion" class="footer-link" data-nav="location">Ubicación</a></li>
-            <li><a href="#contacto" class="footer-link" data-nav="contact">Contacto</a></li>
-            <li><a href="#planes" class="footer-link" data-nav="home" data-section="section-plans">Planes</a></li>
+            <li><a href="#inicio" class="footer-link" data-nav="home" data-i18n="nav.home">Inicio</a></li>
+            <li><a href="#galeria" class="footer-link" data-nav="gallery" data-i18n="nav.gallery">Galería</a></li>
+            <li><a href="#ubicacion" class="footer-link" data-nav="location" data-i18n="nav.location">Ubicación</a></li>
+            <li><a href="#contacto" class="footer-link" data-nav="contact" data-i18n="nav.contact">Contacto</a></li>
+            <li><a href="#planes" class="footer-link" data-nav="home" data-section="section-plans" data-i18n="footer.link_plans">Planes</a></li>
           </ul>
         </nav>
 
         <!-- Columna 3: Ubicación -->
         <div class="footer-col">
-          <span class="footer-heading">Ubicación</span>
-          <p class="footer-text">
+          <span class="footer-heading" data-i18n="footer.heading_location">Ubicación</span>
+          <p class="footer-text" data-i18n-html="footer.address_html">
             C.C. Paseo Las Mercedes, Piso 2, Local 154<br />Caracas, Venezuela
           </p>
           <div class="footer-social-links">
@@ -710,7 +725,7 @@
 
         <!-- Columna 4: Horarios -->
         <div class="footer-col">
-          <span class="footer-heading">Horarios</span>
+          <span class="footer-heading" data-i18n="footer.heading_hours">Horarios</span>
           <p class="footer-text footer-hours-live" id="footer-live-hours">
             Lun–Vie: 8:00 am – 9:00 pm<br />Sábados: 9:00 am – 8:00 pm
           </p>
@@ -718,20 +733,20 @@
       </div>
 
       <div class="footer-bottom">
-        <p>© 2026 METRO-HUB Coworking Space C.A. Todos los derechos reservados.</p>
+        <p data-i18n="footer.copyright">© 2026 METRO-HUB Coworking Space C.A. Todos los derechos reservados.</p>
         <div class="footer-bottom-right">
-          <span>Precios expresados en USD. No incluyen IVA (16%).</span>
+          <span data-i18n="footer.vat_notice">Precios expresados en USD. No incluyen IVA (16%).</span>
           <span class="footer-sep" aria-hidden="true">·</span>
-          <a href="javascript:void(0)" onclick="window.openTermsModal()" class="footer-link footer-terms-link">Términos y Condiciones</a>
+          <a href="javascript:void(0)" onclick="window.openTermsModal()" class="footer-link footer-terms-link" data-i18n="footer.terms_link">Términos y Condiciones</a>
         </div>
       </div>
     </div>
   </footer>
 
   <!-- BOTÓN FLOTANTE DISCRETO DE WHATSAPP -->
-  <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="whatsapp-float-btn" id="whatsapp-float-btn" aria-label="Escríbenos por WhatsApp">
+  <a href="https://wa.me/584242838757" target="_blank" rel="noopener noreferrer" class="whatsapp-float-btn" id="whatsapp-float-btn" aria-label="Escríbenos por WhatsApp" data-i18n-aria-label="wa.float_aria">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.301-.15-1.782-.879-2.058-.98-.276-.1-.476-.15-.677.15-.2.301-.776.98-.952 1.18-.175.201-.351.226-.652.075-.3-.151-1.27-.468-2.42-1.493-.895-.798-1.5-1.784-1.675-2.085-.176-.3-.019-.463.132-.613.135-.135.3-.351.451-.527.15-.176.2-.301.3-.502.1-.201.05-.376-.025-.526-.075-.151-.677-1.632-.928-2.234-.244-.587-.492-.507-.677-.516-.175-.008-.376-.01-.577-.01-.2 0-.526.075-.802.376-.275.301-1.052 1.029-1.052 2.508 0 1.48 1.077 2.909 1.228 3.11.15.201 2.12 3.238 5.136 4.542.717.31 1.277.496 1.713.634.72.229 1.375.197 1.893.119.578-.087 1.782-.728 2.033-1.43.25-.702.25-1.304.175-1.43-.075-.125-.276-.2-.577-.35zM12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.176L2 22l4.982-1.408A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18.2a8.17 8.17 0 0 1-4.22-1.168l-.303-.18-2.96.837.842-2.885-.198-.316A8.18 8.18 0 0 1 3.8 12c0-4.522 3.678-8.2 8.2-8.2 4.522 0 8.2 3.678 8.2 8.2 0 4.522-3.678 8.2-8.2 8.2z"/></svg>
-    <span>Escríbenos</span>
+    <span data-i18n="wa.float_label">Escríbenos</span>
   </a>
 
   <!-- Capa de Datos (Base de Datos Real Supabase v2) -->
@@ -739,6 +754,8 @@
   <script src="assets/js/supabase-config.js"></script>
   <script src="assets/js/mock-data.js"></script>
   <script src="assets/js/db.js"></script>
+  <!-- Internacionalización ES/EN -->
+  <script src="assets/js/i18n.js"></script>
   <!-- Controlador Principal -->
   <script src="assets/js/app.js"></script>
 </body>
