@@ -412,7 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    const hashByRoute = { home: 'inicio', gallery: 'galeria', location: 'ubicacion', contact: 'contacto', 'space-detail': 'espacio' };
+    const hashByRoute = { home: 'inicio', gallery: 'galeria', location: 'ubicacion', contact: 'contacto', terms: 'terminos', privacy: 'privacidad', 'space-detail': 'espacio' };
     if (updateHash) {
       const hash = route === 'admin' ? 'admin' : (hashByRoute[route] || '');
       window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname);
@@ -1049,7 +1049,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (footerHoursEl) {
       const weekdayLine = `${t('hours.weekdays_short')}: ${mon ? formatRange(mon) : '8:00 am – 9:00 pm'}`;
       const satLine = sat && sat.abierto ? `${t('hours.saturdays')}: ${formatRange(sat)}` : `${t('hours.saturdays')}: ${t('hours.closed')}`;
-      const sunLine = sun && sun.abierto ? `<br />${htmlEscape(t('hours.sundays'))}: ${htmlEscape(formatRange(sun))}` : '';
+      const sunLine = sun && sun.abierto
+        ? `<br />${htmlEscape(t('hours.sundays'))}: ${htmlEscape(formatRange(sun))}`
+        : `<br />${htmlEscape(t('hours.sundays'))}: ${htmlEscape(t('hours.closed'))}`;
       footerHoursEl.innerHTML = `${htmlEscape(weekdayLine)}<br />${htmlEscape(satLine)}${sunLine}`;
     }
 
@@ -13680,42 +13682,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // --- MODAL DE TÉRMINOS Y CONDICIONES ---
+  // --- VISTA DE TÉRMINOS Y CONDICIONES ---
   window.openTermsModal = function() {
-    const modalHtml = `
-      <div class="modal-overlay active" id="terms-modal">
-        <div class="modal-box">
-          <div class="modal-header">
-            <h3 class="modal-title">Términos y Condiciones Generales (Versión 1.0)</h3>
-            <button class="btn-outline btn-sm" onclick="window.closeTermsModal()">✕</button>
-          </div>
-          <div class="modal-body">
-            <p style="margin-bottom: 1rem; font-size: 0.75rem; color: var(--color-primary-dark); font-weight: 700;">
-              METRO-HUB Coworking Space C.A. · Av. Pedro Eraso, Las Mercedes, Centro Comercial Paseo Las Mercedes, Piso 2, Local 154, Caracas - Venezuela.
-            </p>
-            <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">1. Naturaleza de la reserva</h4>
-            <p>La solicitud generada por el usuario constituye una <strong>PRE-RESERVA</strong>. La reserva adquiere carácter definitivo únicamente cuando un asesor formaliza la confirmación.</p>
-            <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">2. Tarifas y pagos</h4>
-            <p>Los precios publicados se cotizan en dólares de los Estados Unidos de América (USD) con desglose de Impuesto al Valor Agregado (IVA) a la alícuota vigente del 16%.</p>
-            <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">3. Horario y capacidad</h4>
-            <p>Lun–Vie: 8:00 am – 9:00 pm · Sábados: 9:00 am – 8:00 pm · Domingos: Cerrado. Capacidades máximas estrictas por espacio.</p>
-            <h4 style="font-size: 0.95rem; font-weight: 700; margin-top: 1rem;">4. Depósito en Garantía (Oficinas Privadas y Escritorios Fijos)</h4>
-            <p>Para el alquiler de Oficinas Privadas (en cualquiera de sus modalidades) y Escritorios Fijos en Zona Compartida, el cliente deberá entregar al momento de formalizar el alquiler un depósito en garantía equivalente a un (1) mes del canon base del espacio contratado (monto no sujeto a IVA). Este depósito resguarda el buen uso de las instalaciones, mobiliario y equipamiento asignado, y será reembolsado íntegramente al finalizar el período de alquiler previa inspección que confirme que el espacio se entrega en condiciones óptimas y sin deterioros atribuibles a mal uso.</p>
-          </div>
-          <div class="modal-footer">
-            <button class="btn btn-primary" onclick="window.closeTermsModal()">Entendido y Acepto</button>
-          </div>
-        </div>
-      </div>
-    `;
-    const existing = document.getElementById('terms-modal');
-    if (existing) existing.remove();
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
+    navigateTo('terms');
   };
 
   window.closeTermsModal = function() {
-    const modal = document.getElementById('terms-modal');
-    if (modal) modal.remove();
+    const staleModal = document.getElementById('terms-modal');
+    if (staleModal) staleModal.remove();
   };
 
   const contactForm = document.getElementById('contact-form');
@@ -13758,6 +13732,8 @@ document.addEventListener('DOMContentLoaded', () => {
       '#galeria': 'gallery',
       '#ubicacion': 'location',
       '#contacto': 'contact',
+      '#terminos': 'terms',
+      '#privacidad': 'privacy',
       '#espacio': 'space-detail',
       '#admin': 'admin'
     };

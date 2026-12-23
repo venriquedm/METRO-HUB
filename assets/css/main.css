@@ -8657,18 +8657,18 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
   color: var(--color-warm-gray, #5C5650);
 }
 
-/* --- 7. FOOTER ARQUITECTÓNICO COMPACTO (.site-footer en #1C1917) --- */
+/* --- 7. FOOTER CORPORATIVO (.site-footer en #1C1917) --- */
 .site-footer {
   background-color: var(--color-espresso, #1C1917);
   color: var(--color-warm-sand, #FAF6F1);
-  padding: var(--space-3xl, 64px) 0 5.5rem;
+  padding: var(--space-3xl, 64px) 0 68px;
   border-top: none;
 }
 
 .site-footer .footer-grid {
   display: grid;
-  grid-template-columns: 1.25fr 0.8fr 1.15fr 0.95fr;
-  gap: 2rem;
+  grid-template-columns: 1.35fr 0.85fr 1.15fr 0.95fr;
+  gap: 36px;
   margin-bottom: 2.5rem;
 }
 
@@ -8694,11 +8694,15 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
   margin: 0;
   font-size: var(--text-body-sm, 0.8125rem);
   line-height: 1.6;
-  color: rgba(250, 246, 241, 0.82);
+  color: #C9C2BA;
 }
 
 .site-footer .footer-hours-live {
   font-variant-numeric: tabular-nums;
+}
+
+.site-footer .footer-hours-live span {
+  color: #9B948C;
 }
 
 .site-footer .footer-heading {
@@ -8708,7 +8712,7 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--color-primary-light, #FCAF52);
+  color: #E8861A;
 }
 
 .site-footer .footer-links-list {
@@ -8725,6 +8729,49 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
   margin-top: 0.15rem;
 }
 
+.site-footer .footer-social-icons {
+  gap: 0.65rem;
+  margin-top: 0.4rem;
+}
+
+.site-footer .footer-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  color: #EFECE7;
+  transition: border-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
+}
+
+.site-footer .footer-icon-link:hover {
+  border-color: #FCAF52;
+  color: #FCAF52;
+  transform: translateY(-1px);
+}
+
+.site-footer .footer-contact-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.site-footer .footer-directions {
+  margin-top: 0.1rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer .footer-book-link {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  color: #FCAF52;
+  font-weight: 600;
+}
+
 .site-footer .footer-sep {
   color: rgba(250, 246, 241, 0.35);
   font-size: 0.8rem;
@@ -8732,12 +8779,12 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
 
 .site-footer .footer-link {
   font-size: var(--text-body-sm, 0.8125rem);
-  color: rgba(250, 246, 241, 0.84);
+  color: #C9C2BA;
   transition: color 150ms ease-out;
 }
 
 .site-footer .footer-link:hover {
-  color: #FFFFFF;
+  color: #FCAF52;
 }
 
 .site-footer .footer-bottom {
@@ -8761,9 +8808,144 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  padding-right: 170px;
 }
 
 .site-footer .footer-terms-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer .mh-lang-switch.is-footer {
+  margin-left: 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #C9C2BA;
+}
+
+.site-footer .mh-lang-switch.is-footer .mh-lang-btn {
+  color: #C9C2BA;
+}
+
+.site-footer .mh-lang-switch.is-footer .mh-lang-btn:hover,
+.site-footer .mh-lang-switch.is-footer .mh-lang-btn.is-active {
+  color: #FCAF52;
+}
+
+/* --- 8. VISTAS LEGALES EDITORIALES (TÉRMINOS / PRIVACIDAD) --- */
+.legal-view {
+  background: #FAF6F1;
+  color: #1C1917;
+  min-height: 100vh;
+}
+
+.legal-page-container {
+  width: min(960px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 4.5rem 0 5.5rem;
+}
+
+.legal-page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.legal-back-link {
+  color: #5C5650;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: color 150ms ease-out;
+}
+
+.legal-back-link:hover {
+  color: #E8861A;
+}
+
+.legal-page-toolbar .mh-lang-switch.is-footer {
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  color: #5C5650;
+}
+
+.legal-page-toolbar .mh-lang-switch.is-footer .mh-lang-btn {
+  color: #5C5650;
+}
+
+.legal-page-toolbar .mh-lang-switch.is-footer .mh-lang-btn:hover,
+.legal-page-toolbar .mh-lang-switch.is-footer .mh-lang-btn.is-active {
+  color: #E8861A;
+}
+
+.legal-editorial {
+  background: #FFFFFF;
+  border: 1px solid rgba(28, 25, 23, 0.08);
+  padding: clamp(2rem, 6vw, 4.5rem);
+  box-shadow: 0 18px 50px rgba(28, 25, 23, 0.06);
+}
+
+.legal-editorial-header {
+  padding-bottom: 2rem;
+  margin-bottom: 2.25rem;
+  border-bottom: 1px solid rgba(28, 25, 23, 0.12);
+}
+
+.legal-eyebrow {
+  display: block;
+  margin-bottom: 0.75rem;
+  color: #E8861A;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.legal-editorial h1 {
+  margin: 0;
+  color: #181615;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.12;
+}
+
+.legal-company-line {
+  margin: 1rem 0 0;
+  color: #5C5650;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.legal-section {
+  margin-top: 2rem;
+}
+
+.legal-section h2 {
+  margin: 0 0 0.65rem;
+  color: #181615;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.legal-section p,
+.legal-section li {
+  color: #4F4944;
+  font-size: 0.95rem;
+  line-height: 1.75;
+}
+
+.legal-section p {
+  margin: 0;
+}
+
+.legal-section ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.legal-section li + li {
+  margin-top: 0.85rem;
+}
+
+.legal-section a {
+  color: #A85A0A;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -8891,14 +9073,32 @@ body.has-hero-header #site-header.site-header:not(.is-scrolled) .btn-hamburger s
     font-size: 0.8125rem;
   }
 
+  .site-footer {
+    padding-bottom: 92px;
+  }
+
   .site-footer .footer-bottom-right {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.35rem;
+    padding-right: 0;
   }
 
   .site-footer .footer-bottom-right .footer-sep {
     display: none;
+  }
+
+  .legal-page-container {
+    width: min(100% - 1.25rem, 960px);
+    padding: 2.75rem 0 4.5rem;
+  }
+
+  .legal-page-toolbar {
+    align-items: flex-start;
+  }
+
+  .legal-editorial {
+    padding: 1.5rem;
   }
 }
 
